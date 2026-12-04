@@ -61,6 +61,7 @@
       "emailRequired": "Email là bắt buộc",
       "emailInvalid": "Nhập một email hợp lệ",
       "passwordMin": "Mật khẩu phải có ít nhất 10 ký tự",
+      "passwordMax": "Mật khẩu tối đa 128 ký tự",
       "roleRequired": "Chọn vai trò",
       "employeeInvalid": "Chọn nhân viên hợp lệ"
     }
@@ -81,7 +82,7 @@
     "emailTaken": "Đã có người dùng dùng email này.",
     "employeeLinkTaken": "Nhân viên này đã được liên kết với một người dùng.",
     "employeeNotFound": "Nhân viên đã chọn không còn tồn tại.",
-    "lastAdmin": "Không thể ngừng kích hoạt quản trị viên hoặc quản trị cấp cao cuối cùng.",
+    "lastAdmin": "Không thể ngừng kích hoạt hoặc hạ vai trò quản trị viên hoặc quản trị cấp cao cuối cùng.",
     "userNotFound": "Người dùng này không còn tồn tại.",
     "forbidden": "Bạn không có quyền quản lý người dùng."
   },

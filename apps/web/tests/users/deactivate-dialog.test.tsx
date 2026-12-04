@@ -88,7 +88,9 @@ describe("DeactivateDialog", () => {
     await user.click(screen.getByRole("button", { name: "Deactivate" }));
 
     expect(
-      await screen.findByText("The last active admin or super admin cannot be deactivated."),
+      await screen.findByText(
+        "The last active admin or super admin cannot be deactivated or demoted.",
+      ),
     ).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });

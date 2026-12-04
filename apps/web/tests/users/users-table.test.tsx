@@ -336,7 +336,9 @@ describe("UsersTable", () => {
     await user.click(within(dialog).getByRole("button", { name: "Deactivate" }));
 
     expect(
-      await screen.findByText("The last active admin or super admin cannot be deactivated."),
+      await screen.findByText(
+        "The last active admin or super admin cannot be deactivated or demoted.",
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
@@ -351,5 +353,18 @@ describe("UsersTable", () => {
 
     await waitFor(() => expect(activateUser).toHaveBeenCalledWith({ id: INACTIVE_USER.id }));
     expect(toast.success).toHaveBeenCalledWith("User activated");
+  });
+
+  it("toasts the localized error when inline activate fails", async () => {
+    const user = userEvent.setup();
+    activateUser.mockRejectedValueOnce(apiError(404, "user_not_found", "User not found"));
+    wireQuery(useListUsers, listState([INACTIVE_USER]));
+
+    renderTable();
+    await user.click(await screen.findByRole("button", { name: "Activate gone@workpulse.test" }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("This user no longer exists."),
+    );
   });
 });

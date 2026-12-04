@@ -4,8 +4,11 @@ Rules implemented here (pinned in `.ai/features/identity-access.md`):
 
 - Login is email + password with **one** failure path: unknown email, wrong
   password and a deactivated account all raise `invalid_credentials` with an
-  identical static body — no enumeration signal. The account resolves the
-  tenant (emails are unique globally, decision 7).
+  identical static body — no enumeration signal. Emails are trimmed and
+  lowercased; unknown/inactive accounts still run a dummy argon2id verify for
+  timing parity, and passwords longer than `MAX_PASSWORD_LENGTH` fail without
+  hashing the oversize input. The account resolves the tenant (emails are
+  unique globally, decision 7).
 - Sessions are opaque 256-bit tokens stored hashed (SHA-256 lookup key only)
   with an absolute TTL; logout deletes the row and is idempotent. Every
   request re-resolves user + role from the session, so role changes and
@@ -13,11 +16,11 @@ Rules implemented here (pinned in `.ai/features/identity-access.md`):
 - Password changes require the current password (`invalid_password` 400); both
   change and admin reset **revoke every session** of the user. Password
   material never reaches responses, errors, logs or audit entries.
-- User management: global email uniqueness (`user_email_taken`), employee
-  links must exist in the tenant (`employee_not_found`) and be unlinked
-  (`employee_link_taken`), deactivating the last active admin/super_admin is
-  rejected (`last_admin`). PATCH semantics: absent = unchanged, explicit
-  `"employee_id": null` unlinks.
+- User management: global case-insensitive email uniqueness (`user_email_taken`),
+  employee links must exist in the tenant (`employee_not_found`) and be unlinked
+  (`employee_link_taken`), deactivating or demoting the last active
+  admin/super_admin is rejected (`last_admin`). PATCH semantics: absent =
+  unchanged, explicit `"employee_id": null` unlinks.
 - `user.*` audit actions record field *names* only for PII and never carry
   password material; login/logout are not audited.
 - Time is a parameter (`now`) — this module never reads the wall clock.
@@ -34,6 +37,7 @@ from app.domains.identity.credentials import (
     hash_password,
     new_session_token,
     session_token_hash,
+    verify_dummy_password,
     verify_password,
 )
 from app.domains.identity.exceptions import (
@@ -53,6 +57,7 @@ from app.domains.identity.repository import (
     UserRepository,
 )
 from app.domains.identity.schemas import (
+    MAX_PASSWORD_LENGTH,
     ChangePasswordRequest,
     CreateUser,
     LoginRequest,
@@ -61,6 +66,7 @@ from app.domains.identity.schemas import (
     User,
     UserCredentials,
     UserListPage,
+    normalize_email,
 )
 from app.shared.audit import AuditEntryCreate, AuditWriter
 from app.shared.identity import Identity
@@ -95,8 +101,13 @@ class AuthService:
         resolves the tenant. The raw token goes into the cookie — only its
         SHA-256 hash is persisted.
         """
-        credentials = await self._users.get_by_email(payload.email)
+        email = normalize_email(payload.email)
+        if len(payload.password) > MAX_PASSWORD_LENGTH:
+            await verify_dummy_password("oversize")
+            raise InvalidCredentialsError()
+        credentials = await self._users.get_by_email(email)
         if credentials is None or not credentials.user.active:
+            await verify_dummy_password(payload.password)
             raise InvalidCredentialsError()
         if not await verify_password(credentials.password_hash, payload.password):
             raise InvalidCredentialsError()
@@ -130,6 +141,9 @@ class AuthService:
     ) -> None:
         """Verify the current password, rehash, then revoke every session."""
         credentials = await self._resolve_session(token, now)
+        if len(payload.current_password) > MAX_PASSWORD_LENGTH:
+            await verify_dummy_password("oversize")
+            raise InvalidPasswordError()
         if not await verify_password(
             credentials.password_hash, payload.current_password
         ):
@@ -216,9 +230,10 @@ class UserService:
         self, identity: Identity, payload: CreateUser, now: datetime
     ) -> User:
         tenant_id = identity.tenant_id
+        email = normalize_email(payload.email)
         # Global uniqueness (decision 7) — an email held by another tenant is a
         # conflict here too; the DB index is the race backstop.
-        if await self._users.email_taken(payload.email):
+        if await self._users.email_taken(email):
             raise UserEmailTakenError()
         if payload.employee_id is not None:
             await self._ensure_link_free(tenant_id, payload.employee_id, None)
@@ -226,7 +241,7 @@ class UserService:
         created = await self._users.add(
             tenant_id,
             uuid7(),
-            email=payload.email,
+            email=email,
             role=payload.role,
             employee_id=payload.employee_id,
             password_hash=await hash_password(payload.password),
@@ -266,9 +281,21 @@ class UserService:
         if not changes:
             return existing
 
-        if "email" in changes and changes["email"] != existing.email:
-            if await self._users.email_taken(changes["email"], exclude_id=user_id):
+        if "email" in changes and changes["email"] is not None:
+            changes["email"] = normalize_email(changes["email"])
+            if changes["email"] != existing.email and await self._users.email_taken(
+                changes["email"], exclude_id=user_id
+            ):
                 raise UserEmailTakenError()
+        if (
+            existing.active
+            and "role" in changes
+            and existing.role in ADMIN_ROLES
+            and changes["role"] not in ADMIN_ROLES
+            and await self._users.count_active_admins(tenant_id) <= 1
+        ):
+            # A tenant must retain at least one active admin/super_admin.
+            raise LastAdminError()
         if "employee_id" in changes and changes["employee_id"] is not None:
             await self._ensure_link_free(
                 tenant_id, changes["employee_id"], exclude_id=user_id

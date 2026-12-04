@@ -18,6 +18,7 @@ import { ADMIN_EMAIL, HR_EMAIL, uiLogin } from './auth';
 const RUN = Date.now().toString(36);
 const NEW_EMAIL = `e2e.user.${RUN}@workpulse.test`;
 const NEW_PASSWORD = 'e2e-password-123';
+const UPDATED_PASSWORD = 'e2e-password-456';
 
 /** Radix selects render their options in a body portal once the trigger opens. */
 async function selectOption(page: Page, scope: Locator, label: string, option: string) {
@@ -50,12 +51,41 @@ test.describe.serial('users', () => {
     const row = page.getByRole('row').filter({ hasText: NEW_EMAIL });
     await expect(row).toContainText('Active');
 
+    // Verify the new account can sign in with mixed-case email, change its own
+    // password from the Account menu (revoking sessions → /login), and sign in
+    // again with the new password.
+    await page.getByRole('button', { name: /Account menu/ }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+
+    await uiLogin(page, `  ${NEW_EMAIL.toUpperCase()}  `, NEW_PASSWORD);
+    await page.getByRole('button', { name: /Account menu/ }).click();
+    await page.getByRole('menuitem', { name: 'Change password' }).click();
+    const changeDialog = page.getByRole('dialog');
+    await changeDialog.getByLabel('Current password').fill(NEW_PASSWORD);
+    await changeDialog.getByLabel('New password', { exact: true }).fill(UPDATED_PASSWORD);
+    await changeDialog.getByLabel('Confirm new password').fill(UPDATED_PASSWORD);
+    await changeDialog.getByRole('button', { name: 'Change password' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+
+    await uiLogin(page, NEW_EMAIL, UPDATED_PASSWORD);
+    await page.getByRole('button', { name: /Account menu/ }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+
+    // Return as admin and deactivate the synthetic user.
+    await uiLogin(page, ADMIN_EMAIL);
+    await page.goto('/settings/users');
+    await page.getByRole('textbox', { name: 'Search users' }).fill(NEW_EMAIL);
+    const createdRow = page.getByRole('row').filter({ hasText: NEW_EMAIL });
+    await expect(createdRow).toContainText('Active');
+
     // Deactivate through the confirm dialog; the row flips to Inactive.
-    await row.getByRole('button', { name: `Deactivate ${NEW_EMAIL}` }).click();
+    await createdRow.getByRole('button', { name: `Deactivate ${NEW_EMAIL}` }).click();
     const confirm = page.getByRole('dialog');
     await confirm.getByRole('button', { name: 'Deactivate' }).click();
     await expect(confirm).toBeHidden();
-    await expect(row).toContainText('Inactive');
+    await expect(createdRow).toContainText('Inactive');
   });
 
   test('a non-admin cannot see or reach the users page', async ({ page }) => {

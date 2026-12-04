@@ -22,6 +22,10 @@ from argon2.exceptions import InvalidHashError, VerificationError
 SESSION_COOKIE_NAME = "wp_session"
 
 _hasher = PasswordHasher()
+# Precomputed once at import with the same PasswordHasher() defaults so
+# unknown-email / inactive-user logins spend identical argon2id work off the
+# event loop (closing the email-enumeration timing oracle).
+_DUMMY_PASSWORD_HASH = _hasher.hash("workpulse-dummy-password")
 
 
 async def hash_password(password: str) -> str:
@@ -45,6 +49,11 @@ async def verify_password(password_hash: str, password: str) -> bool:
             return False
 
     return await anyio.to_thread.run_sync(_verify)
+
+
+async def verify_dummy_password(password: str) -> None:
+    """Run constant-cost argon2id verification against the module dummy hash."""
+    await verify_password(_DUMMY_PASSWORD_HASH, password)
 
 
 def new_session_token() -> str:

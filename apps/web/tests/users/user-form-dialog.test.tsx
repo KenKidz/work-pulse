@@ -153,7 +153,7 @@ describe("UserFormDialog (create)", () => {
     await user.click(screen.getByRole("button", { name: "Create user" }));
 
     expect(await screen.findByText("A user with this email already exists.")).toBeInTheDocument();
-    expect(toast.error).toHaveBeenCalledWith("User email already taken");
+    expect(toast.error).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
@@ -172,6 +172,37 @@ describe("UserFormDialog (create)", () => {
     expect(
       await screen.findByText("This employee is already linked to a user."),
     ).toBeInTheDocument();
+  });
+
+  it("blocks a password longer than 128 characters and normalizes email", async () => {
+    const user = userEvent.setup();
+    createUser.mockResolvedValue({ data: { data: EDIT_USER, status: 201 } });
+    renderDialog(null);
+
+    await user.type(screen.getByLabelText("Email"), "  Alex@WorkPulse.Test ");
+    await user.type(screen.getByLabelText("Password"), "x".repeat(129));
+    await user.click(screen.getByRole("button", { name: "Create user" }));
+
+    expect(
+      await screen.findByText("Password must be at most 128 characters"),
+    ).toBeInTheDocument();
+    expect(createUser).not.toHaveBeenCalled();
+
+    const pw = screen.getByLabelText("Password");
+    await user.clear(pw);
+    await user.type(pw, "valid-password-123");
+    await user.click(screen.getByRole("button", { name: "Create user" }));
+
+    await waitFor(() =>
+      expect(createUser).toHaveBeenCalledWith({
+        data: {
+          email: "alex@workpulse.test",
+          password: "valid-password-123",
+          role: "employee",
+          employee_id: null,
+        },
+      }),
+    );
   });
 });
 
@@ -216,5 +247,24 @@ describe("UserFormDialog (edit)", () => {
         data: { email: "worker@workpulse.test", role: "employee", employee_id: null },
       }),
     );
+  });
+
+  it("renders 409 last_admin as a visible root error when demoting the last admin", async () => {
+    const user = userEvent.setup();
+    updateUser.mockRejectedValue(
+      apiError(409, "last_admin", "Cannot deactivate or demote the last active admin"),
+    );
+    const { onOpenChange } = renderDialog({ ...EDIT_USER, role: "admin" });
+
+    await selectRole(user, "HR");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(
+      await screen.findByText(
+        "The last active admin or super admin cannot be deactivated or demoted.",
+      ),
+    ).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });

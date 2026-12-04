@@ -10,14 +10,14 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useLogout } from "@workpulse/api-client";
+import { logout, useChangePassword, useLogout } from "@workpulse/api-client";
 import type { User } from "@workpulse/api-client/index.schemas";
 import { toast } from "sonner";
 
 import { useAuth } from "@/features/auth/components/AuthGate";
 import { UserMenu } from "@/features/auth/components/UserMenu";
 
-import { wireMutation } from "./helpers";
+import { apiError, wireMutation } from "./helpers";
 
 const routerMocks = vi.hoisted(() => ({
   push: vi.fn(),
@@ -31,11 +31,13 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: { error: vi.fn() },
+  toast: { error: vi.fn(), success: vi.fn() },
 }));
 
 vi.mock("@workpulse/api-client", () => ({
   getGetCurrentUserQueryKey: () => ["/api/v1/auth/me"],
+  logout: vi.fn(),
+  useChangePassword: vi.fn(),
   useGetCurrentUser: vi.fn(),
   useLogin: vi.fn(),
   useLogout: vi.fn(),
@@ -61,6 +63,7 @@ const SEEDED_USER: User = {
 };
 
 const logoutMutation = vi.fn<(variables: unknown) => Promise<unknown>>();
+const changePasswordMutation = vi.fn<(variables: unknown) => Promise<unknown>>();
 
 function renderMenu() {
   const queryClient = new QueryClient({
@@ -88,8 +91,15 @@ async function openMenu(): Promise<void> {
 beforeEach(() => {
   vi.clearAllMocks();
   mockUseAuth.mockReturnValue({ user: SEEDED_USER });
+  vi.mocked(logout).mockResolvedValue({
+    data: undefined,
+    status: 204,
+    headers: new Headers(),
+  });
   logoutMutation.mockResolvedValue({ data: undefined, status: 204 });
+  changePasswordMutation.mockResolvedValue({ data: undefined, status: 204 });
   wireMutation(useLogout, logoutMutation);
+  wireMutation(useChangePassword, changePasswordMutation);
 });
 
 describe("UserMenu", () => {
@@ -176,5 +186,61 @@ describe("UserMenu", () => {
     await openMenu();
 
     expect(screen.getByText("HR")).toBeInTheDocument();
+  });
+
+  it("validates password mismatch and surfaces invalid_password on change password", async () => {
+    const user = userEvent.setup();
+    changePasswordMutation.mockRejectedValueOnce(
+      apiError(400, "invalid_password", "Current password is incorrect"),
+    );
+    renderMenu();
+
+    await openMenu();
+    await user.click(screen.getByRole("menuitem", { name: "Change password" }));
+
+    await user.type(screen.getByLabelText("Current password"), "old-password-1");
+    await user.type(screen.getByLabelText("New password"), "new-password-123");
+    await user.type(screen.getByLabelText("Confirm new password"), "different-password");
+    await user.click(screen.getByRole("button", { name: "Change password" }));
+
+    expect(await screen.findByText("Passwords do not match")).toBeInTheDocument();
+    expect(changePasswordMutation).not.toHaveBeenCalled();
+
+    const confirm = screen.getByLabelText("Confirm new password");
+    await user.clear(confirm);
+    await user.type(confirm, "new-password-123");
+    await user.click(screen.getByRole("button", { name: "Change password" }));
+
+    expect(await screen.findByText("Current password is incorrect.")).toBeInTheDocument();
+    expect(routerMocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("changes own password, clears cookie and cache, and routes to login", async () => {
+    const user = userEvent.setup();
+    const { clearSpy } = renderMenu();
+
+    await openMenu();
+    await user.click(screen.getByRole("menuitem", { name: "Change password" }));
+
+    await user.type(screen.getByLabelText("Current password"), "workpulse-dev");
+    await user.type(screen.getByLabelText("New password"), "brand-new-password");
+    await user.type(screen.getByLabelText("Confirm new password"), "brand-new-password");
+    await user.click(screen.getByRole("button", { name: "Change password" }));
+
+    await waitFor(() =>
+      expect(changePasswordMutation).toHaveBeenCalledWith({
+        data: {
+          current_password: "workpulse-dev",
+          new_password: "brand-new-password",
+        },
+      }),
+    );
+    await waitFor(() => expect(logout).toHaveBeenCalled());
+    await waitFor(() => expect(clearSpy).toHaveBeenCalled());
+    expect(toast.success).toHaveBeenCalledWith(
+      "Password changed. Sign in with your new password.",
+    );
+    await waitFor(() => expect(routerMocks.replace).toHaveBeenCalledWith("/login"));
+    expect(routerMocks.refresh).toHaveBeenCalled();
   });
 });

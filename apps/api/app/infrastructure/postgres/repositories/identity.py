@@ -19,10 +19,18 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.identity import models as orm
-from app.domains.identity.exceptions import UserEmailTakenError
+from app.domains.identity.exceptions import (
+    EmployeeLinkTakenError,
+    UserEmailTakenError,
+)
 from app.domains.identity.policies import ADMIN_ROLES
 from app.domains.identity.repository import UserFilters
-from app.domains.identity.schemas import Session, User, UserCredentials
+from app.domains.identity.schemas import (
+    Session,
+    User,
+    UserCredentials,
+    normalize_email,
+)
 from app.infrastructure.postgres.like import LIKE_ESCAPE, contains_pattern
 from app.shared.errors import WorkPulseError
 from app.shared.identity import Role
@@ -47,6 +55,8 @@ def _map_unique_violation(exc: IntegrityError) -> WorkPulseError | None:
     haystack = getattr(exc.orig, "constraint_name", None) or str(exc.orig)
     if "uq_users_email" in haystack:
         return UserEmailTakenError()
+    if "uq_users_tenant_employee" in haystack:
+        return EmployeeLinkTakenError()
     return None
 
 
@@ -64,7 +74,8 @@ class PostgresUserRepository:
 
     async def get_by_email(self, email: str) -> UserCredentials | None:
         # Global on purpose: login resolves the tenant from the account.
-        stmt = select(orm.User).where(orm.User.email == email)
+        normalized = normalize_email(email)
+        stmt = select(orm.User).where(orm.User.email == normalized)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         return _credentials(row) if row is not None else None
 
@@ -80,7 +91,8 @@ class PostgresUserRepository:
 
     async def email_taken(self, email: str, exclude_id: UUID | None = None) -> bool:
         # Global on purpose (decision 7): one account per email across tenants.
-        stmt = select(orm.User.id).where(orm.User.email == email)
+        normalized = normalize_email(email)
+        stmt = select(orm.User.id).where(orm.User.email == normalized)
         if exclude_id is not None:
             stmt = stmt.where(orm.User.id != exclude_id)
         return (await self._session.execute(stmt.limit(1))).first() is not None
@@ -153,7 +165,7 @@ class PostgresUserRepository:
         row = orm.User(
             id=user_id,
             tenant_id=tenant_id,
-            email=email,
+            email=normalize_email(email),
             role=role.value,
             employee_id=employee_id,
             password_hash=password_hash,
@@ -180,6 +192,8 @@ class PostgresUserRepository:
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         if row is None:
             return None
+        if "email" in changes and isinstance(changes["email"], str):
+            changes = {**changes, "email": normalize_email(changes["email"])}
         for key, value in changes.items():
             setattr(row, key, value)
         try:

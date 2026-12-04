@@ -44,7 +44,12 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
 
   const loginFormSchema = z.object({
-    email: z.string().min(1, validation("emailRequired")).email(validation("emailInvalid")),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(1, validation("emailRequired"))
+      .email(validation("emailInvalid")),
     password: z.string().min(1, validation("passwordRequired")),
   });
 

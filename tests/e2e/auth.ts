@@ -42,12 +42,16 @@ export const MANAGER_EMPLOYEE_ID = "00000000-0000-4000-8000-000000000023";
 export const PEER_EMAIL = "peer@workpulse.test";
 
 /** Log a seeded user in through the real UI; lands on the dashboard. */
-export async function uiLogin(page: Page, email: string): Promise<void> {
+export async function uiLogin(
+  page: Page,
+  email: string,
+  password: string = SEEDED_PASSWORD,
+): Promise<void> {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
   // `exact: true` — the login page also has a "Show password" toggle whose
   // accessible name substring-matches "Password".
-  await page.getByLabel("Password", { exact: true }).fill(SEEDED_PASSWORD);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL(/\/dashboard$/);
 }

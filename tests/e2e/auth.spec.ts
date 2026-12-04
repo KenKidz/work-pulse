@@ -22,8 +22,10 @@ const DEV_ADMIN = '00000000-0000-4000-8000-000000000011';
 
 test.describe.serial('auth', () => {
   test('unauthenticated visits to protected routes redirect to login', async ({ page }) => {
-    await page.goto('/dashboard');
-    await expect(page).toHaveURL(/\/login$/);
+    for (const path of ['/dashboard', '/overtime', '/profile']) {
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/login$/);
+    }
   });
 
   test('bad credentials keep the user on the login page with the error state', async ({

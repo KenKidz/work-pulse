@@ -13,12 +13,15 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  logout,
+  useChangePassword as useChangePasswordMutation,
   useGetCurrentUser,
   useLogin as useLoginMutation,
   useLogout as useLogoutMutation,
 } from "@workpulse/api-client";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import {
@@ -29,9 +32,9 @@ import {
 
 /** The signed-in user — the session resolves exactly like every API call. */
 export function useCurrentUser() {
-  // Plain call: the app-wide `retry: 1` applies; on a 401 the retry lands on
-  // the same failure and the gate acts on the final error immediately.
-  return useGetCurrentUser();
+  // Never retry: a 401 is a final answer (the session is gone), and transient
+  // failures render an explicit Retry control in AuthGate without logging out.
+  return useGetCurrentUser({ query: { retry: false } });
 }
 
 export function useLogin() {
@@ -79,4 +82,49 @@ export function authErrorMessage(error: unknown, t: AuthErrorTranslator): string
     return t("invalidCredentials");
   }
   return t("generic");
+}
+
+export type ChangePasswordFieldErrors = Partial<
+  Record<"current_password" | "root", string>
+>;
+
+type ChangePasswordErrorTranslator = (key: "invalidPassword" | "generic") => string;
+
+/** Map a password-change API failure to the field it belongs to. */
+export function changePasswordFieldErrors(
+  error: unknown,
+  t: ChangePasswordErrorTranslator,
+): ChangePasswordFieldErrors {
+  const shared = sharedApiErrorMessage(error, t as unknown as SharedApiErrorTranslator);
+  if (shared !== null) return { root: shared };
+  if (error instanceof ApiError && error.code === "invalid_password") {
+    return { current_password: t("invalidPassword") };
+  }
+  return { root: t("generic") };
+}
+
+/**
+ * Self-service password change — revokes every session server-side, clears the
+ * stale cookie via the idempotent logout so proxy.ts won't bounce `/login` back
+ * to `/dashboard`, clears the query cache, and routes to `/login`.
+ */
+export function useChangeOwnPassword() {
+  const t = useTranslations("auth.changePassword");
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  return useChangePasswordMutation({
+    mutation: {
+      onSuccess: async () => {
+        try {
+          await logout();
+        } catch {
+          // Best-effort cookie clear; AuthGate still self-heals on 401.
+        }
+        queryClient.clear();
+        toast.success(t("passwordChanged"));
+        router.replace("/login");
+        router.refresh();
+      },
+    },
+  });
 }

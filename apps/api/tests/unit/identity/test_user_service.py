@@ -57,6 +57,16 @@ def test_password_minimum_is_enforced_by_the_contract() -> None:
 
     CreateUser(email="ok@workpulse.test", password="ten-chars!", role=Role.HR)
 
+    oversize = "x" * 129
+    with pytest.raises(ValidationError):
+        CreateUser(email="long@workpulse.test", password=oversize, role=Role.HR)
+    with pytest.raises(ValidationError):
+        ResetPasswordRequest(new_password=oversize)
+    with pytest.raises(ValidationError):
+        ChangePasswordRequest(current_password=DEFAULT_PASSWORD, new_password=oversize)
+
+    CreateUser(email="ok128@workpulse.test", password="x" * 128, role=Role.HR)
+
 
 async def test_list_filters_order_and_paging(
     service: UserService, users: FakeUserRepo
@@ -427,3 +437,81 @@ async def test_reset_password_rehashes_revokes_sessions_and_audits(
     assert entry.entity_id == target.id and entry.actor_id == ACTOR
     serialized = json.dumps(entry.model_dump(mode="json"))
     assert DEFAULT_PASSWORD not in serialized and new_password not in serialized
+
+
+async def test_create_and_update_normalize_email_and_reject_case_duplicates(
+    service: UserService, users: FakeUserRepo
+) -> None:
+    created = await service.create(
+        identity(),
+        CreateUser(
+            email="  Ada@WorkPulse.Test  ", password=DEFAULT_PASSWORD, role=Role.HR
+        ),
+        NOW,
+    )
+    assert created.email == "ada@workpulse.test"
+
+    with pytest.raises(UserEmailTakenError):
+        await service.create(
+            identity(),
+            CreateUser(
+                email="ADA@workpulse.test",
+                password=DEFAULT_PASSWORD,
+                role=Role.EMPLOYEE,
+            ),
+            NOW,
+        )
+
+    other = await seed_user(users, email="grace@workpulse.test", role=Role.EMPLOYEE)
+    with pytest.raises(UserEmailTakenError):
+        await service.update(
+            identity(), other.id, UpdateUser(email="  ADA@WORKPULSE.TEST "), NOW
+        )
+
+    renamed = await service.update(
+        identity(), other.id, UpdateUser(email="  Grace.Hopper@WorkPulse.Test "), NOW
+    )
+    assert renamed.email == "grace.hopper@workpulse.test"
+
+
+async def test_demoting_the_last_active_admin_is_rejected(
+    service: UserService, users: FakeUserRepo, audit: RecordingAuditWriter
+) -> None:
+    only_admin = await seed_user(users, email="only@workpulse.test", role=Role.ADMIN)
+    # An active admin in another tenant does not count for this tenant.
+    await seed_user(
+        users, tenant_id=TENANT_B, email="admin.b@workpulse.test", role=Role.ADMIN
+    )
+
+    with pytest.raises(LastAdminError) as exc:
+        await service.update(identity(), only_admin.id, UpdateUser(role=Role.HR), NOW)
+    assert (exc.value.status_code, exc.value.code) == (409, "last_admin")
+    assert audit.entries == []
+
+    # Switching between admin and super_admin keeps an active admin.
+    promoted = await service.update(
+        identity(), only_admin.id, UpdateUser(role=Role.SUPER_ADMIN), NOW
+    )
+    assert promoted.role is Role.SUPER_ADMIN
+    with pytest.raises(LastAdminError):
+        await service.update(
+            identity(), only_admin.id, UpdateUser(role=Role.EMPLOYEE), NOW
+        )
+
+    # An inactive admin does not affect the active-admin count.
+    inactive_admin = await seed_user(
+        users, email="inactive@workpulse.test", role=Role.ADMIN, active=False
+    )
+    demoted_inactive = await service.update(
+        identity(), inactive_admin.id, UpdateUser(role=Role.EMPLOYEE), NOW
+    )
+    assert demoted_inactive.role is Role.EMPLOYEE
+
+    # With a second active admin, demoting the first succeeds; the survivor is
+    # then protected.
+    second = await seed_user(users, email="second@workpulse.test", role=Role.ADMIN)
+    assert (
+        await service.update(identity(), only_admin.id, UpdateUser(role=Role.HR), NOW)
+    ).role is Role.HR
+    with pytest.raises(LastAdminError):
+        await service.update(identity(), second.id, UpdateUser(role=Role.HR), NOW)

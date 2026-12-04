@@ -9,14 +9,19 @@
  */
 
 import { logout } from "@workpulse/api-client";
+import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
+import { CircleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useApiErrorTranslator } from "@/lib/api-errors";
 import type { User } from "@workpulse/api-client/index.schemas";
 
-import { useCurrentUser } from "../hooks/use-auth";
+import { authErrorMessage, useCurrentUser } from "../hooks/use-auth";
 
 type AuthState = { user: User };
 
@@ -33,14 +38,19 @@ export function useAuth(): AuthState {
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const t = useTranslations("auth.gate");
+  const common = useTranslations("common.actions");
+  const errors = useApiErrorTranslator("auth.errors");
   const router = useRouter();
   const query = useCurrentUser();
   const user = query.data?.status === 200 ? query.data.data : null;
 
-  const failed = query.isError;
+  // Only a real 401 means the session is invalid — transient 5xx/429/network
+  // failures must keep the session intact and let the user retry.
+  const isUnauthenticated =
+    query.isError && query.error instanceof ApiError && query.error.status === 401;
 
   useEffect(() => {
-    if (!failed) return;
+    if (!isUnauthenticated) return;
     let active = true;
     // A missing/expired/revoked session — the cookie guard (proxy.ts) only
     // sees presence, so a stale cookie would otherwise loop /login →
@@ -60,7 +70,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [failed, router]);
+  }, [isUnauthenticated, router]);
 
   if (query.isPending) {
     return (
@@ -68,6 +78,27 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <div className="flex min-h-dvh flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
         <Spinner className="size-4" />
         <p>{t("checkingSession")}</p>
+      </div>
+    );
+  }
+
+  if (query.isError && !isUnauthenticated) {
+    return (
+      <div className="mx-auto flex min-h-dvh w-full max-w-md items-center px-4">
+        <Alert variant="destructive">
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription>
+            <p>{authErrorMessage(query.error, errors)}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              onClick={() => void query.refetch()}
+            >
+              {common("retry")}
+            </Button>
+          </AlertDescription>
+        </Alert>
       </div>
     );
   }

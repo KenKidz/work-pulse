@@ -60,4 +60,4 @@ class LastAdminError(WorkPulseError):
     code = "last_admin"
 
     def __init__(self) -> None:
-        super().__init__("Cannot deactivate the last active admin")
+        super().__init__("Cannot deactivate or demote the last active admin")

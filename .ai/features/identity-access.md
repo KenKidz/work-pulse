@@ -47,8 +47,16 @@ nothing else.
 - A deactivated user cannot log in, and any existing session of theirs is
   rejected (`401 unauthenticated`).
 - A tenant must retain at least one active `admin`/`super_admin` user;
-  deactivating the last one is rejected (`409 last_admin`, service-level).
-- Password rule: minimum 10 characters, no complexity requirements.
+  deactivating or demoting the last one is rejected (`409 last_admin`,
+  service-level).
+- Password rule: 10–128 characters, no complexity requirements.
+- Emails are normalized (`strip().lower()`) across login, create and update,
+  backed by `ck_users_email_normalized` (making `uq_users_email`
+  case-insensitive). Unknown-email and inactive-user logins still run a dummy
+  argon2id verification off the event loop for timing parity.
+- One-employee-one-user uniqueness is additionally backed by a partial unique
+  index `uq_users_tenant_employee` (`(tenant_id, employee_id) WHERE employee_id
+  IS NOT NULL`, migration `0021`).
 - Authorization stays in `domains/<name>/policies.py`; the web app only hides
   UI. Cross-tenant reads return **404**, never 403.
 - The identity consumed by policies keeps its shape — `{tenant_id, actor_id,
@@ -71,8 +79,10 @@ nothing else.
   headers and resolves the identity from the session cookie.
 - Consumer adaptation in Employees and Attendance for the `actor_id` →
   `employee_id` change (`/employees/me`, manager scoping, check-in/out self).
-- Web: login page, logout action, Settings → Users management page; the
-  api-client mutator drops the dev headers (cookies flow automatically).
+- Web: login page, logout action, self-service change-password dialog in the
+  account menu (`PUT /auth/password`), Settings → Users management page; the
+  api-client mutator drops the dev headers (cookies flow automatically);
+  `AuthGate` only signs out on `401` and offers retry on transient failures.
 - Test migration: identity dependency overrides in API tests; real UI login in
   e2e; seeded synthetic users in `database/postgres/seeds/`.
 

@@ -16,6 +16,7 @@ type UserValidation = (
     | "emailRequired"
     | "emailInvalid"
     | "passwordMin"
+    | "passwordMax"
     | "roleRequired"
     | "employeeInvalid",
 ) => string;
@@ -23,8 +24,13 @@ type UserValidation = (
 /** Create pins the full `CreateUser` shape (email + password + role + link). */
 export function userCreateSchema(t: UserValidation) {
   return z.object({
-    email: z.string().min(1, t("emailRequired")).email(t("emailInvalid")),
-    password: z.string().min(10, t("passwordMin")),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(1, t("emailRequired"))
+      .email(t("emailInvalid")),
+    password: z.string().min(10, t("passwordMin")).max(128, t("passwordMax")),
     // The single contract-tied role list, shared with every role picker and filter.
     role: z.enum(ALL_ROLES as [Role, ...Role[]], { message: t("roleRequired") }),
     employee_id: z.string().uuid(t("employeeInvalid")).nullish(),
@@ -36,7 +42,12 @@ export type UserCreateValues = z.infer<ReturnType<typeof userCreateSchema>>;
 /** Edit (PATCH) touches email/role/employee link only — `active` is excluded. */
 export function userEditSchema(t: UserValidation) {
   return z.object({
-    email: z.string().min(1, t("emailRequired")).email(t("emailInvalid")),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(1, t("emailRequired"))
+      .email(t("emailInvalid")),
     role: z.enum(ALL_ROLES as [Role, ...Role[]], { message: t("roleRequired") }),
     employee_id: z.string().uuid(t("employeeInvalid")).nullish(),
   });
@@ -44,10 +55,10 @@ export function userEditSchema(t: UserValidation) {
 
 export type UserEditValues = z.infer<ReturnType<typeof userEditSchema>>;
 
-/** Admin password reset — same minimum as creation (pinned). */
-export function resetPasswordSchema(t: (key: "passwordMin") => string) {
+/** Admin password reset — same bounds as creation (pinned). */
+export function resetPasswordSchema(t: (key: "passwordMin" | "passwordMax") => string) {
   return z.object({
-    new_password: z.string().min(10, t("passwordMin")),
+    new_password: z.string().min(10, t("passwordMin")).max(128, t("passwordMax")),
   });
 }
 

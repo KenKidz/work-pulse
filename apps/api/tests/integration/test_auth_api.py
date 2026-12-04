@@ -339,3 +339,17 @@ async def test_login_and_logout_write_no_audit_entries(
 
     rows = (await session.execute(select(AuditEntry))).scalars().all()
     assert list(rows) == []
+
+
+async def test_login_accepts_mixed_case_and_padded_email(
+    client_factory: ClientFactory, session: AsyncSession
+) -> None:
+    user = await _seed_user(session, email="ada@workpulse.test")
+    async with client_factory({}) as client:
+        response = await client.post(
+            "/api/v1/auth/login",
+            json=_login("  ADA@WorkPulse.Test  ", PASSWORD),
+        )
+        assert response.status_code == 200
+        assert response.json()["id"] == str(user.id)
+        assert response.json()["email"] == "ada@workpulse.test"

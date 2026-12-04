@@ -149,4 +149,20 @@ describe("LoginForm", () => {
 
     await waitFor(() => expect(routerMocks.replace).toHaveBeenCalledWith("/dashboard"));
   });
+
+  it("trims and lowercases the email before submitting", async () => {
+    const user = userEvent.setup();
+    loginMutation.mockResolvedValue({ data: { data: SEEDED_USER, status: 200 } });
+    renderForm();
+
+    await user.type(screen.getByLabelText("Email"), "  ADMIN@WorkPulse.Test  ");
+    await user.type(screen.getByLabelText("Password"), "workpulse-dev");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() =>
+      expect(loginMutation).toHaveBeenCalledWith({
+        data: { email: "admin@workpulse.test", password: "workpulse-dev" },
+      }),
+    );
+  });
 });

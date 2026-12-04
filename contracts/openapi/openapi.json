@@ -10677,10 +10677,12 @@
         "properties": {
           "current_password": {
             "type": "string",
+            "maxLength": 1024,
             "title": "Current Password"
           },
           "new_password": {
             "type": "string",
+            "maxLength": 128,
             "minLength": 10,
             "title": "New Password"
           }
@@ -10843,6 +10845,7 @@
           },
           "password": {
             "type": "string",
+            "maxLength": 128,
             "minLength": 10,
             "title": "Password"
           },
@@ -13379,10 +13382,12 @@
         "properties": {
           "email": {
             "type": "string",
+            "maxLength": 1024,
             "title": "Email"
           },
           "password": {
             "type": "string",
+            "maxLength": 1024,
             "title": "Password"
           }
         },
@@ -14932,6 +14937,7 @@
         "properties": {
           "new_password": {
             "type": "string",
+            "maxLength": 128,
             "minLength": 10,
             "title": "New Password"
           }

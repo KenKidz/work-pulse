@@ -18,12 +18,14 @@ from uuid import UUID
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 from uuid_utils.compat import uuid7
@@ -36,8 +38,19 @@ class User(Base):
     __table_args__ = (
         # Global email uniqueness (decision 7) — the DB backstop behind the
         # service's email pre-check, mapped to `user_email_taken` by constraint
-        # name in the Postgres adapter.
+        # name in the Postgres adapter. Combined with `ck_users_email_normalized`
+        # this guarantees case-insensitive uniqueness on the primary email index.
         UniqueConstraint("email", name="uq_users_email"),
+        CheckConstraint(
+            "email = lower(btrim(email))", name="ck_users_email_normalized"
+        ),
+        Index(
+            "uq_users_tenant_employee",
+            "tenant_id",
+            "employee_id",
+            unique=True,
+            postgresql_where=text("employee_id IS NOT NULL"),
+        ),
         Index("ix_users_tenant_active", "tenant_id", "active"),
     )
 

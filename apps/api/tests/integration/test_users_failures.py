@@ -166,9 +166,20 @@ async def test_deactivating_last_admin_is_409(client_factory: ClientFactory) -> 
         assert denied.json() == {
             "error": {
                 "code": "last_admin",
-                "message": "Cannot deactivate the last active admin",
+                "message": "Cannot deactivate or demote the last active admin",
             }
         }
+
+        # Demoting the last active admin to a non-admin role is also 409,
+        # while changing admin <-> super_admin keeps an active admin.
+        demote = await admin.patch(f"/api/v1/users/{first['id']}", json={"role": "hr"})
+        assert demote.status_code == 409
+        assert demote.json()["error"]["code"] == "last_admin"
+        promote = await admin.patch(
+            f"/api/v1/users/{first['id']}", json={"role": "super_admin"}
+        )
+        assert promote.status_code == 200
+        assert promote.json()["role"] == "super_admin"
 
         # A second admin changes the count — and super_admin counts too.
         super_admin = await _create_user(
@@ -217,3 +228,40 @@ async def test_short_passwords_are_validation_errors(
         )
         assert reset.status_code == 422
         assert reset.json()["error"]["code"] == "validation_error"
+
+        oversize = "x" * 129
+        too_long_create = await admin.post(
+            "/api/v1/users",
+            json={"email": "long@workpulse.test", "password": oversize, "role": "hr"},
+        )
+        assert too_long_create.status_code == 422
+        assert too_long_create.json()["error"]["code"] == "validation_error"
+
+        too_long_reset = await admin.post(
+            f"/api/v1/users/{user['id']}/password", json={"new_password": oversize}
+        )
+        assert too_long_reset.status_code == 422
+        assert too_long_reset.json()["error"]["code"] == "validation_error"
+
+
+async def test_case_insensitive_duplicate_email_is_409(
+    client_factory: ClientFactory,
+) -> None:
+    async with client_factory() as admin:
+        first = await admin.post(
+            "/api/v1/users",
+            json={
+                "email": "  Ada@WorkPulse.Test ",
+                "password": PASSWORD,
+                "role": "employee",
+            },
+        )
+        assert first.status_code == 201
+        assert first.json()["email"] == "ada@workpulse.test"
+
+        duplicate = await admin.post(
+            "/api/v1/users",
+            json={"email": "ADA@workpulse.test", "password": PASSWORD, "role": "hr"},
+        )
+        assert duplicate.status_code == 409
+        assert duplicate.json()["error"]["code"] == "user_email_taken"

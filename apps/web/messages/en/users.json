@@ -61,6 +61,7 @@
       "emailRequired": "Email is required",
       "emailInvalid": "Enter a valid email",
       "passwordMin": "Password must be at least 10 characters",
+      "passwordMax": "Password must be at most 128 characters",
       "roleRequired": "Select a role",
       "employeeInvalid": "Select a valid employee"
     }
@@ -81,7 +82,7 @@
     "emailTaken": "A user with this email already exists.",
     "employeeLinkTaken": "This employee is already linked to a user.",
     "employeeNotFound": "The selected employee no longer exists.",
-    "lastAdmin": "The last active admin or super admin cannot be deactivated.",
+    "lastAdmin": "The last active admin or super admin cannot be deactivated or demoted.",
     "userNotFound": "This user no longer exists.",
     "forbidden": "You do not have permission to manage users."
   },

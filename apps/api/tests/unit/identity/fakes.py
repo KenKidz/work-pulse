@@ -11,10 +11,18 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from app.domains.identity.exceptions import UserEmailTakenError
+from app.domains.identity.exceptions import (
+    EmployeeLinkTakenError,
+    UserEmailTakenError,
+)
 from app.domains.identity.policies import ADMIN_ROLES
 from app.domains.identity.repository import UserFilters
-from app.domains.identity.schemas import Session, User, UserCredentials
+from app.domains.identity.schemas import (
+    Session,
+    User,
+    UserCredentials,
+    normalize_email,
+)
 from app.shared.audit import AuditEntryCreate
 from app.shared.identity import Role
 from app.shared.pagination import PageParams
@@ -45,8 +53,9 @@ class FakeUserRepo:
 
     async def get_by_email(self, email: str) -> UserCredentials | None:
         # Global on purpose: login resolves the tenant from the account.
+        normalized = normalize_email(email)
         return next(
-            (row for row in self.rows.values() if row.user.email == email), None
+            (row for row in self.rows.values() if row.user.email == normalized), None
         )
 
     async def get_credentials(
@@ -55,8 +64,9 @@ class FakeUserRepo:
         return self.rows.get((tenant_id, user_id))
 
     async def email_taken(self, email: str, exclude_id: UUID | None = None) -> bool:
+        normalized = normalize_email(email)
         return any(
-            row.user.email == email and row.user.id != exclude_id
+            row.user.email == normalized and row.user.id != exclude_id
             for row in self.rows.values()
         )
 
@@ -109,12 +119,17 @@ class FakeUserRepo:
         password_hash: str,
         active: bool = True,
     ) -> User:
-        if await self.email_taken(email):  # DB unique-constraint backstop
+        normalized = normalize_email(email)
+        if await self.email_taken(normalized):  # DB unique-constraint backstop
             raise UserEmailTakenError()
+        if employee_id is not None and await self.employee_link_taken(
+            tenant_id, employee_id
+        ):
+            raise EmployeeLinkTakenError()
         user = User(
             id=user_id,
             tenant_id=tenant_id,
-            email=email,
+            email=normalized,
             role=role,
             employee_id=employee_id,
             active=active,
@@ -133,10 +148,20 @@ class FakeUserRepo:
         row = self.rows.get(key)
         if row is None:
             return None
+        if "email" in changes and isinstance(changes["email"], str):
+            changes = {**changes, "email": normalize_email(changes["email"])}
         if "email" in changes and await self.email_taken(
             changes["email"], exclude_id=user_id
         ):
             raise UserEmailTakenError()
+        if (
+            "employee_id" in changes
+            and changes["employee_id"] is not None
+            and await self.employee_link_taken(
+                tenant_id, changes["employee_id"], exclude_id=user_id
+            )
+        ):
+            raise EmployeeLinkTakenError()
         user_changes = {
             field: value for field, value in changes.items() if field != "password_hash"
         }

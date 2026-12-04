@@ -6,6 +6,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { logout, useGetCurrentUser } from "@workpulse/api-client";
@@ -13,7 +14,7 @@ import type { User } from "@workpulse/api-client/index.schemas";
 
 import { AuthGate, useAuth } from "@/features/auth/components/AuthGate";
 
-import { authState, wireQuery } from "./helpers";
+import { apiError, authState, wireQuery } from "./helpers";
 
 const routerMocks = vi.hoisted(() => ({
   push: vi.fn(),
@@ -94,6 +95,46 @@ describe("AuthGate", () => {
     renderGate();
 
     expect(await screen.findByText("signed in as admin@workpulse.test")).toBeInTheDocument();
+    expect(logout).not.toHaveBeenCalled();
+    expect(routerMocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("keeps the session and offers a retry on transient non-401 failures", async () => {
+    const user = userEvent.setup();
+    const refetch = vi.fn();
+    wireQuery(
+      useGetCurrentUser,
+      authState(null, {
+        error: apiError(503, "dependency_unavailable", "Database unavailable"),
+        refetch,
+      }),
+    );
+    renderGate();
+
+    expect(
+      await screen.findByText("That service is temporarily unavailable. Please try again shortly."),
+    ).toBeInTheDocument();
+    expect(logout).not.toHaveBeenCalled();
+    expect(routerMocks.replace).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not log out on a network error and lets the user retry", async () => {
+    const refetch = vi.fn();
+    wireQuery(
+      useGetCurrentUser,
+      authState(null, {
+        error: new Error("Failed to fetch"),
+        refetch,
+      }),
+    );
+    renderGate();
+
+    expect(
+      await screen.findByText("Something went wrong. Please try again."),
+    ).toBeInTheDocument();
     expect(logout).not.toHaveBeenCalled();
     expect(routerMocks.replace).not.toHaveBeenCalled();
   });

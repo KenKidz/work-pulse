@@ -314,8 +314,12 @@ export interface CandidateUpdate {
 }
 
 export interface ChangePasswordRequest {
+  /** @maxLength 1024 */
   current_password: string;
-  /** @minLength 10 */
+  /**
+   * @minLength 10
+   * @maxLength 128
+   */
   new_password: string;
 }
 
@@ -384,7 +388,10 @@ export interface CreateUser {
    * @maxLength 320
    */
   email: string;
-  /** @minLength 10 */
+  /**
+   * @minLength 10
+   * @maxLength 128
+   */
   password: string;
   role: Role;
   employee_id?: string | null;
@@ -1041,7 +1048,9 @@ export interface LocationUpdate {
 }
 
 export interface LoginRequest {
+  /** @maxLength 1024 */
   email: string;
+  /** @maxLength 1024 */
   password: string;
 }
 
@@ -1502,7 +1511,10 @@ export interface RealtimeBoardSnapshot {
 }
 
 export interface ResetPasswordRequest {
-  /** @minLength 10 */
+  /**
+   * @minLength 10
+   * @maxLength 128
+   */
   new_password: string;
 }
 

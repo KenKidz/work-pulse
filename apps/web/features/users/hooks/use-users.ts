@@ -32,12 +32,8 @@ export function useUsers(params?: ListUsersParams) {
   return useListUsers(params);
 }
 
-type ErrorTranslator = (key: "generic") => string;
-
-export function errorMessage(error: unknown, t: ErrorTranslator): string {
-  const shared = sharedApiErrorMessage(error, t as unknown as SharedApiErrorTranslator);
-  if (shared !== null) return shared;
-  return error instanceof ApiError ? error.message : t("generic");
+export function errorMessage(error: unknown, t: UserErrorTranslator): string {
+  return Object.values(userFieldErrors(error, t))[0] ?? t("generic");
 }
 
 export type UserFieldName = "email" | "role" | "employee_id" | "password";
@@ -74,7 +70,7 @@ export function userFieldErrors(error: unknown, t: UserErrorTranslator): UserFie
       case "forbidden":
         return { root: t("forbidden") };
       default:
-        return { root: error.message };
+        return { root: t("generic") };
     }
   }
   return { root: t("generic") };
@@ -82,7 +78,6 @@ export function userFieldErrors(error: unknown, t: UserErrorTranslator): UserFie
 
 export function useUserCreate() {
   const t = useTranslations("users.toasts");
-  const errors = useApiErrorTranslator("users.errors");
   const queryClient = useQueryClient();
   return useCreateUser({
     mutation: {
@@ -90,14 +85,12 @@ export function useUserCreate() {
         await invalidateUsers(queryClient);
         toast.success(t("userCreated"));
       },
-      onError: (error) => toast.error(errorMessage(error, errors)),
     },
   });
 }
 
 export function useUserUpdate() {
   const t = useTranslations("users.toasts");
-  const errors = useApiErrorTranslator("users.errors");
   const queryClient = useQueryClient();
   return useUpdateUser({
     mutation: {
@@ -105,7 +98,6 @@ export function useUserUpdate() {
         await invalidateUserAggregates(queryClient);
         toast.success(t("userUpdated"));
       },
-      onError: (error) => toast.error(errorMessage(error, errors)),
     },
   });
 }
@@ -127,7 +119,6 @@ export function useUserActivate() {
 
 export function useUserDeactivate() {
   const t = useTranslations("users.toasts");
-  const errors = useApiErrorTranslator("users.errors");
   const queryClient = useQueryClient();
   return useDeactivateUser({
     mutation: {
@@ -135,14 +126,12 @@ export function useUserDeactivate() {
         await invalidateUserAggregates(queryClient);
         toast.success(t("userDeactivated"));
       },
-      onError: (error) => toast.error(errorMessage(error, errors)),
     },
   });
 }
 
 export function useUserResetPassword() {
   const t = useTranslations("users.toasts");
-  const errors = useApiErrorTranslator("users.errors");
   // A reset changes no `User` field — it revokes the target's sessions and
   // rehashes, so only a toast is needed (no invalidation).
   return useResetUserPassword({
@@ -150,7 +139,6 @@ export function useUserResetPassword() {
       onSuccess: async () => {
         toast.success(t("passwordReset"));
       },
-      onError: (error) => toast.error(errorMessage(error, errors)),
     },
   });
 }

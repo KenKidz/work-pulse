@@ -10,7 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
 from app.domains.employees.schemas import EmployeeStatus, EmploymentType
-from app.domains.identity.exceptions import UserEmailTakenError
+from app.domains.identity.exceptions import (
+    EmployeeLinkTakenError,
+    UserEmailTakenError,
+)
 from app.domains.identity.repository import UserFilters
 from app.domains.identity.schemas import User
 from app.infrastructure.postgres.employee_link import PostgresEmployeeLink
@@ -123,12 +126,13 @@ async def test_email_is_globally_unique_across_tenants(
     first = await _add_user(users, TENANT_A, email="same@workpulse.test")
 
     assert await users.email_taken("same@workpulse.test") is True
+    assert await users.email_taken("  SAME@WorkPulse.Test ") is True
     assert await users.email_taken("other@workpulse.test") is False
     assert await users.email_taken("same@workpulse.test", exclude_id=first.id) is False
 
     # Login's lookup is global on purpose (the account resolves the tenant)
     # and returns the credential projection: wire user + password hash.
-    found = await users.get_by_email("same@workpulse.test")
+    found = await users.get_by_email("  SAME@WorkPulse.Test ")
     assert (
         found is not None
         and found.user.id == first.id
@@ -139,7 +143,7 @@ async def test_email_is_globally_unique_across_tenants(
 
     # Global uniqueness (decision 7): the other tenant cannot reuse the email.
     with pytest.raises(UserEmailTakenError):
-        await _add_user(users, TENANT_B, email="same@workpulse.test")
+        await _add_user(users, TENANT_B, email="SAME@workpulse.test")
     await session.rollback()
 
 
@@ -231,6 +235,17 @@ async def test_employee_link_taken_and_port(
     assert await link.exists(TENANT_A, employee_id) is True
     assert await link.exists(TENANT_B, employee_id) is False  # cross-tenant 404
     assert await link.exists(TENANT_A, uuid7()) is False
+
+    # DB partial unique index backstop (`uq_users_tenant_employee`) rejects a
+    # concurrent second link to the same employee in the same tenant.
+    with pytest.raises(EmployeeLinkTakenError):
+        await _add_user(
+            users,
+            TENANT_A,
+            email="duplicate-link@workpulse.test",
+            employee_id=employee_id,
+        )
+    await session.rollback()
 
 
 async def test_session_lookup_expiry_revocation_and_tenant_scope(
