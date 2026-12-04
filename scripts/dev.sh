@@ -2,8 +2,9 @@
 # scripts/dev.sh — run the whole WorkPulse stack for browser testing.
 #
 # `make dev` is the one command that runs everything: the Makefile owns service
-# startup (PostgreSQL :5434, Redis, Kafka, ClickHouse), Alembic migrations and
-# seeding, then hands the seven long-running processes to this script — the
+# startup (PostgreSQL :5434, Redis, Kafka, ClickHouse, MinIO, Kafka Connect +
+# the CDC connector registration), Alembic migrations and seeding, then hands the
+# seven long-running processes to this script — the
 # FastAPI dev server (:8000), the Next.js dev server (:3000), the outbox relay,
 # the realtime consumer, the notifications consumer, the payroll worker and the
 # CDC projection sink (ADR 0012 / 0013 / 0015 / payroll T8 / CDC T4).
@@ -243,7 +244,7 @@ echo "  relay     outbox -> Kafka (workpulse.events)"
 echo "  realtime  Kafka -> live wall (Redis fan-out)"
 echo "  notify    Kafka -> email/Slack deliveries"
 echo "  payroll   queued payroll runs -> calculated results"
-echo "  cdcsink   Debezium topics -> ClickHouse analytics projection (make cdc-up)"
+echo "  cdcsink   Debezium topics -> ClickHouse analytics projection"
 echo "dev: Ctrl+C stops everything"
 
 # Supervise: the first process to die stops the run (with its log tail in the

@@ -37,6 +37,8 @@ Installed so far:
 Requires Python 3.12+, Node >= 20, pnpm, Docker, and uv. The deployment proof
 additionally needs `kind`, `kubectl`, `curl` and `jq` (~4 CPU / 8 GB RAM free).
 
+On Windows, run `make` targets from WSL: `scripts/dev.sh`, the e2e hop and the deploy proof are bash and expect the Linux venv (`apps/api/.venv/bin/python`), so run `make install` inside WSL too. Two env files exist: the root `.env` feeds docker compose, `apps/api/.env` feeds the API and workers — both start from `.env.example`; keep shared values (Postgres/ClickHouse/MinIO credentials) in sync.
+
 All eight roadmap phases are shipped. Redis + WebSocket (2), Kafka + outbox +
 workers (3), ClickHouse + payroll (4), CDC (5), observability (6),
 load/reliability (7) and Kubernetes + CI/CD (8) were each added against a spec
@@ -48,7 +50,7 @@ Roadmap: `.ai/architecture.md`.
 | Command | Purpose |
 | --- | --- |
 | `make install` | install API (uv) + web (pnpm workspaces) dependencies |
-| `make dev` | run everything for browser testing (infra + migrate + seed + API :8000 + web :3000 + workers; Ctrl+C stops) |
+| `make dev` | run everything for browser testing (infra incl. MinIO + Kafka Connect/CDC registration + migrate + seed + API :8000 + web :3000 + workers; Ctrl+C stops) |
 | `make db-up` / `make db-down` | start / stop PostgreSQL |
 | `make db-test-up` | start the throwaway test PostgreSQL on :5433 |
 | `make redis-up` | start Redis (realtime fan-out, :6379; `make redis-test-up` for :6380) |
