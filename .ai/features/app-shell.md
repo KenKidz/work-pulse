@@ -182,6 +182,15 @@ None.
 - [ ] _(Tenant isolation & denied role: no mutating surface — covered by the
       roles criterion above; API policies untouched.)_
 
+> **Review hardening (2026-12-05):** Collapsed icon rail keeps vertical scroll
+> (`overflow-x-hidden`), invisible `SidebarGroupLabel` ignores pointer events,
+> collapsed brand link keeps `sr-only` accessible name, `Sidebar` / `Dialog` /
+> `Sheet` share `z-40`/`z-50` + `focus-visible:ring-[3px] focus-visible:ring-ring/50`,
+> `Button` `destructive` uses `--destructive-foreground`, `TooltipProvider` is
+> hoisted to `app/providers.tsx`, mobile sheet exposes a Command Palette
+> search button without overlapping the close button, and `BoardCounts` values
+> use `font-mono tabular-nums`.
+
 ## Decisions (PO, 2026-11-03)
 
 1. **Nav grouping taxonomy — six groups as proposed** (nav order preserved

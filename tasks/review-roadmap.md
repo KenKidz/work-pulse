@@ -1,0 +1,68 @@
+# WorkPulse — Lộ trình Review & Prompt Handoff
+
+Dùng file này để tiếp tục review dự án WorkPulse từng phần trong conversation mới mà không cần mang lại toàn bộ lịch sử chat cũ. Cập nhật trạng thái bảng tiến độ sau mỗi phần hoàn tất.
+
+## 1. Quy trình làm việc (AI Review Protocol)
+
+- Trả lời bằng **tiếng Việt**, ngắn gọn, luôn kèm clickable links (`file:///...`) tới file/dòng liên quan.
+- Mỗi lần chỉ làm **1 phần** theo thứ tự:
+  1. **Giải thích**: mục đích tính năng, kiến trúc & luồng code (Backend domain → policy → repo → router → event/worker → Frontend feature/UI), các quyết định thiết kế chính (ADR/spec).
+  2. **Validate**: đối chiếu code với spec (`.ai/features/*.md`), quy tắc trong `AGENTS.md`, bảo mật/tenant isolation (`.ai/security.md`), i18n (`en` + `vi`), chuẩn UI (`.kilo/skills/workpulse-ui/SKILL.md`), và độ phủ test. Phân loại phát hiện theo 3 mức:
+     - 🔴 **Nghiêm trọng**: bug logic/contract, lỗi bảo mật/RBAC/tenant isolation, hỏng UI rõ rệt.
+     - 🟡 **Nên sửa**: edge case, lệch chuẩn `workpulse-ui`, thiếu test, i18n/copy thiếu nhất quán, hiệu năng.
+     - 🟢 **Điểm tốt**: điểm thiết kế/cài đặt chuẩn đáng giữ.
+  3. **Chờ user quyết định**: liệt kê các lựa chọn cụ thể (sửa toàn bộ / chỉ sửa mục chọn / test UI trực tiếp / bỏ qua sang phần tiếp theo). **Không tự ý sửa code hoặc chuyển phần khi user chưa đồng ý.**
+- Khi user yêu cầu sửa:
+  - Sửa gọn đúng phạm vi, thêm/cập nhật test trên các bề mặt bị ảnh hưởng, chạy `make gen-api` nếu thay đổi API schema/route, cập nhật `.ai/features/<feature>.md`, `tasks/TODO.md`, và trạng thái trong `tasks/review-roadmap.md`.
+  - **Không tự `git commit`** trừ khi user yêu cầu rõ.
+  - Mọi thao tác review/sửa UI ở `apps/web/` phải đọc `.kilo/skills/workpulse-ui/SKILL.md` trước (theo `AGENTS.md` rule 15).
+
+## 2. Lưu ý môi trường & kỹ thuật (đã xác minh)
+
+- **Windows + WSL**: Repo nằm tại `e:\Documents\Projects\work-pulse` (`/mnt/e/Documents/Projects/work-pulse` trong WSL). Python venv (`apps/api/.venv/bin/python`), `node_modules` (Linux symlinks), `make`, Docker và Playwright đều chạy trong **WSL** (`wsl bash -lc "cd /mnt/e/Documents/Projects/work-pulse && ..."`).
+- **Hai file `.env`**: root `.env` (Docker Compose) và `apps/api/.env` (API + workers) — giữ credentials Postgres/ClickHouse/MinIO đồng bộ.
+- **Kiểm tra UI / trình duyệt**: Máy user dùng **Vivaldi** (không cài Google Chrome), nên subagent Chrome DevTools mặc định không kết nối được. **Playwright Chromium + OS deps đã cài sẵn trong WSL** — khi user muốn test giao diện trực tiếp, chạy `dev-api` (`:8000`) + `dev-web` (`:3000`) trong WSL, chạy `pnpm exec playwright test ...` và/hoặc script Playwright chụp screenshot (Light/Dark, EN/VI, Desktop 1440px & Mobile 375px) rồi xem ảnh bằng `read_file`.
+- **Hiệu năng & mẹo WSL `/mnt/e`**:
+  - Vitest: chạy các suite mục tiêu với `--pool=vmThreads` thay vì chạy toàn bộ pool `forks` để tránh timeout trên NTFS.
+  - Typecheck (`tsc --noEmit`): xóa `apps/web/.next/dev` trước nếu `next dev` vừa chạy để tránh lỗi tạm ở `.next/dev/types/routes.d.ts`.
+  - Dừng dev servers: dùng `fuser -k 8000/tcp 3000/tcp` (không dùng `pkill -f 'next dev'` trong `bash -lc` vì có thể tự kill subshell).
+- **Tài khoản seed dev** (`database/postgres/seeds/003_users.sql`, mật khẩu chung `workpulse-dev`): `admin@workpulse.test`, `hr@workpulse.test`, `manager@workpulse.test`, `finance@workpulse.test`, `worker@workpulse.test`.
+- **Trạng thái hiện tại (2026-12-04)**: Cả hai dev server (`:8000`, `:3000`) đã tắt. Các thay đổi đã verify của Phần 0 và Phần 1 đang ở trong working tree (chưa commit).
+
+## 3. Lộ trình 17 phần (Checklist & Bản đồ mã nguồn)
+
+| Phần | Chủ đề | Trạng thái | Spec / Mã nguồn chính |
+| --- | --- | --- | --- |
+| 0 | Setup & dev environment | ✅ Hoàn tất | `Makefile`, `scripts/dev.sh`, `docker-compose.yml`, `.gitattributes`, `AGENTS.md` |
+| 1 | Identity & Access | ✅ Hoàn tất | `.ai/features/identity-access.md`, `apps/api/app/domains/identity/`, `apps/web/features/{auth,users}/`, `apps/web/proxy.ts` |
+| 2 | App shell & i18n | ✅ Hoàn tất | `.ai/features/{app-shell,i18n}.md`, `apps/web/features/shell/`, `apps/web/i18n/`, `apps/web/messages/{en,vi}/`, `apps/web/components/` |
+| 3 | Organizations | ⏭️ **Tiếp theo** | `.ai/features/organizations.md`, `apps/api/app/domains/organizations/`, `apps/web/features/organizations/` |
+| 4 | Employees + Documents | ⬜ Chưa review | `.ai/features/{employees,employee-documents}.md`, `apps/api/app/domains/{employees,documents}/`, `apps/web/features/{employees,documents}/` |
+| 5 | Attendance | ⬜ Chưa review | `.ai/features/attendance.md`, `apps/api/app/domains/attendance/`, `apps/web/features/attendance/` |
+| 6 | Realtime Command Center | ⬜ Chưa review | `.ai/features/{realtime-command-center,realtime-consumer}.md`, `apps/api/app/domains/realtime/`, `workers/realtime/`, `apps/web/features/realtime/` |
+| 7 | Leave | ⬜ Chưa review | `.ai/features/leave.md`, `apps/api/app/domains/leave/`, `apps/web/features/leave/` |
+| 8 | Overtime | ⬜ Chưa review | `.ai/features/overtime.md`, `apps/api/app/domains/overtime/`, `apps/web/features/overtime/` *(backlog `TODO.md`: `useOvertimeDirectory` hiện đọc 1 trang 100 NV)* |
+| 9 | Notifications + Inbox | ⬜ Chưa review | `.ai/features/{notifications,notification-inbox}.md`, `apps/api/app/domains/notifications/`, `workers/notifications/`, `apps/web/features/notifications/` |
+| 10 | Payroll | ⬜ Chưa review | `.ai/features/payroll.md`, `apps/api/app/domains/payroll/`, `workers/payroll/`, `apps/web/features/payroll/` |
+| 11 | Recruitment | ⬜ Chưa review | `.ai/features/recruitment.md`, `apps/api/app/domains/recruitment/`, `apps/web/features/recruitment/` |
+| 12 | Performance | ⬜ Chưa review | `.ai/features/performance.md`, `apps/api/app/domains/performance/`, `apps/web/features/performance/` |
+| 13 | Dashboard | ⬜ Chưa review | `apps/web/features/dashboard/`, `apps/web/app/(dashboard)/dashboard/` *(đã redesign 2026-11-04)* |
+| 14 | Reports + CDC | ⬜ Chưa review | `.ai/features/{analytics-reports,change-data-capture}.md`, `apps/api/app/domains/reports/`, `workers/cdc_sink/`, `apps/web/features/reports/`, `ops/cdc/` *(backlog `TODO.md`: flake ClickHouse 503 ở `reports.spec.ts`)* |
+| 15 | Event backbone (Outbox → Kafka → workers) | ⬜ Chưa review | `.ai/features/outbox-relay.md`, `contracts/events/`, `workers/relay/`, `workers/*` |
+| 16 | Ops (Observability, Reliability, Deploy/CI) | ⬜ Chưa review | `.ai/features/{observability,reliability,deployment}.md`, `ops/{observability,deploy}/`, `.github/workflows/ci.yml`, `tests/performance/` |
+
+## 4. Tóm tắt nhanh các phần đã hoàn tất
+
+- **Phần 0 — Setup & dev environment**: Thêm `.gitattributes` ép `*.sh text eol=lf` và khôi phục LF cho toàn bộ 10 file `.sh`; cập nhật `AGENTS.md` (ghi rõ WSL + 2 file `.env` + MinIO/CDC trong `make dev`) và dọn comment cũ trong `scripts/dev.sh`.
+- **Phần 1 — Identity & Access**: Chặn hạ quyền admin/super_admin cuối cùng (`409 last_admin`); chuẩn hóa email (`strip().lower()`) kèm migration `0021_identity_hardening.py` (`ck_users_email_normalized` + partial unique index `uq_users_tenant_employee`); thêm dummy argon2id verify chống timing leak; giới hạn mật khẩu 10–128 ký tự và regenerate OpenAPI + `@workpulse/api-client`; sửa `AuthGate` chỉ logout khi `401` (lỗi mạng/5xx hiện Alert + Retry) và `useCurrentUser` (`retry: false`); mở rộng `proxy.ts` phủ đủ 13 route `(dashboard)`; thêm dialog tự đổi mật khẩu (`ChangePasswordDialog`) trong `UserMenu` (en + vi); sửa alignment `items-start` ở `UserFormDialog` và bỏ duplicate/untranslated toast ở `use-users.ts`. Đã verify toàn bộ: API 95/95 pytest + ruff/pyright, Web tsc/eslint/Vitest, Playwright E2E 8/8, và kiểm tra screenshot Light/Dark + EN/VI + Desktop/Mobile.
+- **Phần 2 — App shell & i18n**: Sửa `sidebar.tsx` (`overflow-x-hidden` để cuộn dọc được ở icon rail trên màn hình thấp, `pointer-events-none` cho `SidebarGroupLabel` khi thu gọn để không đè `Dashboard`, nâng `z-40`, `type="button"` cho `SidebarRail`, `aria-hidden` + chuẩn focus ring `ring-[3px] ring-ring/50`, bỏ default prop tiếng Anh); sửa `button.tsx` (`destructive` dùng `text-destructive-foreground` đạt AA+/AAA ở Dark mode và giữ hiệu ứng hover); sửa `AppSidebar.tsx` (`sr-only` giữ accessible name `WorkPulse` khi thu gọn, `pe-14` trên mobile tránh nút `X`, thêm nút tìm kiếm Command Palette trong mobile sheet); chuẩn hóa `command.tsx`, `CommandPalette.tsx` (`size="default"`, guard `!altKey && !shiftKey`), `dialog.tsx` (`size-11`), `sheet.tsx`, `tooltip.tsx` (hoist 1 `TooltipProvider` lên `providers.tsx`), `board-counts.tsx` (`font-mono`); thêm preload `vietnamese` ở `app/layout.tsx`, English runtime fallback ở `i18n/{messages,request}.ts`, `isLocaleCookieSecure()` theo `SESSION_COOKIE_SECURE` ở `i18n/{config,actions}.ts`, `toast.error` ở `LocaleSwitcher`, `generateMetadata()` ở `settings/organization/layout.tsx`, và làm mới copy `home.json` + `app/page.tsx` (`ThemeToggle`). Đã verify: `tsc --noEmit`, `eslint .` (0 lỗi), Vitest mục tiêu (23 files / 156 tests pass), Playwright E2E `shell-navigation.spec.ts` (6/6 pass), và kiểm tra screenshot trực tiếp Light/Dark + EN/VI + 1280×640 + 375×812.
+
+## 5. Mẫu prompt cho conversation mới
+
+Copy prompt dưới đây để bắt đầu Phần 2 trong conversation mới (thay tên phần nếu nhảy sang phần khác):
+
+```text
+Đọc AGENTS.md và tasks/review-roadmap.md rồi bắt đầu review Phần 2 — App shell & i18n theo đúng quy trình trong file. Giải thích kiến trúc, luồng code, UI và validate lỗi (🔴/🟡/🟢), sau đó dừng lại chờ tôi quyết định.
+```
+
+> **Gợi ý:** Sau khi hoàn tất mỗi phần trong conversation mới, nhắc AI cập nhật lại bảng tiến độ và mục tóm tắt trong `tasks/review-roadmap.md` để lần chuyển session sau luôn khớp trạng thái mới nhất.

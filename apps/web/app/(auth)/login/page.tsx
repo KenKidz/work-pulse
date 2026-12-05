@@ -38,6 +38,7 @@ function PulseTrace() {
 
 export default async function LoginPage() {
   const t = await getTranslations("auth.login");
+  const common = await getTranslations("common");
 
   return (
     <Card className="gap-0 overflow-hidden py-0">
@@ -50,7 +51,7 @@ export default async function LoginPage() {
           >
             <Activity className="size-4" />
           </span>
-          <span className="font-semibold tracking-tight">WorkPulse</span>
+          <span className="font-semibold tracking-tight">{common("appName")}</span>
         </div>
         <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
         <p className="text-sm text-muted-foreground">{t("subtitle")}</p>

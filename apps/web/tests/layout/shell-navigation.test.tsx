@@ -140,7 +140,7 @@ describe("AppSidebar", () => {
     expect(screen.getByRole("link", { name: "My payslips" })).toBeInTheDocument();
   });
 
-  it("keeps every destination reachable while collapsed", () => {
+  it("keeps every destination and the brand link accessible while collapsed", () => {
     const { container } = render(
       <SidebarProvider defaultOpen={false}>
         <AppSidebar />
@@ -148,8 +148,26 @@ describe("AppSidebar", () => {
     );
 
     expect(container.querySelector('[data-state="collapsed"]')).not.toBeNull();
+    expect(screen.getByRole("link", { name: "WorkPulse" })).toHaveAttribute("href", "/dashboard");
     expect(screen.getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Users" })).toBeInTheDocument();
+  });
+
+  it("offers a command palette search trigger inside the mobile sheet", async () => {
+    mobileMock.mobile = true;
+    const user = userEvent.setup();
+    render(
+      <SidebarProvider>
+        <SidebarTrigger label="Toggle navigation" />
+        <AppSidebar />
+        <CommandPalette />
+      </SidebarProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Toggle navigation" }));
+    await user.click(screen.getByRole("button", { name: "Search pages…" }));
+    await screen.findByRole("dialog", {}, { timeout: 5000 });
+    expect(await screen.findByRole("option", { name: "Employees" })).toBeInTheDocument();
   });
 
   it("opens the mobile sheet, marks the active route and closes on navigation", async () => {
@@ -231,5 +249,28 @@ describe("CommandPalette", () => {
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("opens on Ctrl+K outside inputs and switches theme from the actions group", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <input aria-label="Filter input" />
+        <CommandPalette />
+      </>,
+    );
+
+    const input = screen.getByLabelText("Filter input");
+    await user.click(input);
+    await user.keyboard("{Control>}k{/Control}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    input.blur();
+    await user.keyboard("{Control>}k{/Control}");
+    await screen.findByRole("dialog");
+
+    const themeOption = await screen.findByRole("option", { name: "Switch to dark theme" });
+    await user.click(themeOption);
+    expect(setTheme).toHaveBeenCalledWith("dark");
   });
 });

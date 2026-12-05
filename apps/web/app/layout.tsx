@@ -8,7 +8,7 @@ import { Providers } from "./providers";
 import "./globals.css";
 
 const firaSans = Fira_Sans({
-  subsets: ["latin"],
+  subsets: ["latin", "vietnamese"],
   weight: ["400", "500", "600"],
   variable: "--font-fira-sans",
   display: "swap",

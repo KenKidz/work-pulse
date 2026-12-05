@@ -52,9 +52,16 @@ test.describe("shell navigation", () => {
     ).toBeAttached();
   });
 
-  test("opens the sidebar as a sheet on mobile", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+  test("opens the sidebar as a sheet on mobile at 375px without horizontal overflow", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
     await uiLogin(page, ADMIN_EMAIL);
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(false);
 
     const trigger = page
       .getByRole("banner")
@@ -68,6 +75,64 @@ test.describe("shell navigation", () => {
     await expect(
       page.getByRole("heading", { name: "Leave", exact: true }),
     ).toBeVisible();
+  });
+
+  test("keeps collapsed icon rail scrollable and clickable on short viewports", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 640 });
+    await uiLogin(page, ADMIN_EMAIL);
+
+    await page
+      .getByRole("banner")
+      .getByRole("button", { name: "Toggle navigation" })
+      .click();
+    await expect(
+      page.locator('[data-slot="sidebar"][data-state="collapsed"]').first(),
+    ).toBeVisible();
+
+    const metrics = await page.evaluate(() => {
+      const content = document.querySelector('[data-slot="sidebar-content"]');
+      const dash = document.querySelector('nav[aria-label="Main"] a[href="/dashboard"]');
+      if (!content || !dash) return null;
+      const dr = dash.getBoundingClientRect();
+      const hitBottom = document.elementFromPoint(dr.left + dr.width / 2, dr.bottom - 3);
+      return {
+        overflowY: getComputedStyle(content).overflowY,
+        hitSlot: hitBottom?.getAttribute("data-slot") ?? null,
+      };
+    });
+    expect(metrics?.overflowY).toBe("auto");
+    expect(metrics?.hitSlot).not.toBe("sidebar-group-label");
+
+    const myDocs = page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "My documents", exact: true });
+    await myDocs.scrollIntoViewIfNeeded();
+    await expect(myDocs).toBeInViewport();
+  });
+
+  test("switches locale to Vietnamese via LocaleSwitcher and persists across reload", async ({
+    page,
+  }) => {
+    await uiLogin(page, ADMIN_EMAIL);
+
+    await page.getByRole("button", { name: "Language" }).click();
+    await page.getByRole("menuitemradio", { name: "Tiếng Việt" }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+    await expect(
+      page.getByRole("link", { name: "Bảng điều khiển", exact: true }),
+    ).toBeVisible();
+
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+    await expect(
+      page.getByRole("link", { name: "Bảng điều khiển", exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Ngôn ngữ" }).click();
+    await page.getByRole("menuitemradio", { name: "English" }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
   });
 
   test("hides role-gated destinations from an employee", async ({ page }) => {

@@ -2,7 +2,12 @@
 
 import { cookies } from "next/headers";
 
-import { isLocale, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE } from "./config";
+import {
+  isLocale,
+  isLocaleCookieSecure,
+  LOCALE_COOKIE,
+  LOCALE_COOKIE_MAX_AGE,
+} from "./config";
 
 /**
  * Persist the chosen locale. Invalid values are ignored (the current cookie
@@ -16,6 +21,6 @@ export async function setLocale(locale: string): Promise<void> {
     path: "/",
     maxAge: LOCALE_COOKIE_MAX_AGE,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isLocaleCookieSecure(),
   });
 }

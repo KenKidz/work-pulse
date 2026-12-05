@@ -23,3 +23,15 @@ export function isLocale(value: unknown): value is Locale {
 export function resolveLocale(value: unknown): Locale {
   return isLocale(value) ? value : DEFAULT_LOCALE;
 }
+
+/**
+ * Respect `SESSION_COOKIE_SECURE` when set (e.g. HTTP-only kind proof or LAN
+ * staging), otherwise require HTTPS in production.
+ */
+export function isLocaleCookieSecure(): boolean {
+  const override = process.env.SESSION_COOKIE_SECURE;
+  if (override === "true" || override === "false") {
+    return override === "true";
+  }
+  return process.env.NODE_ENV === "production";
+}

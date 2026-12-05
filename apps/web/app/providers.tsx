@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 
 import { ScrollbarHover } from "@/components/scrollbar-hover";
 import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 /**
  * Client-side providers: theme (light/dark/system) + TanStack Query cache +
@@ -29,9 +30,11 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
-        {children}
-        <ScrollbarHover />
-        <Toaster />
+        <TooltipProvider delayDuration={200}>
+          {children}
+          <ScrollbarHover />
+          <Toaster />
+        </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>
   );

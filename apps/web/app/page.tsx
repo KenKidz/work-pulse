@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 
 import { DESTINATIONS } from "@/components/destinations";
 import { LocaleSwitcher } from "@/components/locale-switcher";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,6 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function HomePage() {
   const t = await getTranslations("home");
   const nav = await getTranslations("nav");
+  const common = await getTranslations("common");
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-4xl flex-col justify-center px-4 py-16">
@@ -24,9 +26,10 @@ export default async function HomePage() {
         <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
           <Activity className="size-4" aria-hidden="true" />
         </span>
-        <span className="font-semibold tracking-tight">WorkPulse</span>
-        <div className="ml-auto">
+        <span className="font-semibold tracking-tight">{common("appName")}</span>
+        <div className="ml-auto flex items-center gap-0.5">
           <LocaleSwitcher />
+          <ThemeToggle />
         </div>
       </div>
 

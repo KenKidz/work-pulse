@@ -3,7 +3,7 @@
  * invalid value must leave the current preference untouched.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const cookieSet = vi.hoisted(() => vi.fn());
 
@@ -12,11 +12,15 @@ vi.mock("next/headers", () => ({
 }));
 
 import { setLocale } from "@/i18n/actions";
-import { LOCALE_COOKIE } from "@/i18n/config";
+import { isLocaleCookieSecure, LOCALE_COOKIE } from "@/i18n/config";
 
 describe("setLocale", () => {
   beforeEach(() => {
     cookieSet.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("persists a supported locale", async () => {
@@ -31,5 +35,27 @@ describe("setLocale", () => {
   it("ignores an unsupported locale", async () => {
     await setLocale("fr");
     expect(cookieSet).not.toHaveBeenCalled();
+  });
+
+  it("respects SESSION_COOKIE_SECURE over NODE_ENV in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SESSION_COOKIE_SECURE", "false");
+    expect(isLocaleCookieSecure()).toBe(false);
+    await setLocale("vi");
+    expect(cookieSet).toHaveBeenCalledWith(
+      LOCALE_COOKIE,
+      "vi",
+      expect.objectContaining({ secure: false }),
+    );
+
+    cookieSet.mockReset();
+    vi.stubEnv("SESSION_COOKIE_SECURE", "true");
+    expect(isLocaleCookieSecure()).toBe(true);
+    await setLocale("en");
+    expect(cookieSet).toHaveBeenCalledWith(
+      LOCALE_COOKIE,
+      "en",
+      expect.objectContaining({ secure: true }),
+    );
   });
 });

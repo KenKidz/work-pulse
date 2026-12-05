@@ -10,6 +10,7 @@ import { Languages } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +27,7 @@ import { LOCALES, type Locale } from "@/i18n/config";
 
 export function LocaleSwitcher() {
   const t = useTranslations("common.locale");
+  const states = useTranslations("common.states");
   const locale = useLocale();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -34,8 +36,12 @@ export function LocaleSwitcher() {
     if (!LOCALES.includes(next as Locale) || next === locale) return;
 
     startTransition(async () => {
-      await setLocale(next);
-      router.refresh();
+      try {
+        await setLocale(next);
+        router.refresh();
+      } catch {
+        toast.error(states("somethingWentWrong"));
+      }
     });
   }
 
