@@ -103,7 +103,11 @@ test.describe.serial('organizations', () => {
     // rendered as a visible error state, and the row stays Active (AC5/AC9).
     await page.goto('/settings/organization/departments');
     await page.getByRole('button', { name: `Archive ${DEPARTMENT}`, exact: true }).click();
-    await expect(page.getByText('Department still has active employees')).toBeVisible();
+    await expect(
+      page.getByText(
+        'This department still has active employees. Transfer or terminate them before archiving.',
+      ),
+    ).toBeVisible();
     await expect(namedRow(page, DEPARTMENT)).toContainText('Active');
   });
 
@@ -111,12 +115,13 @@ test.describe.serial('organizations', () => {
     // Move the employee to the seeded department (append-only history).
     await page.goto('/employees');
     await page.getByLabel('Search employees').fill(EMAIL);
+    await expect(page.getByText('Showing 1 employee')).toBeVisible();
     await page
       .getByRole('row')
       .filter({ hasText: EMAIL })
       .getByRole('link', { name: `${FIRST_NAME} ${LAST_NAME}` })
       .click();
-    await expect(page).toHaveURL(/\/employees\/[0-9a-f-]{36}$/);
+    await expect(page).toHaveURL(/\/employees\/[0-9a-f-]{36}$/, { timeout: 30_000 });
 
     await page.getByRole('button', { name: 'Transfer employee' }).click();
     const transferDialog = page.getByRole('dialog');

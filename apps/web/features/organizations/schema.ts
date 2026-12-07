@@ -13,7 +13,7 @@ type DepartmentValidation = (
 
 export function departmentFormSchema(t: DepartmentValidation) {
   return z.object({
-    name: z.string().min(1, t("nameRequired")).max(200, t("nameTooLong")),
+    name: z.string().trim().min(1, t("nameRequired")).max(200, t("nameTooLong")),
     // Explicit null moves the department to the root (pinned PATCH semantics).
     parent_department_id: z.string().uuid(t("parentInvalid")).nullish(),
   });
@@ -27,8 +27,8 @@ type PositionValidation = (
 
 export function positionFormSchema(t: PositionValidation) {
   return z.object({
-    title: z.string().min(1, t("titleRequired")).max(200, t("titleTooLong")),
-    description: z.string().max(2000, t("descriptionTooLong")).nullish(),
+    title: z.string().trim().min(1, t("titleRequired")).max(200, t("titleTooLong")),
+    description: z.string().trim().max(2000, t("descriptionTooLong")).nullish(),
   });
 }
 
@@ -45,10 +45,11 @@ type LocationValidation = (
 
 export function locationFormSchema(t: LocationValidation) {
   return z.object({
-    name: z.string().min(1, t("nameRequired")).max(200, t("nameTooLong")),
-    address: z.string().max(500, t("addressTooLong")).nullish(),
+    name: z.string().trim().min(1, t("nameRequired")).max(200, t("nameTooLong")),
+    address: z.string().trim().max(500, t("addressTooLong")).nullish(),
     timezone: z
       .string()
+      .trim()
       .min(1, t("timezoneRequired"))
       .max(100, t("timezoneTooLong")),
   });

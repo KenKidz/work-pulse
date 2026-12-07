@@ -4,15 +4,13 @@
 -- re-run at any time. Synthetic data only — never real people
 -- (.ai/security.md). Requires Alembic migration 0001 applied.
 --
--- Fixed ids: dev tenant 00000000-0000-4000-8000-000000000001,
--- dev actor  00000000-0000-4000-8000-000000000002 (matches .env.example /
--- apps/web dev-identity defaults).
+-- Fixed ids: dev tenant 00000000-0000-4000-8000-000000000001.
 
 BEGIN;
 
--- Departments (nested: Acme Corp → Engineering → Backend/Frontend, …)
+-- Departments (nested: WorkPulse Group → Engineering → Backend/Frontend, …)
 INSERT INTO departments (id, tenant_id, name, parent_department_id) VALUES
-  ('00000000-0000-4000-8000-0000000d0001', '00000000-0000-4000-8000-000000000001', 'Acme Corp',   NULL),
+  ('00000000-0000-4000-8000-0000000d0001', '00000000-0000-4000-8000-000000000001', 'WorkPulse Group', NULL),
   ('00000000-0000-4000-8000-0000000d0002', '00000000-0000-4000-8000-000000000001', 'Engineering', '00000000-0000-4000-8000-0000000d0001'),
   ('00000000-0000-4000-8000-0000000d0003', '00000000-0000-4000-8000-000000000001', 'Backend',     '00000000-0000-4000-8000-0000000d0002'),
   ('00000000-0000-4000-8000-0000000d0004', '00000000-0000-4000-8000-000000000001', 'Frontend',    '00000000-0000-4000-8000-0000000d0002'),

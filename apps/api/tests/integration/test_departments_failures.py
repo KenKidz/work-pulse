@@ -162,3 +162,13 @@ async def test_tenant_b_sees_no_error_detail_from_tenant_a(
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "department_not_found"
+
+
+async def test_whitespace_only_name_is_validation_error(
+    client_factory: ClientFactory,
+) -> None:
+    async with client_factory() as client:
+        response = await client.post("/api/v1/departments", json={"name": "   "})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"

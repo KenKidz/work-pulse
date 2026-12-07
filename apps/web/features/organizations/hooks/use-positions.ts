@@ -32,7 +32,9 @@ export function usePositions(params?: ListPositionsParams) {
 export type PositionFieldName = "title" | "description";
 export type PositionFieldErrors = Partial<Record<PositionFieldName | "root", string>>;
 
-type PositionErrorTranslator = (key: "positionTitleTaken" | "forbidden" | "generic") => string;
+type PositionErrorTranslator = (
+  key: "positionTitleTaken" | "positionNotFound" | "forbidden" | "validationError" | "generic",
+) => string;
 
 /** Map a stable API error code to the field it belongs to. */
 export function positionFieldErrors(
@@ -45,10 +47,14 @@ export function positionFieldErrors(
     switch (error.code) {
       case "position_title_taken":
         return { title: t("positionTitleTaken") };
+      case "position_not_found":
+        return { root: t("positionNotFound") };
       case "forbidden":
         return { root: t("forbidden") };
+      case "validation_error":
+        return { root: t("validationError") };
       default:
-        return { root: error.message };
+        return { root: t("generic") };
     }
   }
   return { root: t("generic") };

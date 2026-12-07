@@ -22,10 +22,23 @@
     "createPosition": "Create position",
     "createLocation": "Create location"
   },
+  "filters": {
+    "previous": "Previous",
+    "next": "Next",
+    "previousAria": "Previous page",
+    "nextAria": "Next page",
+    "pageOf": "Page {page} of {total}",
+    "noMatches": "No matching records found."
+  },
   "departments": {
     "loading": "Loading departments…",
     "loadError": "Could not load departments.",
     "empty": "No departments yet. Create the first one to structure your organization.",
+    "emptyReadOnly": "No departments yet.",
+    "searchAria": "Search departments",
+    "searchPlaceholder": "Search departments",
+    "archivedParentSuffix": "{name} (Archived)",
+    "archivedParentFallback": "Archived department",
     "swipe": "Swipe sideways to see every department field.",
     "tableLabel": "Departments",
     "containerLabel": "Departments. Scroll horizontally to see every department field.",
@@ -57,6 +70,9 @@
     "loading": "Loading positions…",
     "loadError": "Could not load positions.",
     "empty": "No positions yet. Create the first one to describe your job titles.",
+    "emptyReadOnly": "No positions yet.",
+    "searchAria": "Search positions",
+    "searchPlaceholder": "Search positions",
     "swipe": "Swipe sideways to see every position field.",
     "tableLabel": "Positions",
     "containerLabel": "Positions. Scroll horizontally to see every position field.",
@@ -86,6 +102,9 @@
     "loading": "Loading locations…",
     "loadError": "Could not load locations.",
     "empty": "No locations yet. Create the first one with its IANA timezone.",
+    "emptyReadOnly": "No locations yet.",
+    "searchAria": "Search locations",
+    "searchPlaceholder": "Search locations",
     "swipe": "Swipe sideways to see every location field.",
     "tableLabel": "Locations",
     "containerLabel": "Locations. Scroll horizontally to see every location field.",
@@ -108,6 +127,7 @@
     "addressPlaceholder": "Street, city, country",
     "timezone": "Timezone",
     "timezonePlaceholder": "Asia/Ho_Chi_Minh",
+    "timezoneHint": "IANA timezone identifier, e.g. Asia/Ho_Chi_Minh, Europe/Berlin, or UTC.",
     "validation": {
       "nameRequired": "Name is required",
       "nameTooLong": "Name must be at most 200 characters",
@@ -121,10 +141,14 @@
     "departmentNameTaken": "This name is already used by another department.",
     "departmentCycle": "This parent would create a cycle in the hierarchy.",
     "departmentNotFound": "The selected parent department no longer exists.",
+    "departmentArchivedInUse": "This department still has active employees. Transfer or terminate them before archiving.",
     "positionTitleTaken": "This title is already used by another position.",
+    "positionNotFound": "This position no longer exists.",
     "locationNameTaken": "This name is already used by another location.",
+    "locationNotFound": "This location no longer exists.",
     "invalidTimezone": "Enter a valid IANA timezone, e.g. Asia/Ho_Chi_Minh.",
-    "forbidden": "You do not have permission to manage organization data."
+    "forbidden": "You do not have permission to manage organization data.",
+    "validationError": "Check the highlighted fields and try again."
   },
   "toasts": {
     "departmentCreated": "Department created",

@@ -197,6 +197,19 @@ async def test_department_duplicate_insert_maps_to_taken(
     await session.rollback()
 
 
+async def test_department_duplicate_update_maps_to_taken(
+    departments: PostgresDepartmentRepository, session: AsyncSession
+) -> None:
+    await departments.add(TENANT_A, uuid7(), "Engineering", None)
+    other_id = uuid7()
+    await departments.add(TENANT_A, other_id, "People Ops", None)
+
+    with pytest.raises(DepartmentNameTakenError):
+        await departments.update(TENANT_A, other_id, name="Engineering")
+
+    await session.rollback()
+
+
 async def test_position_scoping_filters_and_duplicate(
     positions: PostgresPositionRepository, session: AsyncSession
 ) -> None:
@@ -224,6 +237,18 @@ async def test_position_scoping_filters_and_duplicate(
     await session.rollback()
 
 
+async def test_position_duplicate_update_maps_to_taken(
+    positions: PostgresPositionRepository, session: AsyncSession
+) -> None:
+    await positions.add(TENANT_A, uuid7(), "Senior Nurse", None)
+    other_pos = uuid7()
+    await positions.add(TENANT_A, other_pos, "Staff Nurse", None)
+
+    with pytest.raises(PositionTitleTakenError):
+        await positions.update(TENANT_A, other_pos, title="Senior Nurse")
+    await session.rollback()
+
+
 async def test_location_scoping_filters_and_duplicate(
     locations: PostgresLocationRepository, session: AsyncSession
 ) -> None:
@@ -248,6 +273,18 @@ async def test_location_scoping_filters_and_duplicate(
 
     with pytest.raises(LocationNameTakenError):
         await locations.add(TENANT_A, uuid7(), "HQ", None, "UTC")
+    await session.rollback()
+
+
+async def test_location_duplicate_update_maps_to_taken(
+    locations: PostgresLocationRepository, session: AsyncSession
+) -> None:
+    await locations.add(TENANT_A, uuid7(), "HQ", None, "UTC")
+    other_loc = uuid7()
+    await locations.add(TENANT_A, other_loc, "Branch", None, "UTC")
+
+    with pytest.raises(LocationNameTakenError):
+        await locations.update(TENANT_A, other_loc, name="HQ")
     await session.rollback()
 
 

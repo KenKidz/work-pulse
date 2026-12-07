@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, literal, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,6 +34,14 @@ from app.infrastructure.postgres.models_audit import (
     AuditEntry,  # noqa: F401  (metadata)
 )
 from app.shared.pagination import PageParams
+
+_MAX_ANCESTOR_DEPTH = 100
+
+
+def _is_unique_violation(exc: IntegrityError, constraint_name: str) -> bool:
+    """Match a specific unique-constraint violation (driver-agnostic)."""
+    haystack = getattr(exc.orig, "constraint_name", None) or str(exc.orig)
+    return constraint_name in haystack
 
 
 class PostgresDepartmentRepository:
@@ -108,7 +116,9 @@ class PostgresDepartmentRepository:
             await self._session.flush()
         except IntegrityError as exc:
             # Race backstop for (tenant_id, name) — the service pre-checks.
-            raise DepartmentNameTakenError() from exc
+            if _is_unique_violation(exc, "uq_departments_tenant_name"):
+                raise DepartmentNameTakenError() from exc
+            raise
         await self._session.refresh(row)
         return Department.model_validate(row)
 
@@ -124,7 +134,12 @@ class PostgresDepartmentRepository:
             return None
         for key, value in changes.items():
             setattr(row, key, value)
-        await self._session.flush()
+        try:
+            await self._session.flush()
+        except IntegrityError as exc:
+            if _is_unique_violation(exc, "uq_departments_tenant_name"):
+                raise DepartmentNameTakenError() from exc
+            raise
         await self._session.refresh(row)
         return Department.model_validate(row)
 
@@ -135,14 +150,20 @@ class PostgresDepartmentRepository:
         base = select(
             orm.Department.id.label("id"),
             orm.Department.parent_department_id.label("pid"),
+            literal(1).label("depth"),
         ).where(
             orm.Department.id == department_id,
             orm.Department.tenant_id == tenant_id,
         )
         cte = base.cte("department_ancestors", recursive=True)
-        step = select(orm.Department.id, orm.Department.parent_department_id).where(
+        step = select(
+            orm.Department.id,
+            orm.Department.parent_department_id,
+            (cte.c.depth + 1).label("depth"),
+        ).where(
             orm.Department.id == cte.c.pid,
             orm.Department.tenant_id == tenant_id,
+            cte.c.depth < _MAX_ANCESTOR_DEPTH,
         )
         cte = cte.union_all(step)
         stmt = select(cte.c.pid).where(cte.c.pid.is_not(None))
@@ -214,7 +235,9 @@ class PostgresPositionRepository:
         try:
             await self._session.flush()
         except IntegrityError as exc:
-            raise PositionTitleTakenError() from exc
+            if _is_unique_violation(exc, "uq_positions_tenant_title"):
+                raise PositionTitleTakenError() from exc
+            raise
         await self._session.refresh(row)
         return Position.model_validate(row)
 
@@ -230,7 +253,12 @@ class PostgresPositionRepository:
             return None
         for key, value in changes.items():
             setattr(row, key, value)
-        await self._session.flush()
+        try:
+            await self._session.flush()
+        except IntegrityError as exc:
+            if _is_unique_violation(exc, "uq_positions_tenant_title"):
+                raise PositionTitleTakenError() from exc
+            raise
         await self._session.refresh(row)
         return Position.model_validate(row)
 
@@ -304,7 +332,9 @@ class PostgresLocationRepository:
         try:
             await self._session.flush()
         except IntegrityError as exc:
-            raise LocationNameTakenError() from exc
+            if _is_unique_violation(exc, "uq_locations_tenant_name"):
+                raise LocationNameTakenError() from exc
+            raise
         await self._session.refresh(row)
         return Location.model_validate(row)
 
@@ -320,6 +350,11 @@ class PostgresLocationRepository:
             return None
         for key, value in changes.items():
             setattr(row, key, value)
-        await self._session.flush()
+        try:
+            await self._session.flush()
+        except IntegrityError as exc:
+            if _is_unique_violation(exc, "uq_locations_tenant_name"):
+                raise LocationNameTakenError() from exc
+            raise
         await self._session.refresh(row)
         return Location.model_validate(row)

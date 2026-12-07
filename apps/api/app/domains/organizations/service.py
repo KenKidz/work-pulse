@@ -150,17 +150,22 @@ class DepartmentService:
         tenant_id = identity.tenant_id
         existing = await self.get(identity, department_id)
         changes = payload.model_dump(exclude_unset=True)
-        if not changes:
+        effective_changes = {
+            field: value
+            for field, value in changes.items()
+            if getattr(existing, field) != value
+        }
+        if not effective_changes:
             return existing
 
-        if "name" in changes and changes["name"] != existing.name:
+        if "name" in effective_changes:
             if await self._repo.name_taken(
-                tenant_id, changes["name"], exclude_id=department_id
+                tenant_id, effective_changes["name"], exclude_id=department_id
             ):
                 raise DepartmentNameTakenError()
 
-        if "parent_department_id" in changes:
-            new_parent_id: UUID | None = changes["parent_department_id"]
+        if "parent_department_id" in effective_changes:
+            new_parent_id: UUID | None = effective_changes["parent_department_id"]
             if new_parent_id is not None:
                 if new_parent_id == department_id:
                     raise DepartmentCycleError()
@@ -171,7 +176,7 @@ class DepartmentService:
                 if department_id in ancestors:
                     raise DepartmentCycleError()
 
-        updated = await self._repo.update(tenant_id, department_id, **changes)
+        updated = await self._repo.update(tenant_id, department_id, **effective_changes)
         if updated is None:  # pragma: no cover — lost race between get and update
             raise DepartmentNotFoundError()
 
@@ -188,7 +193,7 @@ class DepartmentService:
                         "old": _jsonable(getattr(existing, field)),
                         "new": _jsonable(getattr(updated, field)),
                     }
-                    for field in changes
+                    for field in effective_changes
                 },
             )
         )
@@ -280,7 +285,10 @@ class PositionService:
                 entity_type="position",
                 entity_id=created.id,
                 occurred_at=now,
-                changes={"title": {"old": None, "new": created.title}},
+                changes={
+                    "title": {"old": None, "new": created.title},
+                    "description": {"old": None, "new": created.description},
+                },
             )
         )
         return created
@@ -307,16 +315,21 @@ class PositionService:
         tenant_id = identity.tenant_id
         existing = await self.get(identity, position_id)
         changes = payload.model_dump(exclude_unset=True)
-        if not changes:
+        effective_changes = {
+            field: value
+            for field, value in changes.items()
+            if getattr(existing, field) != value
+        }
+        if not effective_changes:
             return existing
 
-        if "title" in changes and changes["title"] != existing.title:
+        if "title" in effective_changes:
             if await self._repo.title_taken(
-                tenant_id, changes["title"], exclude_id=position_id
+                tenant_id, effective_changes["title"], exclude_id=position_id
             ):
                 raise PositionTitleTakenError()
 
-        updated = await self._repo.update(tenant_id, position_id, **changes)
+        updated = await self._repo.update(tenant_id, position_id, **effective_changes)
         if updated is None:  # pragma: no cover — lost race
             raise PositionNotFoundError()
 
@@ -333,7 +346,7 @@ class PositionService:
                         "old": _jsonable(getattr(existing, field)),
                         "new": _jsonable(getattr(updated, field)),
                     }
-                    for field in changes
+                    for field in effective_changes
                 },
             )
         )
@@ -422,6 +435,7 @@ class LocationService:
                 occurred_at=now,
                 changes={
                     "name": {"old": None, "new": created.name},
+                    "address": {"old": None, "new": created.address},
                     "timezone": {"old": None, "new": created.timezone},
                 },
             )
@@ -450,18 +464,23 @@ class LocationService:
         tenant_id = identity.tenant_id
         existing = await self.get(identity, location_id)
         changes = payload.model_dump(exclude_unset=True)
-        if not changes:
+        effective_changes = {
+            field: value
+            for field, value in changes.items()
+            if getattr(existing, field) != value
+        }
+        if not effective_changes:
             return existing
 
-        if "timezone" in changes:
-            _validate_timezone(changes["timezone"])
-        if "name" in changes and changes["name"] != existing.name:
+        if "timezone" in effective_changes:
+            _validate_timezone(effective_changes["timezone"])
+        if "name" in effective_changes:
             if await self._repo.name_taken(
-                tenant_id, changes["name"], exclude_id=location_id
+                tenant_id, effective_changes["name"], exclude_id=location_id
             ):
                 raise LocationNameTakenError()
 
-        updated = await self._repo.update(tenant_id, location_id, **changes)
+        updated = await self._repo.update(tenant_id, location_id, **effective_changes)
         if updated is None:  # pragma: no cover — lost race
             raise LocationNotFoundError()
 
@@ -478,7 +497,7 @@ class LocationService:
                         "old": _jsonable(getattr(existing, field)),
                         "new": _jsonable(getattr(updated, field)),
                     }
-                    for field in changes
+                    for field in effective_changes
                 },
             )
         )

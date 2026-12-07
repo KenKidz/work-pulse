@@ -7,7 +7,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
@@ -55,12 +55,15 @@ type DepartmentFormDialogProps = {
   onOpenChange: (open: boolean) => void;
   /** `null` = create mode; a department = edit mode. */
   department: Department | null;
+  /** Resolved current parent (covers archived parents hidden from picker). */
+  currentParent?: Department | null;
 };
 
 export function DepartmentFormDialog({
   open,
   onOpenChange,
   department,
+  currentParent = null,
 }: DepartmentFormDialogProps) {
   const t = useTranslations();
   const errors = useApiErrorTranslator("organizations.errors");
@@ -71,11 +74,19 @@ export function DepartmentFormDialog({
   const mutation = isEdit ? updateDepartment : createDepartment;
 
   // Archived departments are hidden from pickers (pinned contract).
-  const parentsQuery = useDepartments({ include_archived: false, page_size: 100 });
+  const parentsQuery = useDepartments(
+    { include_archived: false, page_size: 100 },
+    { query: { enabled: open } },
+  );
   const parentsResponse = parentsQuery.data;
   const parentOptions = (
     parentsResponse && parentsResponse.status === 200 ? parentsResponse.data.items : []
   ).filter((option) => option.id !== department?.id);
+
+  const selectedParentId = department?.parent_department_id ?? null;
+  const missingCurrentParent =
+    selectedParentId !== null &&
+    !parentOptions.some((option) => option.id === selectedParentId);
 
   const form = useForm<DepartmentFormValues>({
     resolver: zodResolver(
@@ -87,10 +98,25 @@ export function DepartmentFormDialog({
     },
   });
 
+  useEffect(() => {
+    if (!open) return;
+    form.reset({
+      name: department?.name ?? "",
+      parent_department_id: department?.parent_department_id ?? null,
+    });
+  }, [open, department, form]);
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      setRootError(null);
+    }
+    onOpenChange(nextOpen);
+  }
+
   async function onSubmit(values: DepartmentFormValues) {
     setRootError(null);
     const payload = {
-      name: values.name,
+      name: values.name.trim(),
       parent_department_id: values.parent_department_id ?? null,
     };
 
@@ -117,8 +143,8 @@ export function DepartmentFormDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {isEdit
@@ -173,6 +199,15 @@ export function DepartmentFormDialog({
                       <SelectItem value={NO_PARENT}>
                         {t("organizations.departments.noParent")}
                       </SelectItem>
+                      {missingCurrentParent && selectedParentId ? (
+                        <SelectItem value={selectedParentId}>
+                          {currentParent
+                            ? t("organizations.departments.archivedParentSuffix", {
+                                name: currentParent.name,
+                              })
+                            : t("organizations.departments.archivedParentFallback")}
+                        </SelectItem>
+                      ) : null}
                       {parentOptions.map((option) => (
                         <SelectItem key={option.id} value={option.id}>
                           {option.name}
@@ -192,7 +227,7 @@ export function DepartmentFormDialog({
             ) : null}
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
                 {t("common.actions.cancel")}
               </Button>
               <Button type="submit" disabled={mutation.isPending}>

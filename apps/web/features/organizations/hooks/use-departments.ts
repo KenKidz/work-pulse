@@ -26,23 +26,64 @@ import {
 } from "@/lib/api-errors";
 import type { ListDepartmentsParams } from "../types";
 
-export function useDepartments(params?: ListDepartmentsParams) {
-  return useListDepartments(params);
+export function useDepartments(
+  params?: ListDepartmentsParams,
+  options?: { query?: { enabled?: boolean } },
+) {
+  return useListDepartments(params, options);
 }
 
-type ErrorTranslator = (key: "generic") => string;
+export type OrganizationErrorKey =
+  | "generic"
+  | "departmentNameTaken"
+  | "departmentCycle"
+  | "departmentNotFound"
+  | "departmentArchivedInUse"
+  | "positionTitleTaken"
+  | "positionNotFound"
+  | "locationNameTaken"
+  | "locationNotFound"
+  | "invalidTimezone"
+  | "forbidden"
+  | "validationError";
+
+type ErrorTranslator = (key: OrganizationErrorKey) => string;
+
+const API_ERROR_CODE_MAP: Record<string, OrganizationErrorKey> = {
+  department_name_taken: "departmentNameTaken",
+  department_cycle: "departmentCycle",
+  department_not_found: "departmentNotFound",
+  department_archived_in_use: "departmentArchivedInUse",
+  position_title_taken: "positionTitleTaken",
+  position_not_found: "positionNotFound",
+  location_name_taken: "locationNameTaken",
+  location_not_found: "locationNotFound",
+  invalid_timezone: "invalidTimezone",
+  forbidden: "forbidden",
+  validation_error: "validationError",
+};
 
 export function errorMessage(error: unknown, t: ErrorTranslator): string {
   const shared = sharedApiErrorMessage(error, t as unknown as SharedApiErrorTranslator);
   if (shared !== null) return shared;
-  return error instanceof ApiError ? error.message : t("generic");
+  if (error instanceof ApiError && error.code) {
+    const key = API_ERROR_CODE_MAP[error.code];
+    if (key) return t(key);
+  }
+  return t("generic");
 }
 
 export type DepartmentFieldName = "name" | "parent_department_id";
 export type DepartmentFieldErrors = Partial<Record<DepartmentFieldName | "root", string>>;
 
 type FieldErrorTranslator = (
-  key: "departmentNameTaken" | "departmentCycle" | "departmentNotFound" | "forbidden" | "generic",
+  key:
+    | "departmentNameTaken"
+    | "departmentCycle"
+    | "departmentNotFound"
+    | "forbidden"
+    | "validationError"
+    | "generic",
 ) => string;
 
 /** Map a stable API error code to the field it belongs to (AC9). */
@@ -62,8 +103,10 @@ export function departmentFieldErrors(
         return { parent_department_id: t("departmentNotFound") };
       case "forbidden":
         return { root: t("forbidden") };
+      case "validation_error":
+        return { root: t("validationError") };
       default:
-        return { root: error.message };
+        return { root: t("generic") };
     }
   }
   return { root: t("generic") };

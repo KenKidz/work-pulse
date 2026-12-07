@@ -7,7 +7,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
@@ -67,11 +67,27 @@ export function PositionFormDialog({ open, onOpenChange, position }: PositionFor
     },
   });
 
+  useEffect(() => {
+    if (!open) return;
+    form.reset({
+      title: position?.title ?? "",
+      description: position?.description ?? null,
+    });
+  }, [open, position, form]);
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      setRootError(null);
+    }
+    onOpenChange(nextOpen);
+  }
+
   async function onSubmit(values: PositionFormValues) {
     setRootError(null);
+    const trimmedDescription = values.description?.trim() ?? "";
     const payload = {
-      title: values.title,
-      description: values.description ?? null,
+      title: values.title.trim(),
+      description: trimmedDescription || null,
     };
 
     try {
@@ -94,8 +110,8 @@ export function PositionFormDialog({ open, onOpenChange, position }: PositionFor
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {isEdit
@@ -151,7 +167,7 @@ export function PositionFormDialog({ open, onOpenChange, position }: PositionFor
             ) : null}
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
                 {t("common.actions.cancel")}
               </Button>
               <Button type="submit" disabled={mutation.isPending}>

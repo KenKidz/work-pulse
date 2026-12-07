@@ -8,7 +8,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
@@ -69,12 +69,29 @@ export function LocationFormDialog({ open, onOpenChange, location }: LocationFor
     },
   });
 
+  useEffect(() => {
+    if (!open) return;
+    form.reset({
+      name: location?.name ?? "",
+      address: location?.address ?? null,
+      timezone: location?.timezone ?? "",
+    });
+  }, [open, location, form]);
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      setRootError(null);
+    }
+    onOpenChange(nextOpen);
+  }
+
   async function onSubmit(values: LocationFormValues) {
     setRootError(null);
+    const trimmedAddress = values.address?.trim() ?? "";
     const payload = {
-      name: values.name,
-      address: values.address ?? null,
-      timezone: values.timezone,
+      name: values.name.trim(),
+      address: trimmedAddress || null,
+      timezone: values.timezone.trim(),
     };
 
     try {
@@ -97,8 +114,8 @@ export function LocationFormDialog({ open, onOpenChange, location }: LocationFor
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {isEdit
@@ -152,10 +169,13 @@ export function LocationFormDialog({ open, onOpenChange, location }: LocationFor
               name="timezone"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t("organizations.locations.timezone")}</FormLabel>
+                  <FormLabel hint={t("organizations.locations.timezoneHint")}>
+                    {t("organizations.locations.timezone")}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       {...field}
+                      className="font-mono"
                       placeholder={t("organizations.locations.timezonePlaceholder")}
                       autoComplete="off"
                     />
@@ -172,7 +192,7 @@ export function LocationFormDialog({ open, onOpenChange, location }: LocationFor
             ) : null}
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
                 {t("common.actions.cancel")}
               </Button>
               <Button type="submit" disabled={mutation.isPending}>

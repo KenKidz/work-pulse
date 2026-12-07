@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
+from pydantic import ValidationError
 
 from app.domains.organizations.exceptions import (
     InvalidTimezoneError,
@@ -106,6 +107,10 @@ async def test_position_lifecycle_audits_each_transition(
         "position.archived",
         "position.restored",
     ]
+    assert position_audit.entries[0].changes == {
+        "title": {"old": None, "new": "Senior Nurse"},
+        "description": {"old": None, "new": "Ward lead"},
+    }
 
 
 async def test_position_duplicate_title_raises_taken(
@@ -179,6 +184,46 @@ async def test_location_lifecycle_and_timezone(locations: LocationService) -> No
 
     restored = await locations.restore(IDENTITY, created.id, NOW)
     assert restored.archived_at is None
+
+
+async def test_position_and_location_noop_updates_and_blank_normalization(
+    positions: PositionService,
+    position_audit: RecordingAuditWriter,
+    locations: LocationService,
+    location_audit: RecordingAuditWriter,
+) -> None:
+    pos = await positions.create(
+        IDENTITY, PositionCreate(title="  Nurse  ", description="   "), NOW
+    )
+    assert pos.title == "Nurse"
+    assert pos.description is None
+    position_audit.entries.clear()
+
+    await positions.update(IDENTITY, pos.id, PositionUpdate(title="Nurse"), NOW)
+    assert position_audit.entries == []
+
+    loc = await locations.create(
+        IDENTITY,
+        LocationCreate(name="  HQ  ", address="   ", timezone="  UTC  "),
+        NOW,
+    )
+    assert loc.name == "HQ"
+    assert loc.address is None
+    assert loc.timezone == "UTC"
+    assert location_audit.entries[0].changes == {
+        "name": {"old": None, "new": "HQ"},
+        "address": {"old": None, "new": None},
+        "timezone": {"old": None, "new": "UTC"},
+    }
+    location_audit.entries.clear()
+
+    await locations.update(IDENTITY, loc.id, LocationUpdate(name="HQ"), NOW)
+    assert location_audit.entries == []
+
+    with pytest.raises(ValidationError):
+        PositionCreate(title="   ")
+    with pytest.raises(ValidationError):
+        LocationCreate(name="   ", timezone="UTC")
 
 
 async def test_location_invalid_timezone_on_create_raises(

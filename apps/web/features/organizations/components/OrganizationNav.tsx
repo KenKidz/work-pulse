@@ -21,7 +21,7 @@ export function OrganizationNav() {
   const pathname = usePathname();
 
   return (
-    <nav aria-label={t("navLabel")} className="flex gap-4 border-b">
+    <nav aria-label={t("navLabel")} className="flex gap-4 overflow-x-auto border-b">
       {TABS.map((tab) => {
         const active = pathname.startsWith(tab.href);
         return (
@@ -30,7 +30,7 @@ export function OrganizationNav() {
             href={tab.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "border-b-2 px-1 pb-2 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+              "inline-flex min-h-11 items-center rounded-sm border-b-2 px-2 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-9",
               active
                 ? "border-primary text-foreground"
                 : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",

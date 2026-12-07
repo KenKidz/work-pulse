@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
+from pydantic import ValidationError
 
 from app.domains.organizations.exceptions import (
     DepartmentArchivedInUseError,
@@ -201,16 +202,26 @@ async def test_update_to_duplicate_name_raises_taken(
         )
 
 
-async def test_update_same_name_is_allowed(service: DepartmentService) -> None:
+async def test_update_same_name_is_a_noop_without_audit(
+    service: DepartmentService, audit: RecordingAuditWriter
+) -> None:
     created = await service.create(
         identity(), DepartmentCreate(name="Engineering"), NOW
     )
+    audit.entries.clear()
 
     updated = await service.update(
         identity(), created.id, DepartmentUpdate(name="Engineering"), NOW
     )
 
     assert updated.name == "Engineering"
+    assert audit.entries == []
+
+
+def test_department_schema_strips_and_rejects_whitespace() -> None:
+    assert DepartmentCreate(name="  Engineering  ").name == "Engineering"
+    with pytest.raises(ValidationError):
+        DepartmentCreate(name="   ")
 
 
 async def test_update_empty_patch_is_a_noop_without_audit(

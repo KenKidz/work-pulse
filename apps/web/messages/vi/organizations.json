@@ -22,10 +22,23 @@
     "createPosition": "Tạo chức danh",
     "createLocation": "Tạo địa điểm"
   },
+  "filters": {
+    "previous": "Trước",
+    "next": "Tiếp",
+    "previousAria": "Trang trước",
+    "nextAria": "Trang sau",
+    "pageOf": "Trang {page} / {total}",
+    "noMatches": "Không tìm thấy kết quả phù hợp."
+  },
   "departments": {
     "loading": "Đang tải phòng ban…",
     "loadError": "Không thể tải phòng ban.",
     "empty": "Chưa có phòng ban. Hãy tạo phòng ban đầu tiên để xây dựng cơ cấu tổ chức.",
+    "emptyReadOnly": "Chưa có phòng ban.",
+    "searchAria": "Tìm kiếm phòng ban",
+    "searchPlaceholder": "Tìm kiếm phòng ban",
+    "archivedParentSuffix": "{name} (Đã lưu trữ)",
+    "archivedParentFallback": "Phòng ban đã lưu trữ",
     "swipe": "Vuốt ngang để xem mọi trường của phòng ban.",
     "tableLabel": "Phòng ban",
     "containerLabel": "Phòng ban. Cuộn ngang để xem mọi trường của phòng ban.",
@@ -57,6 +70,9 @@
     "loading": "Đang tải chức danh…",
     "loadError": "Không thể tải chức danh.",
     "empty": "Chưa có chức danh. Hãy tạo chức danh đầu tiên để mô tả vị trí công việc.",
+    "emptyReadOnly": "Chưa có chức danh.",
+    "searchAria": "Tìm kiếm chức danh",
+    "searchPlaceholder": "Tìm kiếm chức danh",
     "swipe": "Vuốt ngang để xem mọi trường của chức danh.",
     "tableLabel": "Chức danh",
     "containerLabel": "Chức danh. Cuộn ngang để xem mọi trường của chức danh.",
@@ -86,6 +102,9 @@
     "loading": "Đang tải địa điểm…",
     "loadError": "Không thể tải địa điểm.",
     "empty": "Chưa có địa điểm. Hãy tạo địa điểm đầu tiên kèm múi giờ IANA.",
+    "emptyReadOnly": "Chưa có địa điểm.",
+    "searchAria": "Tìm kiếm địa điểm",
+    "searchPlaceholder": "Tìm kiếm địa điểm",
     "swipe": "Vuốt ngang để xem mọi trường của địa điểm.",
     "tableLabel": "Địa điểm",
     "containerLabel": "Địa điểm. Cuộn ngang để xem mọi trường của địa điểm.",
@@ -108,6 +127,7 @@
     "addressPlaceholder": "Đường, thành phố, quốc gia",
     "timezone": "Múi giờ",
     "timezonePlaceholder": "Asia/Ho_Chi_Minh",
+    "timezoneHint": "Mã múi giờ IANA, ví dụ Asia/Ho_Chi_Minh, Europe/Berlin hoặc UTC.",
     "validation": {
       "nameRequired": "Tên là bắt buộc",
       "nameTooLong": "Tên không được dài quá 200 ký tự",
@@ -121,10 +141,14 @@
     "departmentNameTaken": "Tên này đã được dùng bởi phòng ban khác.",
     "departmentCycle": "Phòng ban cha này sẽ tạo vòng lặp trong cấu trúc.",
     "departmentNotFound": "Phòng ban cha đã chọn không còn tồn tại.",
+    "departmentArchivedInUse": "Phòng ban này vẫn còn nhân viên đang làm việc. Hãy điều chuyển hoặc chấm dứt hợp đồng trước khi lưu trữ.",
     "positionTitleTaken": "Chức danh này đã được dùng bởi chức danh khác.",
+    "positionNotFound": "Chức danh này không còn tồn tại.",
     "locationNameTaken": "Tên này đã được dùng bởi địa điểm khác.",
+    "locationNotFound": "Địa điểm này không còn tồn tại.",
     "invalidTimezone": "Nhập múi giờ IANA hợp lệ, ví dụ Asia/Ho_Chi_Minh.",
-    "forbidden": "Bạn không có quyền quản lý dữ liệu tổ chức."
+    "forbidden": "Bạn không có quyền quản lý dữ liệu tổ chức.",
+    "validationError": "Vui lòng kiểm tra lại các trường đã nhập và thử lại."
   },
   "toasts": {
     "departmentCreated": "Đã tạo phòng ban",

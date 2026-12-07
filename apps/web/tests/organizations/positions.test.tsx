@@ -18,8 +18,13 @@ import {
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { toast } from "sonner";
 
+import { useAuth } from "@/features/auth/components/AuthGate";
 import { PositionsTable } from "@/features/organizations/components/PositionsTable";
 import type { Position } from "@/features/organizations/types";
+
+vi.mock("@/features/auth/components/AuthGate", () => ({
+  useAuth: vi.fn(),
+}));
 
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -118,6 +123,18 @@ function renderTable() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(useAuth).mockReturnValue({
+    user: {
+      id: "00000000-0000-4000-8000-000000000002",
+      tenant_id: "00000000-0000-4000-8000-000000000001",
+      email: "admin@workpulse.test",
+      role: "admin",
+      employee_id: null,
+      active: true,
+      created_at: "2026-09-01T00:00:00Z",
+      updated_at: "2026-09-01T00:00:00Z",
+    },
+  });
   wireMutation(useCreatePosition, mutateFns.create);
   wireMutation(useUpdatePosition, mutateFns.update);
   wireMutation(useArchivePosition, mutateFns.archive);
@@ -186,8 +203,51 @@ describe("PositionsTable", () => {
     expect(
       await screen.findByText("This title is already used by another position."),
     ).toBeInTheDocument();
-    expect(toast.error).toHaveBeenCalledWith("Position title already taken in this tenant");
+    expect(toast.error).toHaveBeenCalledWith("This title is already used by another position.");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("edits a position and normalizes cleared description to null", async () => {
+    const user = userEvent.setup();
+    vi.mocked(useListPositions).mockReturnValue(listState([SENIOR_NURSE]) as never);
+    mutateFns.update.mockResolvedValue({
+      data: { data: { ...SENIOR_NURSE, description: null }, status: 200 },
+    });
+    renderTable();
+
+    await user.click(await screen.findByRole("button", { name: /edit senior nurse/i }));
+    await user.clear(screen.getByLabelText("Description"));
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() =>
+      expect(mutateFns.update).toHaveBeenCalledWith({
+        id: SENIOR_NURSE.id,
+        data: { title: "Senior Nurse", description: null },
+      }),
+    );
+    expect(toast.success).toHaveBeenCalledWith("Position updated");
+  });
+
+  it("hides manage controls for read-only roles", async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: {
+        id: "00000000-0000-4000-8000-000000000021",
+        tenant_id: "00000000-0000-4000-8000-000000000001",
+        email: "worker@workpulse.test",
+        role: "employee",
+        employee_id: "00000000-0000-4000-8000-000000000021",
+        active: true,
+        created_at: "2026-09-01T00:00:00Z",
+        updated_at: "2026-09-01T00:00:00Z",
+      },
+    });
+    vi.mocked(useListPositions).mockReturnValue(listState([SENIOR_NURSE]) as never);
+
+    renderTable();
+
+    expect(await screen.findByText("Senior Nurse")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /new position/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /edit senior nurse/i })).not.toBeInTheDocument();
   });
 
   it("archives a position and invalidates the list", async () => {

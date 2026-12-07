@@ -18,8 +18,13 @@ import {
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { toast } from "sonner";
 
+import { useAuth } from "@/features/auth/components/AuthGate";
 import { LocationsTable } from "@/features/organizations/components/LocationsTable";
 import type { Location } from "@/features/organizations/types";
+
+vi.mock("@/features/auth/components/AuthGate", () => ({
+  useAuth: vi.fn(),
+}));
 
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -119,6 +124,18 @@ function renderTable() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(useAuth).mockReturnValue({
+    user: {
+      id: "00000000-0000-4000-8000-000000000002",
+      tenant_id: "00000000-0000-4000-8000-000000000001",
+      email: "admin@workpulse.test",
+      role: "admin",
+      employee_id: null,
+      active: true,
+      created_at: "2026-09-01T00:00:00Z",
+      updated_at: "2026-09-01T00:00:00Z",
+    },
+  });
   wireMutation(useCreateLocation, mutateFns.create);
   wireMutation(useUpdateLocation, mutateFns.update);
   wireMutation(useArchiveLocation, mutateFns.archive);
@@ -188,8 +205,55 @@ describe("LocationsTable", () => {
     expect(
       await screen.findByText("Enter a valid IANA timezone, e.g. Asia/Ho_Chi_Minh."),
     ).toBeInTheDocument();
-    expect(toast.error).toHaveBeenCalledWith("Timezone is not a valid IANA timezone");
+    expect(toast.error).toHaveBeenCalledWith(
+      "Enter a valid IANA timezone, e.g. Asia/Ho_Chi_Minh.",
+    );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("edits a location and normalizes cleared address to null", async () => {
+    const user = userEvent.setup();
+    vi.mocked(useListLocations).mockReturnValue(listState([HQ]) as never);
+    mutateFns.update.mockResolvedValue({
+      data: { data: { ...HQ, address: null }, status: 200 },
+    });
+    renderTable();
+
+    await user.click(await screen.findByRole("button", { name: /edit ho chi minh office/i }));
+    await user.clear(screen.getByLabelText("Address"));
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() =>
+      expect(mutateFns.update).toHaveBeenCalledWith({
+        id: HQ.id,
+        data: { name: "Ho Chi Minh Office", address: null, timezone: "Asia/Ho_Chi_Minh" },
+      }),
+    );
+    expect(toast.success).toHaveBeenCalledWith("Location updated");
+  });
+
+  it("hides manage controls for read-only roles", async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: {
+        id: "00000000-0000-4000-8000-000000000021",
+        tenant_id: "00000000-0000-4000-8000-000000000001",
+        email: "worker@workpulse.test",
+        role: "employee",
+        employee_id: "00000000-0000-4000-8000-000000000021",
+        active: true,
+        created_at: "2026-09-01T00:00:00Z",
+        updated_at: "2026-09-01T00:00:00Z",
+      },
+    });
+    vi.mocked(useListLocations).mockReturnValue(listState([HQ]) as never);
+
+    renderTable();
+
+    expect(await screen.findByText("Ho Chi Minh Office")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /new location/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /edit ho chi minh office/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("archives and restores a location", async () => {

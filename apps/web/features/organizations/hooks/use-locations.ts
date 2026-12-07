@@ -33,7 +33,13 @@ export type LocationFieldName = "name" | "address" | "timezone";
 export type LocationFieldErrors = Partial<Record<LocationFieldName | "root", string>>;
 
 type LocationErrorTranslator = (
-  key: "locationNameTaken" | "invalidTimezone" | "forbidden" | "generic",
+  key:
+    | "locationNameTaken"
+    | "locationNotFound"
+    | "invalidTimezone"
+    | "forbidden"
+    | "validationError"
+    | "generic",
 ) => string;
 
 /** Map a stable API error code to the field it belongs to. */
@@ -47,12 +53,16 @@ export function locationFieldErrors(
     switch (error.code) {
       case "location_name_taken":
         return { name: t("locationNameTaken") };
+      case "location_not_found":
+        return { root: t("locationNotFound") };
       case "invalid_timezone":
         return { timezone: t("invalidTimezone") };
       case "forbidden":
         return { root: t("forbidden") };
+      case "validation_error":
+        return { root: t("validationError") };
       default:
-        return { root: error.message };
+        return { root: t("generic") };
     }
   }
   return { root: t("generic") };

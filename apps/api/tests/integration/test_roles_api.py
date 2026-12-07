@@ -55,7 +55,7 @@ async def test_non_manage_roles_cannot_create(
 
 
 @pytest.mark.parametrize("role", [Role.EMPLOYEE, Role.MANAGER, Role.FINANCE])
-async def test_non_manage_roles_cannot_archive(
+async def test_non_manage_roles_cannot_archive_update_or_restore(
     client_factory: ClientFactory, role: Role
 ) -> None:
     async with client_factory(identity(role=Role.ADMIN)) as admin:
@@ -64,10 +64,15 @@ async def test_non_manage_roles_cannot_archive(
         ).json()
 
     async with client_factory(identity(role=role)) as client:
-        response = await client.post(f"/api/v1/departments/{created['id']}/archive")
+        patch_resp = await client.patch(
+            f"/api/v1/departments/{created['id']}", json={"name": "Renamed"}
+        )
+        archive_resp = await client.post(f"/api/v1/departments/{created['id']}/archive")
+        restore_resp = await client.post(f"/api/v1/departments/{created['id']}/restore")
 
-    assert response.status_code == 403
-    assert response.json()["error"]["code"] == "forbidden"
+    for response in (patch_resp, archive_resp, restore_resp):
+        assert response.status_code == 403
+        assert response.json()["error"]["code"] == "forbidden"
 
 
 @pytest.mark.parametrize("role", list(Role))
