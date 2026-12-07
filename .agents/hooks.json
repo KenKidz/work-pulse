@@ -1,0 +1,49 @@
+{
+  "workpulse-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/pre-tool-guard.mjs",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "read_file|view_file|edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/pre-tool-guard.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "workpulse-lint": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/post-tool-lint.mjs",
+            "timeout": 25
+          }
+        ]
+      }
+    ]
+  },
+  "workpulse-stop-gate": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hooks/stop-verify-gate.mjs",
+        "timeout": 45
+      }
+    ]
+  }
+}

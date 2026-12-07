@@ -89,6 +89,7 @@ tests/e2e/            cross-surface tests
 tasks/                TODO.md (backlog) · doc.md (original brief)
 .kilo/                agent config (/spec, /plan, /check commands; researcher, verifier
                       agents; workpulse-ui skill)
+.agents/              Antigravity IDE harness (hooks.json, hooks/, skills/, skills.json)
 ```
 
 ## CodeGraph
