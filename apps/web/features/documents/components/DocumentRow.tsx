@@ -19,6 +19,7 @@ import type { Document } from "../types";
 type DocumentRowProps = {
   document: Document;
   canWrite: boolean;
+  downloading?: boolean;
   onDownload: (documentId: string) => void;
   onEdit: (document: Document) => void;
   onDelete: (document: Document) => void;
@@ -27,6 +28,7 @@ type DocumentRowProps = {
 export function DocumentRow({
   document,
   canWrite,
+  downloading = false,
   onDownload,
   onEdit,
   onDelete,
@@ -41,7 +43,9 @@ export function DocumentRow({
         <p className="truncate font-medium" title={document.title}>
           {document.title}
         </p>
-        <p className="truncate text-xs text-muted-foreground">{document.filename}</p>
+        <p className="truncate text-xs text-muted-foreground" title={document.filename}>
+          {document.filename}
+        </p>
       </TableCell>
       <TableCell>
         <Badge variant="outline">{t(`categories.${document.category}`)}</Badge>
@@ -67,6 +71,7 @@ export function DocumentRow({
             variant="ghost"
             size="icon"
             className="size-11 sm:size-8"
+            disabled={downloading}
             aria-label={t("actions.download", { title: document.title })}
             onClick={() => onDownload(document.id)}
           >

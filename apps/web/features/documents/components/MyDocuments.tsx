@@ -81,5 +81,5 @@ export function MyDocuments() {
     );
   }
 
-  return <DocumentsPanel employeeId={employee.id} readOnly />;
+  return <DocumentsPanel employeeId={employee.id} readOnly hideHeader />;
 }

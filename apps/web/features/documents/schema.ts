@@ -42,7 +42,8 @@ export type DocumentValidationKey =
   | "expiryInvalid"
   | "fileRequired"
   | "fileType"
-  | "fileTooLarge";
+  | "fileTooLarge"
+  | "fileNameTooLong";
 
 type DocumentValidation = (key: DocumentValidationKey) => string;
 
@@ -82,6 +83,10 @@ export function documentUploadSchema(t: DocumentValidation) {
         }
         if (file.size < 1 || file.size > MAX_DOCUMENT_SIZE_BYTES) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, message: t("fileTooLarge") });
+          return;
+        }
+        if (file.name.length > 255) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: t("fileNameTooLong") });
         }
       }),
   });

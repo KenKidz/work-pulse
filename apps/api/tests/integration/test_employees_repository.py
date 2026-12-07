@@ -469,3 +469,41 @@ async def test_employment_check_constraint_rejects_backwards_period(
             effective_to=HIRED_AT,
         )
     await session.rollback()
+
+
+async def test_same_day_history_orders_open_period_first(
+    employments: PostgresEmploymentRepository, session: AsyncSession
+) -> None:
+    refs = await OrgRefs(session).seed(TENANT_A, "A")
+    employees = PostgresEmployeeRepository(session)
+    employee = await _add_employee(employees, TENANT_A, refs, employee_code="EMP-00001")
+    department_id, position_id, location_id = refs
+    dept_b = (await OrgRefs(session).seed(TENANT_A, "B"))[0]
+
+    closed_id = uuid7()
+    open_id = uuid7()
+    await employments.add(
+        TENANT_A,
+        closed_id,
+        employee_id=employee.id,
+        department_id=department_id,
+        position_id=position_id,
+        location_id=location_id,
+        employment_type=EmploymentType.FULL_TIME,
+        effective_from=HIRED_AT,
+        effective_to=HIRED_AT,
+    )
+    await employments.add(
+        TENANT_A,
+        open_id,
+        employee_id=employee.id,
+        department_id=dept_b,
+        position_id=position_id,
+        location_id=location_id,
+        employment_type=EmploymentType.FULL_TIME,
+        effective_from=HIRED_AT,
+        effective_to=None,
+    )
+
+    history = await employments.history(TENANT_A, employee.id)
+    assert [period.id for period in history] == [open_id, closed_id]

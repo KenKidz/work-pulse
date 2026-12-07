@@ -119,6 +119,11 @@ class DocumentCreate(BaseModel):
         description="Optional `YYYY-MM-DD`; display-only in v1.",
     )
 
+    @field_validator("title", mode="before")
+    @classmethod
+    def _strip_title(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
     @field_validator("title")
     @classmethod
     def _title_has_no_nul(cls, value: str) -> str:
@@ -174,6 +179,11 @@ class DocumentUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     category: DocumentCategory | None = None
     expiry_date: date | None = None
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _strip_title(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("title")
     @classmethod

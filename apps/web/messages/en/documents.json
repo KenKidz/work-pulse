@@ -101,6 +101,7 @@
     "expiryInvalid": "Choose a valid date",
     "fileRequired": "Choose a file to upload",
     "fileType": "Choose a PDF, PNG or JPEG file",
-    "fileTooLarge": "The file must be 20 MB or smaller"
+    "fileTooLarge": "The file must be 20 MB or smaller",
+    "fileNameTooLong": "File name must be at most 255 characters"
   }
 }

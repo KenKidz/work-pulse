@@ -13,6 +13,8 @@ import {
   getListEmploymentsQueryKey,
 } from "@workpulse/api-client";
 
+import { employeeDirectoryQueryKey } from "./hooks/use-employee-directory";
+
 export const employeesQueryKey = [...getListEmployeesQueryKey()];
 
 export function employeeDetailQueryKey(id: string): string[] {
@@ -23,8 +25,11 @@ export function employmentsQueryKey(id: string): string[] {
   return [...getListEmploymentsQueryKey(id)];
 }
 
-export function invalidateEmployees(queryClient: QueryClient): Promise<void> {
-  return queryClient.invalidateQueries({ queryKey: employeesQueryKey });
+export async function invalidateEmployees(queryClient: QueryClient): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: employeesQueryKey }),
+    queryClient.invalidateQueries({ queryKey: employeeDirectoryQueryKey }),
+  ]);
 }
 
 export function invalidateEmployee(queryClient: QueryClient, id: string): Promise<void> {

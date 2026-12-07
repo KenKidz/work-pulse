@@ -282,9 +282,15 @@ class DocumentService:
         if existing is None:
             raise DocumentNotFoundError()
 
-        changes = payload.model_dump(exclude_unset=True)
+        raw_changes = payload.model_dump(exclude_unset=True)
+        changes = {
+            field: value
+            for field, value in raw_changes.items()
+            if getattr(existing, field) != value
+        }
         if not changes:
-            # The schema rejects an empty PATCH; this only guards a direct call.
+            # The schema rejects an empty PATCH; this guards a direct call or
+            # a PATCH whose values already match the stored metadata.
             return existing
 
         updated = await self._repo.update(

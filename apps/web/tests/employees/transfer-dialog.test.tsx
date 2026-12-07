@@ -176,7 +176,9 @@ describe("TransferDialog", () => {
     expect(
       await screen.findByText("The selected department, position or location is archived."),
     ).toBeInTheDocument();
-    expect(toast.error).toHaveBeenCalledWith("Assignment target is archived");
+    expect(toast.error).toHaveBeenCalledWith(
+      "The selected department, position or location is archived.",
+    );
     // The dialog stays open so the user can pick a different target.
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });

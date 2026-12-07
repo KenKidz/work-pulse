@@ -397,11 +397,11 @@ async def test_update_email_taken_and_case_insensitive(
             identity(), second.id, UpdateEmployee(email="ADA@example.test"), NOW
         )
 
-    # Changing case of one's own email is not a conflict.
+    # Changing case of one's own email normalizes to lowercase and is not a conflict.
     updated = await service.update(
         identity(), second.id, UpdateEmployee(email="GRACE@example.test"), NOW
     )
-    assert updated.email == "GRACE@example.test"
+    assert updated.email == "grace@example.test"
 
 
 async def test_update_empty_patch_is_noop_without_audit(
@@ -756,3 +756,107 @@ async def test_terminate_unknown_employee_is_not_found(
 
 
 # --- role scoping on mutations is enforced by policy, not here -----------------
+
+
+async def test_schemas_strip_whitespace_normalize_email_and_reject_blanks() -> None:
+    from pydantic import ValidationError
+
+    from app.domains.employees.schemas import CreateEmployee
+
+    refs_id = uuid7()
+    valid = CreateEmployee(
+        first_name="  Ada  ",
+        last_name="  Lovelace  ",
+        email="  ADA@Example.TEST ",
+        phone="   ",
+        department_id=refs_id,
+        position_id=refs_id,
+        location_id=refs_id,
+        employment_type=EmploymentType.FULL_TIME,
+        hired_at=HIRED_AT,
+        employee_code="  EMP-00999 ",
+    )
+    assert valid.first_name == "Ada"
+    assert valid.last_name == "Lovelace"
+    assert valid.email == "ada@example.test"
+    assert valid.phone is None
+    assert valid.employee_code == "EMP-00999"
+
+    for bad in (
+        {"first_name": "   "},
+        {"last_name": "   "},
+        {"employee_code": "   "},
+        {"email": "not-an-email"},
+        {"email": "bad @example.test"},
+    ):
+        payload = {
+            "first_name": "Ada",
+            "last_name": "Lovelace",
+            "email": "ada@example.test",
+            "department_id": str(refs_id),
+            "position_id": str(refs_id),
+            "location_id": str(refs_id),
+            "employment_type": "full_time",
+            "hired_at": HIRED_AT.isoformat(),
+            **bad,
+        }
+        with pytest.raises(ValidationError):
+            CreateEmployee.model_validate(payload)
+
+    with pytest.raises(ValidationError):
+        TerminationRequest(effective_date=TODAY, reason="   ")
+    assert (
+        TransferRequest(
+            department_id=refs_id, effective_from=TODAY, reason="   "
+        ).reason
+        is None
+    )
+
+
+async def test_update_noop_writes_no_audit_or_outbox(
+    service: EmployeeService,
+    orgs: OrgWorld,
+    audit: RecordingAuditWriter,
+) -> None:
+    refs = await orgs.seed()
+    created = await create_employee(service, refs)
+    audit_count = len(audit.entries)
+
+    unchanged = await service.update(
+        identity(),
+        created.id,
+        UpdateEmployee(
+            first_name=created.first_name,
+            last_name=created.last_name,
+            email=created.email,
+            phone=created.phone,
+        ),
+        NOW,
+    )
+    assert unchanged == created
+    assert len(audit.entries) == audit_count
+
+
+async def test_same_day_transfer_orders_open_period_first(
+    service: EmployeeService, orgs: OrgWorld
+) -> None:
+    refs = await orgs.seed()
+    dept_b = (
+        await orgs.department_repo.add(
+            TENANT_A, uuid7(), name="Operations", parent_department_id=None
+        )
+    ).id
+    created = await create_employee(service, refs)
+
+    await service.transfer(
+        identity(),
+        created.id,
+        TransferRequest(department_id=dept_b, effective_from=HIRED_AT),
+        NOW,
+    )
+    detail = await service.get_detail(identity(), created.id)
+    assert detail.current_employment is not None
+    assert detail.current_employment.department_id == dept_b
+    assert detail.employments[0].effective_to is None
+    assert detail.employments[0].department_id == dept_b
+    assert detail.employments[1].effective_to == HIRED_AT

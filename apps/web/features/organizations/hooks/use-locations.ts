@@ -25,8 +25,11 @@ import {
 import type { ListLocationsParams } from "../types";
 import { errorMessage } from "./use-departments";
 
-export function useLocations(params?: ListLocationsParams) {
-  return useListLocations(params);
+export function useLocations(
+  params?: ListLocationsParams,
+  options?: { query?: { enabled?: boolean } },
+) {
+  return useListLocations(params, options);
 }
 
 export type LocationFieldName = "name" | "address" | "timezone";

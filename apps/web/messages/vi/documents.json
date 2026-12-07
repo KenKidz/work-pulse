@@ -101,6 +101,7 @@
     "expiryInvalid": "Chọn ngày hợp lệ",
     "fileRequired": "Chọn một tệp để tải lên",
     "fileType": "Chọn tệp PDF, PNG hoặc JPEG",
-    "fileTooLarge": "Tệp phải có kích thước từ 20 MB trở xuống"
+    "fileTooLarge": "Tệp phải có kích thước từ 20 MB trở xuống",
+    "fileNameTooLong": "Tên tệp không được dài quá 255 ký tự"
   }
 }

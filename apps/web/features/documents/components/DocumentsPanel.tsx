@@ -75,9 +75,15 @@ type DocumentsPanelProps = {
   employeeId: string;
   /** T7's own-profile surface renders the same panel with no write controls. */
   readOnly?: boolean;
+  /** Own-profile already renders a PageHeader above, so suppress the subheader. */
+  hideHeader?: boolean;
 };
 
-export function DocumentsPanel({ employeeId, readOnly = false }: DocumentsPanelProps) {
+export function DocumentsPanel({
+  employeeId,
+  readOnly = false,
+  hideHeader = false,
+}: DocumentsPanelProps) {
   const t = useTranslations("documents");
   const categories = useTranslations("documents.categories");
   const pagination = useTranslations("documents.pagination");
@@ -91,7 +97,17 @@ export function DocumentsPanel({ employeeId, readOnly = false }: DocumentsPanelP
   const [uploadOpen, setUploadOpen] = useState(false);
   const [editing, setEditing] = useState<Document | null>(null);
   const [deleting, setDeleting] = useState<Document | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const download = useDocumentDownload(employeeId);
+
+  async function handleDownload(documentId: string) {
+    setDownloadingId(documentId);
+    try {
+      await download(documentId);
+    } finally {
+      setDownloadingId((current) => (current === documentId ? null : current));
+    }
+  }
 
   const documentsQuery = useDocuments(employeeId, {
     page,
@@ -111,21 +127,32 @@ export function DocumentsPanel({ employeeId, readOnly = false }: DocumentsPanelP
   }
 
   return (
-    <section aria-labelledby="documents-panel-title" className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h2 id="documents-panel-title" className="text-lg font-semibold tracking-tight">
-            {t("title")}
-          </h2>
-          <p className="max-w-2xl text-sm text-pretty text-muted-foreground">{t("description")}</p>
+    <section
+      {...(hideHeader
+        ? { "aria-label": t("title") }
+        : { "aria-labelledby": "documents-panel-title" })}
+      className="space-y-4"
+    >
+      {!hideHeader || canWrite ? (
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          {!hideHeader ? (
+            <div className="space-y-1">
+              <h2 id="documents-panel-title" className="text-lg font-semibold tracking-tight">
+                {t("title")}
+              </h2>
+              <p className="max-w-2xl text-sm text-pretty text-muted-foreground">
+                {t("description")}
+              </p>
+            </div>
+          ) : null}
+          {canWrite ? (
+            <Button onClick={() => setUploadOpen(true)}>
+              <Upload aria-hidden="true" />
+              {t("actions.upload")}
+            </Button>
+          ) : null}
         </div>
-        {canWrite ? (
-          <Button onClick={() => setUploadOpen(true)}>
-            <Upload aria-hidden="true" />
-            {t("actions.upload")}
-          </Button>
-        ) : null}
-      </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <Select value={category} onValueChange={changeCategory}>
@@ -212,7 +239,8 @@ export function DocumentsPanel({ employeeId, readOnly = false }: DocumentsPanelP
                     key={document.id}
                     document={document}
                     canWrite={canWrite}
-                    onDownload={(documentId) => void download(documentId)}
+                    downloading={downloadingId === document.id}
+                    onDownload={(documentId) => void handleDownload(documentId)}
                     onEdit={setEditing}
                     onDelete={setDeleting}
                   />

@@ -940,3 +940,24 @@ async def test_created_row_and_event_are_keyed_to_the_acting_tenant(
     [envelope] = outbox.envelopes
     assert envelope["tenant_id"] == str(TENANT_B)
     assert envelope["data"]["employee_id"] == str(OTHER)
+
+
+async def test_update_noop_writes_no_audit(
+    service: DocumentService,
+    repo: FakeDocumentRepo,
+    audit: RecordingAuditWriter,
+) -> None:
+    document = await _seed_document(repo)
+    unchanged = await service.update(
+        identity(Role.HR),
+        SELF,
+        document.id,
+        DocumentUpdate(
+            title=document.title,
+            category=document.category,
+            expiry_date=document.expiry_date,
+        ),
+        NOW,
+    )
+    assert unchanged == document
+    assert audit.entries == []

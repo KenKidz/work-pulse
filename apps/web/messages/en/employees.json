@@ -176,7 +176,8 @@
     "transferEffectiveInvalid": "The effective date must be within employment — not before the hire date and not in the future.",
     "employmentOverlap": "This effective date overlaps an existing employment period.",
     "alreadyTerminated": "This employee has already been terminated.",
-    "forbidden": "You do not have permission to manage employees."
+    "forbidden": "You do not have permission to manage employees.",
+    "validationError": "Check the highlighted fields and try again."
   },
   "toasts": {
     "created": "Employee created",

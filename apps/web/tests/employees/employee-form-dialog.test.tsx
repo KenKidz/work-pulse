@@ -208,7 +208,7 @@ describe("EmployeeFormDialog", () => {
     expect(
       await screen.findByText("An employee with this email already exists."),
     ).toBeInTheDocument();
-    expect(toast.error).toHaveBeenCalledWith("Employee email already taken in this tenant");
+    expect(toast.error).toHaveBeenCalledWith("An employee with this email already exists.");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
@@ -239,5 +239,42 @@ describe("EmployeeFormDialog", () => {
       }),
     );
     expect(toast.success).toHaveBeenCalledWith("Employee updated");
+  });
+
+  it("gates picker queries on open create mode and resets form on reopen", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <EmployeeFormDialog open={false} onOpenChange={() => undefined} employee={null} />
+      </QueryClientProvider>,
+    );
+    expect(useListDepartments).toHaveBeenCalledWith(
+      { include_archived: false, page_size: 100 },
+      { query: { enabled: false } },
+    );
+
+    const user = userEvent.setup();
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <EmployeeFormDialog open onOpenChange={() => undefined} employee={null} />
+      </QueryClientProvider>,
+    );
+    const firstName = await screen.findByLabelText("First name");
+    await user.type(firstName, "Dirty");
+    expect(firstName).toHaveValue("Dirty");
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <EmployeeFormDialog open={false} onOpenChange={() => undefined} employee={null} />
+      </QueryClientProvider>,
+    );
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <EmployeeFormDialog open onOpenChange={() => undefined} employee={null} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByLabelText("First name")).toHaveValue("");
   });
 });

@@ -200,7 +200,14 @@ class FakeEmploymentRepo:
             for period in self.periods
             if period.tenant_id == tenant_id and period.employee_id == employee_id
         ]
-        matches.sort(key=lambda period: period.effective_from, reverse=True)
+        matches.sort(
+            key=lambda period: (
+                period.effective_from,
+                period.effective_to is None,
+                period.id,
+            ),
+            reverse=True,
+        )
         return matches
 
     async def add(

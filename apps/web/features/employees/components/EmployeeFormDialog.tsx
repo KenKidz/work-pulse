@@ -11,7 +11,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, type Resolver } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
@@ -80,15 +80,29 @@ export function EmployeeFormDialog({ open, onOpenChange, employee }: EmployeeFor
   const updateEmployee = useEmployeeUpdate();
   const mutation = isEdit ? updateEmployee : createEmployee;
 
-  // Pickers show only non-archived organization data (pinned contract).
-  const departmentsQuery = useDepartments({ include_archived: false, page_size: 100 });
-  const positionsQuery = usePositions({ include_archived: false, page_size: 100 });
-  const locationsQuery = useLocations({ include_archived: false, page_size: 100 });
+  // Pickers show only non-archived organization data (pinned contract) and
+  // only fetch when the dialog is open in create mode.
+  const pickerEnabled = open && !isEdit;
+  const departmentsQuery = useDepartments(
+    { include_archived: false, page_size: 100 },
+    { query: { enabled: pickerEnabled } },
+  );
+  const positionsQuery = usePositions(
+    { include_archived: false, page_size: 100 },
+    { query: { enabled: pickerEnabled } },
+  );
+  const locationsQuery = useLocations(
+    { include_archived: false, page_size: 100 },
+    { query: { enabled: pickerEnabled } },
+  );
   const departmentOptions =
     departmentsQuery.data?.status === 200 ? departmentsQuery.data.data.items : [];
   const positionOptions = positionsQuery.data?.status === 200 ? positionsQuery.data.data.items : [];
   const locationOptions = locationsQuery.data?.status === 200 ? locationsQuery.data.data.items : [];
-  const managerOptions = useEmployees({ status: "active", page_size: 100 });
+  const managerOptions = useEmployees(
+    { status: "active", page_size: 100 },
+    { query: { enabled: pickerEnabled } },
+  );
   const managerChoices =
     managerOptions.data?.status === 200
       ? managerOptions.data.data.items.filter((option) => option.id !== employee?.id)
@@ -116,6 +130,28 @@ export function EmployeeFormDialog({ open, onOpenChange, employee }: EmployeeFor
       hired_at: "",
     },
   });
+  const { reset } = form;
+
+  useEffect(() => {
+    if (!open) return;
+    reset({
+      first_name: employee?.first_name ?? "",
+      last_name: employee?.last_name ?? "",
+      email: employee?.email ?? "",
+      phone: employee?.phone ?? "",
+      department_id: "",
+      position_id: "",
+      location_id: "",
+      manager_id: null,
+      employment_type: "full_time",
+      hired_at: "",
+    });
+  }, [open, employee, reset]);
+
+  function handleOpenChange(next: boolean) {
+    setRootError(null);
+    onOpenChange(next);
+  }
 
   async function onSubmit(values: EmployeeCreateValues) {
     setRootError(null);
@@ -164,7 +200,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee }: EmployeeFor
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{isEdit ? t("form.editTitle") : t("form.createTitle")}</DialogTitle>
@@ -175,7 +211,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee }: EmployeeFor
 
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="first_name"
@@ -247,7 +283,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee }: EmployeeFor
 
             {!isEdit ? (
               <>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="department_id"
@@ -298,7 +334,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee }: EmployeeFor
                   />
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="location_id"
@@ -355,7 +391,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee }: EmployeeFor
                   />
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="employment_type"
@@ -403,7 +439,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee }: EmployeeFor
             ) : null}
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
                 {common("cancel")}
               </Button>
               <Button type="submit" disabled={mutation.isPending}>

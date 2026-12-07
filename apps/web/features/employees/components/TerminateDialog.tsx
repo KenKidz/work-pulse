@@ -9,7 +9,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
@@ -58,6 +58,20 @@ export function TerminateDialog({ open, onOpenChange, employeeId }: TerminateDia
       reason: "",
     },
   });
+  const { reset } = form;
+
+  useEffect(() => {
+    if (!open) return;
+    reset({
+      effective_date: todayISO(),
+      reason: "",
+    });
+  }, [open, reset]);
+
+  function handleOpenChange(next: boolean) {
+    setRootError(null);
+    onOpenChange(next);
+  }
 
   async function onSubmit(values: TerminationFormValues) {
     setRootError(null);
@@ -71,14 +85,20 @@ export function TerminateDialog({ open, onOpenChange, employeeId }: TerminateDia
       });
       onOpenChange(false);
     } catch (error) {
-      // Termination errors are root-level: the record is closed, nothing to
-      // fix per-field.
-      setRootError(employeeFieldErrors(error, errors).root ?? errorMessage(error, errors));
+      const fieldErrors = employeeFieldErrors(error, errors);
+      if (fieldErrors.effective_from) {
+        form.setError("effective_date", {
+          type: "server",
+          message: fieldErrors.effective_from,
+        });
+      } else {
+        setRootError(fieldErrors.root ?? errorMessage(error, errors));
+      }
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("terminate.title")}</DialogTitle>
@@ -122,7 +142,7 @@ export function TerminateDialog({ open, onOpenChange, employeeId }: TerminateDia
             ) : null}
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
                 {common("cancel")}
               </Button>
               <Button type="submit" variant="destructive" disabled={terminate.isPending}>

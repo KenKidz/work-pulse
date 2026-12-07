@@ -264,7 +264,11 @@ class PostgresEmploymentRepository:
                 orm.Employment.tenant_id == tenant_id,
                 orm.Employment.employee_id == employee_id,
             )
-            .order_by(orm.Employment.effective_from.desc())
+            .order_by(
+                orm.Employment.effective_from.desc(),
+                orm.Employment.effective_to.is_(None).desc(),
+                orm.Employment.id.desc(),
+            )
         )
         rows = (await self._session.execute(stmt)).scalars()
         return [Employment.model_validate(row) for row in rows]

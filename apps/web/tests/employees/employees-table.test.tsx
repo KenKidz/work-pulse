@@ -51,6 +51,7 @@ vi.mock("@/features/auth/components/AuthGate", () => ({
 }));
 
 vi.mock("@/features/employees/hooks/use-employee-directory", () => ({
+  employeeDirectoryQueryKey: ["employees", "directory", "all"],
   useEmployeeDirectory: vi.fn(),
 }));
 
@@ -253,6 +254,7 @@ describe("EmployeesTable", () => {
     await waitFor(() =>
       expect(useListEmployees).toHaveBeenCalledWith(
         expect.objectContaining({ q: undefined, page: 1 }),
+        undefined,
       ),
     );
   });
@@ -282,7 +284,7 @@ describe("EmployeesTable", () => {
     await user.type(await screen.findByRole("textbox", { name: "Search employees" }), "ali");
 
     await waitFor(() =>
-      expect(useListEmployees).toHaveBeenCalledWith(expect.objectContaining({ q: "ali" })),
+      expect(useListEmployees).toHaveBeenCalledWith(expect.objectContaining({ q: "ali" }), undefined),
     );
 
     await user.click(screen.getByRole("combobox", { name: "Filter by status" }));
@@ -291,6 +293,7 @@ describe("EmployeesTable", () => {
     await waitFor(() =>
       expect(useListEmployees).toHaveBeenCalledWith(
         expect.objectContaining({ status: "active", page: 1 }),
+        undefined,
       ),
     );
   });
@@ -302,7 +305,7 @@ describe("EmployeesTable", () => {
     await user.type(await screen.findByRole("textbox", { name: "Search employees" }), "ali");
 
     await waitFor(() =>
-      expect(useListEmployees).toHaveBeenCalledWith(expect.objectContaining({ q: "ali" })),
+      expect(useListEmployees).toHaveBeenCalledWith(expect.objectContaining({ q: "ali" }), undefined),
     );
 
     // The committed query only ever saw the final value — no per-keystroke
@@ -322,7 +325,10 @@ describe("EmployeesTable", () => {
     await user.click(await screen.findByRole("combobox", { name: "Filter by status" }));
     await user.click(await screen.findByRole("option", { name: "Active" }));
     await waitFor(() =>
-      expect(useListEmployees).toHaveBeenCalledWith(expect.objectContaining({ status: "active" })),
+      expect(useListEmployees).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "active" }),
+        undefined,
+      ),
     );
 
     await user.click(screen.getByRole("combobox", { name: "Filter by status" }));
@@ -365,7 +371,7 @@ describe("EmployeesTable", () => {
     await user.click(await screen.findByRole("button", { name: "Next page" }));
 
     await waitFor(() =>
-      expect(useListEmployees).toHaveBeenCalledWith(expect.objectContaining({ page: 2 })),
+      expect(useListEmployees).toHaveBeenCalledWith(expect.objectContaining({ page: 2 }), undefined),
     );
   });
 
@@ -410,6 +416,7 @@ describe("EmployeesTable", () => {
     await waitFor(() =>
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["/api/v1/employees"] }),
     );
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["employees", "directory", "all"] });
     expect(toast.success).toHaveBeenCalledWith("Employee created");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
@@ -437,8 +444,31 @@ describe("EmployeesTable", () => {
     expect(
       await screen.findByText("An employee with this email already exists."),
     ).toBeInTheDocument();
-    expect(toast.error).toHaveBeenCalledWith("Employee email already taken in this tenant");
+    expect(toast.error).toHaveBeenCalledWith("An employee with this email already exists.");
     // The dialog stays open so the user can fix the email.
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("hides the manager filter for manager sessions and resolves archived org labels", async () => {
+    const archivedDept = {
+      ...DEPARTMENT,
+      id: "01900000-0000-7000-8000-000000000d99",
+      name: "Legacy Ops",
+      archived_at: "2026-08-01T00:00:00Z",
+    };
+    wireQuery(useListDepartments, listState([DEPARTMENT, archivedDept]));
+    wireQuery(
+      useListEmployees,
+      listState([{ ...ALICE, department_id: archivedDept.id }]),
+    );
+    const user = userEvent.setup();
+    renderTable();
+
+    expect(await screen.findByText("Legacy Ops")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Filter by manager" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("combobox", { name: "Filter by department" }));
+    expect(await screen.findByRole("option", { name: "Engineering" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Legacy Ops" })).not.toBeInTheDocument();
   });
 });

@@ -226,4 +226,21 @@ describe("UploadDocumentDialog", () => {
     await waitFor(() => expect(confirm).not.toHaveBeenCalled());
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("refuses a filename longer than 255 characters before calling the API", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderDialog();
+    const longName = `${"a".repeat(252)}.pdf`;
+    const file = new File(["%PDF-1.4"], longName, { type: "application/pdf" });
+
+    fireEvent.change(screen.getByLabelText("File"), { target: { files: [file] } });
+    await fillMetadata(user);
+    await user.click(screen.getByRole("button", { name: "Upload" }));
+
+    expect(await screen.findByText("File name must be at most 255 characters")).toBeInTheDocument();
+    expect(intent).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

@@ -104,6 +104,28 @@ describe("TerminateDialog", () => {
     expect(
       await screen.findByText("This employee has already been terminated."),
     ).toBeInTheDocument();
-    expect(toast.error).toHaveBeenCalledWith("Employee is already terminated");
+    expect(toast.error).toHaveBeenCalledWith("This employee has already been terminated.");
+  });
+
+  it("maps 409 employment_period_overlap inline to the effective date field", async () => {
+    const user = userEvent.setup();
+    terminateEmployee.mockRejectedValue(
+      apiError(
+        409,
+        "employment_period_overlap",
+        "Employment period would overlap an existing period",
+      ),
+    );
+    renderDialog();
+
+    await user.type(await screen.findByLabelText("Reason"), "Role eliminated");
+    await user.click(screen.getByRole("button", { name: "Terminate" }));
+
+    expect(
+      await screen.findByText("This effective date overlaps an existing employment period."),
+    ).toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith(
+      "This effective date overlaps an existing employment period.",
+    );
   });
 });

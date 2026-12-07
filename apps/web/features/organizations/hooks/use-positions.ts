@@ -25,8 +25,11 @@ import {
 import type { ListPositionsParams } from "../types";
 import { errorMessage } from "./use-departments";
 
-export function usePositions(params?: ListPositionsParams) {
-  return useListPositions(params);
+export function usePositions(
+  params?: ListPositionsParams,
+  options?: { query?: { enabled?: boolean } },
+) {
+  return useListPositions(params, options);
 }
 
 export type PositionFieldName = "title" | "description";

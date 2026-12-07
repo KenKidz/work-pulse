@@ -306,3 +306,24 @@ def test_error_carries_the_pinned_code_and_status(
     assert error.code == code
     assert error.message
     assert str(error) == error.message
+
+
+def test_title_strips_whitespace_and_rejects_blank() -> None:
+    created = DocumentCreate(
+        upload_id=UPLOAD_ID,
+        title="  Signed contract  ",
+        category=DocumentCategory.CONTRACT,
+    )
+    assert created.title == "Signed contract"
+
+    updated = DocumentUpdate(title="  Renamed  ")
+    assert updated.title == "Renamed"
+
+    with pytest.raises(ValidationError):
+        DocumentCreate(
+            upload_id=UPLOAD_ID,
+            title="   ",
+            category=DocumentCategory.CONTRACT,
+        )
+    with pytest.raises(ValidationError):
+        DocumentUpdate(title="   ")

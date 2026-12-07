@@ -9,7 +9,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
@@ -81,10 +81,20 @@ export function TransferDialog({
   const [rootError, setRootError] = useState<string | null>(null);
   const transfer = useEmployeeTransfer();
 
-  // Pickers show only non-archived organization data (pinned contract).
-  const departmentsQuery = useDepartments({ include_archived: false, page_size: 100 });
-  const positionsQuery = usePositions({ include_archived: false, page_size: 100 });
-  const locationsQuery = useLocations({ include_archived: false, page_size: 100 });
+  // Pickers show only non-archived organization data (pinned contract) and
+  // only fetch while the dialog is open.
+  const departmentsQuery = useDepartments(
+    { include_archived: false, page_size: 100 },
+    { query: { enabled: open } },
+  );
+  const positionsQuery = usePositions(
+    { include_archived: false, page_size: 100 },
+    { query: { enabled: open } },
+  );
+  const locationsQuery = useLocations(
+    { include_archived: false, page_size: 100 },
+    { query: { enabled: open } },
+  );
   const departmentOptions =
     departmentsQuery.data?.status === 200 ? departmentsQuery.data.data.items : [];
   const positionOptions = positionsQuery.data?.status === 200 ? positionsQuery.data.data.items : [];
@@ -92,7 +102,10 @@ export function TransferDialog({
 
   // Managers are active employees other than the one being transferred
   // (self-manager rule); a separate query avoids circular filter deps.
-  const managersQuery = useEmployees({ status: "active", page_size: 100 });
+  const managersQuery = useEmployees(
+    { status: "active", page_size: 100 },
+    { query: { enabled: open } },
+  );
   const managerChoices =
     managersQuery.data?.status === 200
       ? managersQuery.data.data.items.filter((option) => option.id !== employeeId)
@@ -109,6 +122,24 @@ export function TransferDialog({
       reason: "",
     },
   });
+  const { reset } = form;
+
+  useEffect(() => {
+    if (!open) return;
+    reset({
+      department_id: currentDepartmentId,
+      position_id: KEEP,
+      location_id: KEEP,
+      manager_id: KEEP,
+      effective_from: todayISO(),
+      reason: "",
+    });
+  }, [open, currentDepartmentId, reset]);
+
+  function handleOpenChange(next: boolean) {
+    setRootError(null);
+    onOpenChange(next);
+  }
 
   async function onSubmit(values: TransferFormValues) {
     setRootError(null);
@@ -149,8 +180,8 @@ export function TransferDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("transfer.title")}</DialogTitle>
           <DialogDescription>{t("transfer.description")}</DialogDescription>
@@ -183,7 +214,7 @@ export function TransferDialog({
               )}
             />
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="position_id"
@@ -298,7 +329,7 @@ export function TransferDialog({
             ) : null}
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
                 {common("cancel")}
               </Button>
               <Button type="submit" disabled={transfer.isPending}>

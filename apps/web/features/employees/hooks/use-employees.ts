@@ -28,20 +28,59 @@ import {
 import { invalidateEmployeeAggregates, invalidateEmployees } from "../api";
 import type { ListEmployeesParams } from "../types";
 
-export function useEmployees(params?: ListEmployeesParams) {
-  return useListEmployees(params);
+export function useEmployees(
+  params?: ListEmployeesParams,
+  options?: { query?: { enabled?: boolean } },
+) {
+  return useListEmployees(params, options);
 }
 
 export function useEmployee(id: string) {
   return useGetEmployee(id);
 }
 
-type ErrorTranslator = (key: "generic") => string;
+export type EmployeeErrorKey =
+  | "emailTaken"
+  | "codeTaken"
+  | "managerInvalid"
+  | "selfManager"
+  | "transferTargetArchived"
+  | "departmentNotFound"
+  | "positionNotFound"
+  | "locationNotFound"
+  | "transferEffectiveInvalid"
+  | "employmentOverlap"
+  | "alreadyTerminated"
+  | "forbidden"
+  | "validationError"
+  | "generic";
+
+type ErrorTranslator = (key: EmployeeErrorKey) => string;
+
+const API_ERROR_CODE_MAP: Record<string, EmployeeErrorKey> = {
+  employee_email_taken: "emailTaken",
+  employee_code_taken: "codeTaken",
+  employee_manager_invalid: "managerInvalid",
+  employee_self_manager: "selfManager",
+  transfer_target_archived: "transferTargetArchived",
+  department_not_found: "departmentNotFound",
+  position_not_found: "positionNotFound",
+  location_not_found: "locationNotFound",
+  employee_transfer_effective_invalid: "transferEffectiveInvalid",
+  employment_period_overlap: "employmentOverlap",
+  employee_already_terminated: "alreadyTerminated",
+  forbidden: "forbidden",
+  validation_error: "validationError",
+};
 
 export function errorMessage(error: unknown, t: ErrorTranslator): string {
   const shared = sharedApiErrorMessage(error, t as unknown as SharedApiErrorTranslator);
   if (shared !== null) return shared;
-  return error instanceof ApiError ? error.message : t("generic");
+  if (error instanceof ApiError && error.code) {
+    const key = API_ERROR_CODE_MAP[error.code];
+    if (key) return t(key);
+  }
+  return t("generic");
 }
 
 export type EmployeeFieldName =
@@ -62,22 +101,7 @@ export type EmployeeFieldErrors = Partial<
   Record<EmployeeFieldName | TransferFieldName | "root", string>
 >;
 
-type EmployeeErrorTranslator = (
-  key:
-    | "emailTaken"
-    | "codeTaken"
-    | "managerInvalid"
-    | "selfManager"
-    | "transferTargetArchived"
-    | "departmentNotFound"
-    | "positionNotFound"
-    | "locationNotFound"
-    | "transferEffectiveInvalid"
-    | "employmentOverlap"
-    | "alreadyTerminated"
-    | "forbidden"
-    | "generic",
-) => string;
+type EmployeeErrorTranslator = ErrorTranslator;
 
 /** Map a stable API error code to the field it belongs to (AC12). */
 export function employeeFieldErrors(
@@ -112,8 +136,10 @@ export function employeeFieldErrors(
         return { root: t("alreadyTerminated") };
       case "forbidden":
         return { root: t("forbidden") };
+      case "validation_error":
+        return { root: t("validationError") };
       default:
-        return { root: error.message };
+        return { root: t("generic") };
     }
   }
   return { root: t("generic") };
@@ -125,9 +151,12 @@ export function useEmployeeCreate() {
   const queryClient = useQueryClient();
   return useCreateEmployee({
     mutation: {
-      onSuccess: async (_data, variables) => {
+      onSuccess: async (data, variables) => {
         await invalidateEmployees(queryClient);
-        const code = variables.data.employee_code;
+        const code =
+          data && typeof data === "object" && "status" in data && data.status === 201
+            ? data.data?.employee_code
+            : variables.data.employee_code;
         toast.success(code ? t("createdWithCode", { code }) : t("created"));
       },
       onError: (error) => toast.error(errorMessage(error, errors)),
@@ -142,7 +171,6 @@ export function useEmployeeUpdate() {
   return useUpdateEmployee({
     mutation: {
       onSuccess: async (_data, variables) => {
-        await invalidateEmployees(queryClient);
         await invalidateEmployeeAggregates(queryClient, variables.id);
         toast.success(t("updated"));
       },

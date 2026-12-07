@@ -7,6 +7,7 @@
  * create action lives in the page header (`NewEmployeeButton`). Client leaf.
  */
 
+import { cn } from "cn";
 import { CircleAlert, Search, Users } from "lucide-react";
 import Link from "next/link";
 import { useGetCurrentEmployee } from "@workpulse/api-client";
@@ -47,9 +48,11 @@ import { useLocations } from "@/features/organizations/hooks/use-locations";
 import { statusVariant } from "../components/labels";
 import { useEmployeeDirectory } from "../hooks/use-employee-directory";
 import { useEmployees } from "../hooks/use-employees";
-import type { EmployeeStatus, ListEmployeesParams } from "../types";
+import type { EmployeeStatus, EmployeeSummary, ListEmployeesParams } from "../types";
 
 export const ANY = "any";
+
+type FilterOption = { id: string; label: string };
 
 /**
  * Filter bar. Clearing a filter must drop the parameter (`undefined`), never
@@ -61,18 +64,33 @@ function FiltersRow({
   onChange,
   canClear,
   onClear,
+  departments,
+  positions,
+  locations,
+  managers,
+  showManagerFilter,
 }: {
   params: ListEmployeesParams;
   onChange: (next: Partial<ListEmployeesParams>) => void;
   canClear: boolean;
   onClear: () => void;
+  departments: FilterOption[];
+  positions: FilterOption[];
+  locations: FilterOption[];
+  managers: EmployeeSummary[];
+  showManagerFilter: boolean;
 }) {
   const t = useTranslations("employees");
   const common = useTranslations("common.actions");
 
   return (
     <div
-      className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-[minmax(0,1.4fr)_repeat(5,minmax(0,0.8fr))_auto]"
+      className={cn(
+        "grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4",
+        showManagerFilter
+          ? "2xl:grid-cols-[minmax(0,1.4fr)_repeat(5,minmax(0,0.8fr))_auto]"
+          : "2xl:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,0.8fr))_auto]",
+      )}
       data-testid="employee-filters"
     >
       <div className="relative sm:col-span-2 lg:col-span-2 xl:col-span-2 2xl:col-span-1">
@@ -100,7 +118,11 @@ function FiltersRow({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={ANY}>{t("filters.allDepartments")}</SelectItem>
-          <DepartmentsOptions />
+          {departments.map((department) => (
+            <SelectItem key={department.id} value={department.id}>
+              {department.label}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
 
@@ -115,7 +137,11 @@ function FiltersRow({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={ANY}>{t("filters.allPositions")}</SelectItem>
-          <PositionsOptions />
+          {positions.map((position) => (
+            <SelectItem key={position.id} value={position.id}>
+              {position.label}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
 
@@ -130,7 +156,11 @@ function FiltersRow({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={ANY}>{t("filters.allLocations")}</SelectItem>
-          <LocationsOptions />
+          {locations.map((location) => (
+            <SelectItem key={location.id} value={location.id}>
+              {location.label}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
 
@@ -151,20 +181,26 @@ function FiltersRow({
         </SelectContent>
       </Select>
 
-      <Select
-        value={params.manager_id ?? ANY}
-        onValueChange={(value) =>
-          onChange({ manager_id: value === ANY ? undefined : value, page: 1 })
-        }
-      >
-        <SelectTrigger aria-label={t("filters.managerAria")} className="w-full">
-          <SelectValue placeholder={t("filters.allManagers")} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ANY}>{t("filters.allManagers")}</SelectItem>
-          <ManagerOptions />
-        </SelectContent>
-      </Select>
+      {showManagerFilter ? (
+        <Select
+          value={params.manager_id ?? ANY}
+          onValueChange={(value) =>
+            onChange({ manager_id: value === ANY ? undefined : value, page: 1 })
+          }
+        >
+          <SelectTrigger aria-label={t("filters.managerAria")} className="w-full">
+            <SelectValue placeholder={t("filters.allManagers")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ANY}>{t("filters.allManagers")}</SelectItem>
+            {managers.map((employee) => (
+              <SelectItem key={employee.id} value={employee.id}>
+                {employee.first_name} {employee.last_name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : null}
 
       {canClear ? (
         <Button
@@ -177,64 +213,6 @@ function FiltersRow({
         </Button>
       ) : null}
     </div>
-  );
-}
-
-/** Manager filter options — a fixed unfiltered employees query. */
-function ManagerOptions() {
-  const managersQuery = useEmployees({ page_size: 100 });
-  const items = managersQuery.data?.status === 200 ? managersQuery.data.data.items : [];
-  return (
-    <>
-      {items.map((employee) => (
-        <SelectItem key={employee.id} value={employee.id}>
-          {employee.first_name} {employee.last_name}
-        </SelectItem>
-      ))}
-    </>
-  );
-}
-
-/** Non-archived organization options for the filter selects. */
-function DepartmentsOptions() {
-  const departmentsQuery = useDepartments({ include_archived: false, page_size: 100 });
-  const items = departmentsQuery.data?.status === 200 ? departmentsQuery.data.data.items : [];
-  return (
-    <>
-      {items.map((department) => (
-        <SelectItem key={department.id} value={department.id}>
-          {department.name}
-        </SelectItem>
-      ))}
-    </>
-  );
-}
-
-function PositionsOptions() {
-  const positionsQuery = usePositions({ include_archived: false, page_size: 100 });
-  const items = positionsQuery.data?.status === 200 ? positionsQuery.data.data.items : [];
-  return (
-    <>
-      {items.map((position) => (
-        <SelectItem key={position.id} value={position.id}>
-          {position.title}
-        </SelectItem>
-      ))}
-    </>
-  );
-}
-
-function LocationsOptions() {
-  const locationsQuery = useLocations({ include_archived: false, page_size: 100 });
-  const items = locationsQuery.data?.status === 200 ? locationsQuery.data.data.items : [];
-  return (
-    <>
-      {items.map((location) => (
-        <SelectItem key={location.id} value={location.id}>
-          {location.name}
-        </SelectItem>
-      ))}
-    </>
   );
 }
 
@@ -269,40 +247,59 @@ export function EmployeesTable() {
     params.manager_id,
   );
 
-  // Label maps for the visible org columns. The same query params as the
-  // filter selects share one React Query cache entry.
+  // Label maps include archived org rows so historical/archived assignments
+  // still resolve; the filter selects keep non-archived options only.
   const { user } = useAuth();
+  const showManagerFilter = user.role !== "manager";
   const directoryQuery = useEmployeeDirectory();
   const meQuery = useGetCurrentEmployee({ query: { enabled: user.employee_id !== null } });
-  const departmentsQuery = useDepartments({ include_archived: false, page_size: 100 });
-  const positionsQuery = usePositions({ include_archived: false, page_size: 100 });
-  const locationsQuery = useLocations({ include_archived: false, page_size: 100 });
-  const departmentNames = useMemo(
-    () =>
-      new Map(
-        (departmentsQuery.data?.status === 200 ? departmentsQuery.data.data.items : []).map(
-          (department) => [department.id, department.name],
-        ),
-      ),
+  const departmentsQuery = useDepartments({ include_archived: true, page_size: 100 });
+  const positionsQuery = usePositions({ include_archived: true, page_size: 100 });
+  const locationsQuery = useLocations({ include_archived: true, page_size: 100 });
+  const departmentItems = useMemo(
+    () => (departmentsQuery.data?.status === 200 ? departmentsQuery.data.data.items : []),
     [departmentsQuery.data],
   );
-  const positionNames = useMemo(
-    () =>
-      new Map(
-        (positionsQuery.data?.status === 200 ? positionsQuery.data.data.items : []).map(
-          (position) => [position.id, position.title],
-        ),
-      ),
+  const positionItems = useMemo(
+    () => (positionsQuery.data?.status === 200 ? positionsQuery.data.data.items : []),
     [positionsQuery.data],
   );
-  const locationNames = useMemo(
-    () =>
-      new Map(
-        (locationsQuery.data?.status === 200 ? locationsQuery.data.data.items : []).map(
-          (location) => [location.id, location.name],
-        ),
-      ),
+  const locationItems = useMemo(
+    () => (locationsQuery.data?.status === 200 ? locationsQuery.data.data.items : []),
     [locationsQuery.data],
+  );
+  const departmentNames = useMemo(
+    () => new Map(departmentItems.map((department) => [department.id, department.name])),
+    [departmentItems],
+  );
+  const positionNames = useMemo(
+    () => new Map(positionItems.map((position) => [position.id, position.title])),
+    [positionItems],
+  );
+  const locationNames = useMemo(
+    () => new Map(locationItems.map((location) => [location.id, location.name])),
+    [locationItems],
+  );
+  const activeDepartments = useMemo(
+    () =>
+      departmentItems
+        .filter((department) => department.archived_at === null)
+        .map((department) => ({ id: department.id, label: department.name })),
+    [departmentItems],
+  );
+  const activePositions = useMemo(
+    () =>
+      positionItems
+        .filter((position) => position.archived_at === null)
+        .map((position) => ({ id: position.id, label: position.title })),
+    [positionItems],
+  );
+  const activeLocations = useMemo(
+    () =>
+      locationItems
+        .filter((location) => location.archived_at === null)
+        .map((location) => ({ id: location.id, label: location.name })),
+    [locationItems],
   );
   const managerNames = useMemo(() => {
     const names = new Map(
@@ -344,6 +341,11 @@ export function EmployeesTable() {
           onChange={change}
           canClear={hasFilters}
           onClear={clearFilters}
+          departments={activeDepartments}
+          positions={activePositions}
+          locations={activeLocations}
+          managers={directoryQuery.data ?? []}
+          showManagerFilter={showManagerFilter}
         />
       </div>
 
@@ -470,6 +472,7 @@ export function EmployeesTable() {
                   <Button
                     variant="outline"
                     size="sm"
+                    className="min-h-11 sm:min-h-7"
                     aria-label={t("table.previousAria")}
                     disabled={page.page <= 1}
                     onClick={() => change({ page: page.page - 1 })}
@@ -482,6 +485,7 @@ export function EmployeesTable() {
                   <Button
                     variant="outline"
                     size="sm"
+                    className="min-h-11 sm:min-h-7"
                     aria-label={t("table.nextAria")}
                     disabled={page.page >= page.total_pages}
                     onClick={() => change({ page: page.page + 1 })}

@@ -275,4 +275,38 @@ describe("DocumentsPanel", () => {
       "Tải lên chưa hoàn tất. Hãy tải tệp lên lại.",
     );
   });
+
+  it("sets title attribute on truncated filename and disables download while in flight", async () => {
+    let resolveDownload!: (value: Awaited<ReturnType<typeof downloadDocument>>) => void;
+    vi.mocked(downloadDocument).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveDownload = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    renderWithClient(<DocumentsPanel employeeId={EMPLOYEE_ID} />);
+
+    expect(await screen.findByText("forklift-licence.pdf")).toHaveAttribute(
+      "title",
+      "forklift-licence.pdf",
+    );
+    const downloadBtn = screen.getByRole("button", { name: "Download Forklift licence" });
+    await user.click(downloadBtn);
+    expect(downloadBtn).toBeDisabled();
+
+    resolveDownload({ status: 404, data: {} } as unknown as Awaited<
+      ReturnType<typeof downloadDocument>
+    >);
+    await waitFor(() => expect(downloadBtn).toBeEnabled());
+  });
+
+  it("maps unknown document API errors to generic translated copy", async () => {
+    const { documentsErrorMessage } = await import("@/features/documents/labels");
+    const msg = documentsErrorMessage(
+      apiError(500, "unexpected_server_code", "Raw internal error"),
+      (key) => key,
+    );
+    expect(msg).toBe("generic");
+  });
 });

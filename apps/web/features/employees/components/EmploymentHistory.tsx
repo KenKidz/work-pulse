@@ -30,8 +30,15 @@ export function EmploymentHistory({
   const t = useTranslations("employees");
   const locale = useLocale();
   // The API already returns newest first; sort defensively so a regression
-  // cannot show the wrong "current" period.
-  const periods = [...employments].sort((a, b) => b.effective_from.localeCompare(a.effective_from));
+  // cannot show the wrong "current" period (same-day transfers tiebreak by
+  // open period first, then newest id).
+  const periods = [...employments].sort((a, b) => {
+    const dateDiff = b.effective_from.localeCompare(a.effective_from);
+    if (dateDiff !== 0) return dateDiff;
+    const openDiff = Number(!b.effective_to) - Number(!a.effective_to);
+    if (openDiff !== 0) return openDiff;
+    return b.id.localeCompare(a.id);
+  });
 
   if (periods.length === 0) {
     return <p className="text-sm text-muted-foreground">{t("detail.historyEmpty")}</p>;
@@ -45,7 +52,7 @@ export function EmploymentHistory({
           <li
             key={employment.id}
             data-testid="employment-period"
-            className="relative overflow-hidden rounded-lg border bg-card p-3 pl-4"
+            className="relative overflow-hidden rounded-md border bg-card p-3 pl-4"
           >
             <span
               aria-hidden="true"

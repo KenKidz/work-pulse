@@ -176,7 +176,8 @@
     "transferEffectiveInvalid": "Ngày hiệu lực phải nằm trong thời gian làm việc — không trước ngày vào làm và không ở tương lai.",
     "employmentOverlap": "Ngày hiệu lực này trùng với một giai đoạn làm việc hiện có.",
     "alreadyTerminated": "Nhân viên này đã bị chấm dứt.",
-    "forbidden": "Bạn không có quyền quản lý nhân viên."
+    "forbidden": "Bạn không có quyền quản lý nhân viên.",
+    "validationError": "Kiểm tra các trường được đánh dấu và thử lại."
   },
   "toasts": {
     "created": "Đã tạo nhân viên",

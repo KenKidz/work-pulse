@@ -84,6 +84,7 @@ describe("MyDocuments", () => {
     expect(screen.queryByRole("button", { name: "Upload document" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Delete / })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Documents" })).not.toBeInTheDocument();
   });
 
   it("shows the quiet not-linked state for an account without an employee record", async () => {

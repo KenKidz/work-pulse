@@ -45,7 +45,7 @@ export function documentsErrorMessage(
       default:
         if (error.status === 403) return t("forbidden");
         if (error.status === 404) return t("notFound");
-        return error.message;
+        return t("generic");
     }
   }
   return t("generic");

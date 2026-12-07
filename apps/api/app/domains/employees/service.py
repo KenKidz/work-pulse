@@ -262,7 +262,12 @@ class EmployeeService:
     ) -> Employee:
         tenant_id = identity.tenant_id
         existing = await self.get(identity, employee_id)
-        changes = payload.model_dump(exclude_unset=True)
+        raw_changes = payload.model_dump(exclude_unset=True)
+        changes = {
+            field: value
+            for field, value in raw_changes.items()
+            if getattr(existing, field) != value
+        }
         if not changes:
             return existing
 

@@ -19,6 +19,8 @@ import type { EmployeeSummary } from "@workpulse/api-client/index.schemas";
 
 const PAGE_SIZE = 100;
 
+export const employeeDirectoryQueryKey = ["employees", "directory", "all"] as const;
+
 async function fetchAllEmployees(): Promise<EmployeeSummary[]> {
   const first = await listEmployees({ page: 1, page_size: PAGE_SIZE });
   if (first.status !== 200) return [];
@@ -37,7 +39,7 @@ async function fetchAllEmployees(): Promise<EmployeeSummary[]> {
 
 export function useEmployeeDirectory(enabled = true) {
   return useQuery({
-    queryKey: ["employees", "directory", "all"],
+    queryKey: employeeDirectoryQueryKey,
     queryFn: fetchAllEmployees,
     enabled,
     staleTime: 60_000,
