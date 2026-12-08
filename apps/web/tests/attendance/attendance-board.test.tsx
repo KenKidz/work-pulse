@@ -229,7 +229,12 @@ describe("AttendanceBoard", () => {
         { query: { enabled: true } },
       );
       expect(useListAttendanceRecords).toHaveBeenCalledWith(
+        { employee_id: ME.id, page: 1, page_size: 5 },
+        { query: { enabled: true } },
+      );
+      expect(useListAttendanceRecords).toHaveBeenCalledWith(
         expect.objectContaining({ from: TODAY, to: TODAY }),
+        { query: { enabled: true } },
       );
     });
   });
@@ -244,6 +249,7 @@ describe("AttendanceBoard", () => {
           to: TODAY,
           page_size: RECORDS_PAGE_SIZE,
         }),
+        { query: { enabled: true } },
       ),
     );
   });
@@ -260,6 +266,10 @@ describe("AttendanceBoard", () => {
     expect(screen.getByRole("link", { name: /open command center/i })).toHaveAttribute(
       "href",
       "/command-center",
+    );
+    expect(useListAttendanceRecords).toHaveBeenCalledWith(
+      { employee_id: undefined, page: 1, page_size: 5 },
+      { query: { enabled: false } },
     );
   });
 
@@ -346,9 +356,54 @@ describe("AttendanceBoard", () => {
     await user.click(await screen.findByRole("button", { name: /check in/i }));
 
     expect(await screen.findByText(/You are already checked in/i)).toBeInTheDocument();
-    expect(toast.error).toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(
+      "You are already checked in. Check out of your open record before checking in again.",
+    );
     // The form stays so the user sees the open record after refresh.
     expect(screen.getByRole("button", { name: /check in/i })).toBeInTheDocument();
+  });
+
+  it("renders 409 employee_on_leave with localized inline error and toast", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    checkInMutate.mockRejectedValue(
+      new ApiError(409, "employee_on_leave", "Raw server English message"),
+    );
+
+    renderBoard();
+
+    await user.click(await screen.findByRole("button", { name: /check in/i }));
+
+    expect(
+      await screen.findByText("You cannot check in while on approved leave."),
+    ).toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith("You cannot check in while on approved leave.");
+  });
+
+  it("renders an open record from a previous workday across midnight", async () => {
+    wireQuery(useListAttendanceRecords, recordsState([{ ...OPEN_RECORD, workday: "2026-09-27" }]));
+
+    renderBoard();
+
+    const open = await screen.findByTestId("open-record");
+    expect(open).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /check out/i })).toBeInTheDocument();
+  });
+
+  it("hides board, shifts, and employee filter for employee role", async () => {
+    const previousRole = authState.user.role;
+    authState.user.role = "employee";
+    try {
+      renderBoard();
+
+      expect(await screen.findByTestId("check-in-panel")).toBeInTheDocument();
+      expect(screen.queryByTestId("count-present")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("shifts-panel")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("combobox", { name: "Filter by employee" }),
+      ).not.toBeInTheDocument();
+    } finally {
+      authState.user.role = previousRole;
+    }
   });
 
   it("renders the open record and offers check-out", async () => {
@@ -363,6 +418,7 @@ describe("AttendanceBoard", () => {
     await waitFor(() =>
       expect(useListAttendanceRecords).toHaveBeenCalledWith(
         expect.objectContaining({ from: TODAY, to: TODAY }),
+        { query: { enabled: true } },
       ),
     );
   });

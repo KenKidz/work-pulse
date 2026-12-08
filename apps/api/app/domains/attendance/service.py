@@ -443,7 +443,10 @@ class AttendanceService:
         if context.status != EmployeeStatus.ACTIVE:
             raise EmployeeNotActiveError()
 
-        duration_minutes = int((now - record.checked_in_at).total_seconds() // 60)
+        # Clamped: clock skew must never emit a negative duration (`minimum: 0`).
+        duration_minutes = max(
+            0, int((now - record.checked_in_at).total_seconds() // 60)
+        )
         closed = await self._repo.close(
             tenant_id,
             record_id,
@@ -580,7 +583,7 @@ class AttendanceService:
                     shifts_by_id.get(record.shift_id)
                     if record.shift_id is not None
                     else None,
-                    ZoneInfo(timezones[record.employee_id]),
+                    ZoneInfo(timezones.get(record.employee_id, "UTC")),
                 )
             )
         # One `on_leave` row per covered visible employee — with or without a
@@ -786,7 +789,13 @@ class ShiftService:
         existing = await self._repo.get(tenant_id, shift_id)
         if existing is None:
             raise ShiftNotFoundError()
-        changes = payload.model_dump(exclude_unset=True)
+        # Only fields whose value really changes are written and audited: a
+        # no-op PATCH leaves no audit row and does not touch `updated_at`.
+        changes = {
+            field: value
+            for field, value in payload.model_dump(exclude_unset=True).items()
+            if getattr(existing, field) != value
+        }
         if not changes:
             return existing
 

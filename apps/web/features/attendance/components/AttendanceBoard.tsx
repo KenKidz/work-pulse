@@ -18,13 +18,7 @@ import { BoardCountsPlaceholder, BoardCountsStrip } from "@/components/board-cou
 import { PageHeader } from "@/components/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
@@ -108,33 +102,37 @@ export function AttendanceBoard() {
   const boardParams = { date };
 
   const boardQuery = useAttendanceBoard(boardParams, canReadBoard);
-  const recordsQuery = useAttendanceRecords({ from: date, to: date, page_size: 200 });
   const meQuery = useCurrentEmployee(canCheckIn);
+  const meResponse = meQuery.data;
+  const me = canCheckIn && meResponse && meResponse.status === 200 ? meResponse.data : null;
+  const meId = me?.id ?? null;
+  // The actor's own newest records decide the panel state: an open record is
+  // open on any workday (past midnight, other timezone), so this query is not
+  // scoped to the selected date and never competes with the whole company's
+  // rows for a page slot. Unlinked accounts do not fire it at all.
+  const ownRecordsQuery = useAttendanceRecords(
+    { employee_id: meId ?? undefined, page: 1, page_size: 5 },
+    canCheckIn && meId !== null,
+  );
   const employeesQuery = useEmployeeDirectory(canReadBoard);
 
   const boardResponse = boardQuery.data;
   const board = boardResponse && boardResponse.status === 200 ? boardResponse.data : null;
-
-  const meResponse = meQuery.data;
-  const me = meResponse && meResponse.status === 200 ? meResponse.data : null;
-  const meId = me?.id ?? null;
 
   const directory = useMemo(
     () => buildEmployeeDirectory(employeesQuery.data ?? [], me),
     [employeesQuery.data, me],
   );
 
-  // The actor's own open record for the visible date drives the panel state.
-  const recordsResponse = recordsQuery.data;
-  const dayRecords: AttendanceRecord[] =
-    recordsResponse && recordsResponse.status === 200 ? recordsResponse.data.items : [];
+  const ownRecordsResponse = ownRecordsQuery.data;
+  const ownRecords: AttendanceRecord[] =
+    ownRecordsResponse && ownRecordsResponse.status === 200 ? ownRecordsResponse.data.items : [];
   const openRecord =
     meId === null
       ? null
-      : (dayRecords.find(
+      : (ownRecords.find(
           (record) =>
             record.employee_id === meId &&
-            record.workday === date &&
             (record.checked_out_at === null || record.checked_out_at === undefined),
         ) ?? null);
 
@@ -265,7 +263,12 @@ export function AttendanceBoard() {
           </p>
         </div>
         {/* Changing the day remounts the table with that day's date range. */}
-        <AttendanceRecordsTable key={date} directory={directory} date={date} />
+        <AttendanceRecordsTable
+          key={date}
+          directory={directory}
+          date={date}
+          canFilterEmployee={canReadBoard}
+        />
       </section>
 
       {canManageShifts ? <ShiftsPanel /> : null}

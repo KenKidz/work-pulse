@@ -153,3 +153,27 @@ async def test_failed_mutations_write_no_rows(
 
     rows = await _rows(session)
     assert [row.action for row in rows] == ["attendance.checked_in"]
+
+
+async def test_noop_shift_patch_writes_no_audit_row(
+    client_factory: ClientFactory, session: AsyncSession
+) -> None:
+    async with client_factory() as client:
+        shift = (
+            await client.post(
+                "/api/v1/shifts",
+                json={
+                    "name": "Day",
+                    "start_time": "09:00",
+                    "end_time": "18:00",
+                    "grace_minutes": 10,
+                },
+            )
+        ).json()
+        same = await client.patch(
+            f"/api/v1/shifts/{shift['id']}", json={"grace_minutes": 10}
+        )
+        assert same.status_code == 200
+
+    rows = await _rows(session)
+    assert [row.action for row in rows] == ["shift.created"]

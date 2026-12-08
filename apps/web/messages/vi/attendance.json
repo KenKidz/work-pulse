@@ -21,7 +21,7 @@
     "onLeave": "Đang nghỉ phép",
     "checkedOut": "Đã ra ca",
     "overlapHint": "Các số liệu có thể trùng nhau: một người có thể vừa ở văn phòng hoặc từ xa vừa đi muộn. Các con số này không cộng thành tổng.",
-    "absentHint": "Có thể bao gồm người đang nghỉ; hiện chưa theo dõi lịch nghỉ riêng.",
+    "absentHint": "Có thể bao gồm người đang trong ngày nghỉ định kỳ; hiện chưa theo dõi lịch phân ca riêng.",
     "onLeaveHint": "Đang nghỉ phép tính số ngày nghỉ đã duyệt và không bị tính là vắng mặt."
   },
   "workModes": {
@@ -38,7 +38,7 @@
     "checked_out": "đã ra ca",
     "employeeShort": "Nhân viên …{id}",
     "unavailable": "Hoạt động không khả dụng.",
-    "openCommandCenter": "Mở trung tâm điều hành"
+    "openCommandCenter": "Mở trung tâm chỉ huy"
   },
   "checkIn": {
     "title": "Chấm công của bạn",
@@ -76,6 +76,8 @@
     "onTimeOnly": "Chỉ đúng giờ",
     "employeeIdAria": "Lọc theo mã nhân viên",
     "employeeIdPlaceholder": "Mã nhân viên",
+    "employeeAria": "Lọc theo nhân viên",
+    "anyEmployee": "Tất cả nhân viên",
     "employeeShort": "Nhân viên …{id}",
     "columns": {
       "workday": "Ngày làm",
@@ -127,13 +129,19 @@
       "startTime": "Giờ bắt đầu",
       "endTime": "Giờ kết thúc",
       "graceMinutes": "Số phút ân hạn",
+      "location": "Áp dụng cho",
+      "locationDefault": "Mặc định cho mọi địa điểm",
+      "locationArchived": "{name} (đã lưu trữ)",
       "createShift": "Tạo ca",
       "saveChanges": "Lưu thay đổi"
     }
   },
   "errors": {
     "generic": "Đã xảy ra lỗi. Vui lòng thử lại.",
-    "alreadyCheckedIn": "Bạn đã vào ca — bản ghi đang mở được hiển thị bên dưới.",
+    "alreadyCheckedIn": "Bạn đã vào ca. Hãy ra ca bản ghi đang mở trước khi vào ca mới.",
+    "employeeOnLeave": "Không thể vào ca trong ngày nghỉ phép đã được duyệt.",
+    "recordNotFound": "Không tìm thấy bản ghi chấm công.",
+    "validationError": "Vui lòng kiểm tra lại thông tin đã nhập và thử lại.",
     "notOpen": "Không có bản ghi chấm công đang mở để ra ca.",
     "employeeNotActive": "Thao tác bị chặn vì nhân viên không còn hoạt động.",
     "employeeNotFound": "Không có hồ sơ nhân viên cho người dùng đang đăng nhập.",
@@ -158,7 +166,9 @@
     "startTimeFormat": "Giờ bắt đầu phải theo định dạng HH:MM",
     "endTimeFormat": "Giờ kết thúc phải theo định dạng HH:MM",
     "graceInteger": "Thời gian ân hạn phải là số phút nguyên",
-    "graceNonNegative": "Thời gian ân hạn không được âm"
+    "graceNonNegative": "Thời gian ân hạn không được âm",
+    "graceMax": "Thời gian ân hạn tối đa là 1440 phút",
+    "endAfterStart": "Giờ kết thúc phải sau giờ bắt đầu"
   },
   "units": {
     "hourShort": "giờ",

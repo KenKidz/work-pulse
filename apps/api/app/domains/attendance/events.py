@@ -2,8 +2,8 @@
 
 The contracts live under `contracts/events/attendance/` (T2 — contracts before
 any producer/consumer). These are pure functions returning full
-envelope-shaped dicts; Phase 3's publisher calls exactly this module once the
-outbox lands. Nothing is published in Phase 1 — the contract test
+envelope-shaped dicts; `AttendanceService` appends them to the transactional
+outbox (ADR 0012) and the relay publishes committed rows. The contract test
 (`tests/contract/test_attendance_events.py`) proves the shapes builders emit
 match the schemas, and that no PII-shaped key (notes included) can slip into a
 payload.

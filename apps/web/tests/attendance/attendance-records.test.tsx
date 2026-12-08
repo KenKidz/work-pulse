@@ -15,7 +15,9 @@ import {
   RECORDS_PAGE_SIZE,
   AttendanceRecordsTable,
 } from "@/features/attendance/components/AttendanceRecordsTable";
+import { formatDuration } from "@/features/attendance/components/dates";
 import type { AttendanceRecord } from "@/features/attendance/types";
+import type { EmployeeDirectory } from "@/features/realtime/utils";
 
 import { recordsState, renderWithClient, wireQuery } from "./helpers";
 
@@ -50,6 +52,11 @@ const RECORD: AttendanceRecord = {
   created_at: "2026-09-28T02:10:00Z",
 };
 
+const DIRECTORY: EmployeeDirectory = new Map([
+  ["01900000-0000-7000-8000-00000000a001", { name: "Alice Adams", code: "EMP-00001" }],
+  ["01900000-0000-7000-8000-00000000a002", { name: "Bob Brown", code: "EMP-00002" }],
+]);
+
 beforeEach(() => {
   vi.clearAllMocks();
   wireQuery(useListAttendanceRecords, recordsState([RECORD]));
@@ -74,10 +81,7 @@ describe("AttendanceRecordsTable", () => {
       "w-full",
       "sm:w-36",
     );
-    expect(screen.getByRole("textbox", { name: "Filter by employee id" })).toHaveClass(
-      "w-full",
-      "sm:w-64",
-    );
+    expect(screen.queryByRole("combobox", { name: "Filter by employee" })).not.toBeInTheDocument();
   });
 
   it("starts with the supplied day as its date range", () => {
@@ -89,6 +93,7 @@ describe("AttendanceRecordsTable", () => {
         to: "2026-09-28",
         page_size: RECORDS_PAGE_SIZE,
       }),
+      { query: { enabled: true } },
     );
   });
 
@@ -143,6 +148,7 @@ describe("AttendanceRecordsTable", () => {
     await waitFor(() =>
       expect(useListAttendanceRecords).toHaveBeenCalledWith(
         expect.objectContaining({ from: "2026-09-01", to: "2026-09-28", page: 1 }),
+        { query: { enabled: true } },
       ),
     );
 
@@ -152,28 +158,36 @@ describe("AttendanceRecordsTable", () => {
     await waitFor(() =>
       expect(useListAttendanceRecords).toHaveBeenCalledWith(
         expect.objectContaining({ late: true, page: 1 }),
+        { query: { enabled: true } },
       ),
     );
   });
 
-  it("debounces the employee id input: one request per pause, none per keystroke", async () => {
+  it("filters by employee from directory select and drops parameter on All employees", async () => {
     const user = userEvent.setup();
-    renderWithClient(<AttendanceRecordsTable />);
+    renderWithClient(<AttendanceRecordsTable directory={DIRECTORY} canFilterEmployee />);
 
-    await user.type(await screen.findByRole("textbox", { name: "Filter by employee id" }), "a001");
+    await user.click(await screen.findByRole("combobox", { name: "Filter by employee" }));
+    await user.click(await screen.findByRole("option", { name: "Alice Adams (EMP-00001)" }));
 
     await waitFor(() =>
       expect(useListAttendanceRecords).toHaveBeenCalledWith(
-        expect.objectContaining({ employee_id: "a001" }),
+        expect.objectContaining({
+          employee_id: "01900000-0000-7000-8000-00000000a001",
+          page: 1,
+        }),
+        { query: { enabled: true } },
       ),
     );
 
-    // The committed query only ever saw the final value — no per-keystroke
-    // requests on the way there.
-    const committed = tableCalls()
-      .map((params) => params?.employee_id)
-      .filter((value) => value !== undefined);
-    expect(committed).toEqual(["a001"]);
+    await user.click(screen.getByRole("combobox", { name: "Filter by employee" }));
+    await user.click(await screen.findByRole("option", { name: "All employees" }));
+
+    await waitFor(() => {
+      const last = lastTableCall();
+      expect(last).toEqual(expect.objectContaining({ employee_id: undefined }));
+      expect(Object.values(last ?? {})).not.toContain(null);
+    });
   });
 
   it("clearing a filter drops the parameter instead of sending null (422 regression)", async () => {
@@ -185,6 +199,7 @@ describe("AttendanceRecordsTable", () => {
     await waitFor(() =>
       expect(useListAttendanceRecords).toHaveBeenCalledWith(
         expect.objectContaining({ late: false }),
+        { query: { enabled: true } },
       ),
     );
 
@@ -197,6 +212,13 @@ describe("AttendanceRecordsTable", () => {
       expect(Object.values(last ?? {})).not.toContain(null);
     });
   });
+
+  it("formats durations with space for multi-char units (vi) and compact for single-char units (en)", () => {
+    expect(formatDuration(0, "h", "m")).toBe("0m");
+    expect(formatDuration(513, "h", "m")).toBe("8h 33m");
+    expect(formatDuration(0, "giờ", "phút")).toBe("0 phút");
+    expect(formatDuration(513, "giờ", "phút")).toBe("8 giờ 33 phút");
+  });
 });
 
 /** Most recent call carrying the table's page size (shared mocked hook). */
@@ -207,8 +229,8 @@ function lastTableCall(): Record<string, unknown> | undefined {
 /** All table query calls (page_size distinguishes them from other mocked uses). */
 function tableCalls(): (Record<string, unknown> | undefined)[] {
   return (
-    vi
-      .mocked(useListAttendanceRecords)
-      .mock.calls.map(([params]) => params) as (Record<string, unknown> | undefined)[]
+    vi.mocked(useListAttendanceRecords).mock.calls.map(([params]) => params) as (
+      Record<string, unknown> | undefined
+    )[]
   ).filter((params) => params && params.page_size === RECORDS_PAGE_SIZE);
 }

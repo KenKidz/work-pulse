@@ -14,7 +14,7 @@ from app.domains.attendance.exceptions import (
     EmployeeOnLeaveError,
     InvalidWorkModeError,
 )
-from app.domains.attendance.schemas import AttendanceRecord, WorkMode
+from app.domains.attendance.schemas import AttendanceRecord, CheckInRequest, WorkMode
 from app.domains.attendance.service import AttendanceService
 from app.domains.employees.exceptions import EmployeeNotFoundError
 from app.domains.employees.schemas import EmployeeStatus
@@ -58,7 +58,7 @@ async def test_check_in_records_open_record_and_audit(
     assert record.shift_id == shift.id
     assert record.check_in_note == "commute"
     assert record.duration_minutes is None
-    # Rule 5: not late → the persisted CDC source stays null.
+    # Rule 5: not late â†’ the persisted CDC source stays null.
     assert attendance_repo.minutes_late[(record.tenant_id, record.id)] is None
 
     assert [event["event_type"] for event in mutation.events] == [
@@ -323,3 +323,14 @@ async def test_check_in_without_employee_link_is_not_found(
 
     assert exc.value.code == "employee_not_found"
     assert exc.value.status_code == 404
+
+
+async def test_note_is_trimmed_and_whitespace_only_note_is_absent(
+    service: AttendanceService, attendance_repo: FakeAttendanceRepo
+) -> None:
+    seed_employee(attendance_repo)
+
+    mutation = await check_in(service, now=EARLY, note="  commute  ")
+    assert mutation.record.check_in_note == "commute"
+
+    assert CheckInRequest(work_mode="onsite", check_in_note="   ").check_in_note is None

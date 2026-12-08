@@ -10,7 +10,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert, Clock, Pencil, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -35,6 +35,13 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Table,
@@ -57,7 +64,7 @@ import {
   useShiftUpdate,
 } from "../hooks/use-attendance";
 import type { Shift } from "../types";
-import { shiftFormSchema, type ShiftFormValues } from "../schema";
+import { DEFAULT_LOCATION, shiftFormSchema, type ShiftFormValues } from "../schema";
 
 export function ShiftsPanel() {
   const t = useTranslations("attendance");
@@ -97,7 +104,7 @@ export function ShiftsPanel() {
           <CardDescription>{t("shifts.description")}</CardDescription>
         </div>
         <Button onClick={openCreate} className="min-h-11 shrink-0 sm:min-h-9">
-          <Plus />
+          <Plus aria-hidden="true" />
           {t("shifts.newShift")}
         </Button>
       </CardHeader>
@@ -114,16 +121,18 @@ export function ShiftsPanel() {
               {isForbiddenError(shiftsQuery.error) ? (
                 <p>{t("shifts.forbidden")}</p>
               ) : (
-                <p>{t("shifts.loadError")}</p>
+                <>
+                  <p>{t("shifts.loadError")}</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-2"
+                    onClick={() => void shiftsQuery.refetch()}
+                  >
+                    {common("retry")}
+                  </Button>
+                </>
               )}
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-2"
-                onClick={() => void shiftsQuery.refetch()}
-              >
-                {common("retry")}
-              </Button>
             </AlertDescription>
           </Alert>
         ) : shifts.length === 0 ? (
@@ -145,10 +154,10 @@ export function ShiftsPanel() {
                 {shifts.map((shift) => (
                   <TableRow key={shift.id}>
                     <TableCell className="font-medium">{shift.name}</TableCell>
-                    <TableCell className="text-sm tabular-nums">
+                    <TableCell className="font-mono text-sm tabular-nums">
                       {shift.start_time}–{shift.end_time}
                     </TableCell>
-                    <TableCell className="tabular-nums">
+                    <TableCell className="font-mono tabular-nums">
                       {t("shifts.graceMinutes", { minutes: shift.grace_minutes })}
                     </TableCell>
                     <TableCell>
@@ -169,7 +178,7 @@ export function ShiftsPanel() {
                         aria-label={t("shifts.editAria", { name: shift.name })}
                         onClick={() => openEdit(shift)}
                       >
-                        <Pencil />
+                        <Pencil aria-hidden="true" />
                         {common("edit")}
                       </Button>
                     </TableCell>
@@ -185,6 +194,7 @@ export function ShiftsPanel() {
           open={dialogOpen}
           onOpenChange={setDialogOpen}
           shift={editing}
+          locations={locationsQuery.data?.status === 200 ? locationsQuery.data.data.items : []}
         />
       </CardContent>
     </Card>
@@ -195,9 +205,20 @@ type ShiftFormDialogProps = {
   onOpenChange: (open: boolean) => void;
   /** `null` = create mode; a shift = edit mode. */
   shift: Shift | null;
+  locations: { id: string; name: string; archived_at?: string | null }[];
 };
 
-export function ShiftFormDialog({ open, onOpenChange, shift }: ShiftFormDialogProps) {
+function shiftDefaults(shift: Shift | null): ShiftFormValues {
+  return {
+    name: shift?.name ?? "",
+    start_time: shift?.start_time ?? "09:00",
+    end_time: shift?.end_time ?? "18:00",
+    grace_minutes: shift?.grace_minutes ?? 10,
+    location_id: shift?.location_id ?? DEFAULT_LOCATION,
+  };
+}
+
+export function ShiftFormDialog({ open, onOpenChange, shift, locations }: ShiftFormDialogProps) {
   const t = useTranslations("attendance");
   const common = useTranslations("common.actions");
   const errors = useApiErrorTranslator("attendance.errors");
@@ -209,36 +230,38 @@ export function ShiftFormDialog({ open, onOpenChange, shift }: ShiftFormDialogPr
 
   const form = useForm<ShiftFormValues>({
     resolver: zodResolver(shiftFormSchema((key) => t(`validation.${key}`))),
-    defaultValues: {
-      name: shift?.name ?? "",
-      start_time: shift?.start_time ?? "09:00",
-      end_time: shift?.end_time ?? "18:00",
-      grace_minutes: shift?.grace_minutes ?? 10,
-    },
+    defaultValues: shiftDefaults(shift),
   });
+
+  // Reopening starts from the shift's saved values; closing clears any server
+  // error via `handleOpenChange` so no effect calls setState synchronously.
+  useEffect(() => {
+    if (open) {
+      form.reset(shiftDefaults(shift));
+    }
+  }, [open, shift, form]);
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      setRootError(null);
+    }
+    onOpenChange(nextOpen);
+  }
 
   async function onSubmit(values: ShiftFormValues) {
     setRootError(null);
+    const body = {
+      name: values.name.trim(),
+      start_time: values.start_time,
+      end_time: values.end_time,
+      grace_minutes: values.grace_minutes,
+      location_id: values.location_id === DEFAULT_LOCATION ? null : values.location_id,
+    };
     try {
       if (isEdit) {
-        await updateShift.mutateAsync({
-          id: shift?.id ?? "",
-          data: {
-            name: values.name,
-            start_time: values.start_time,
-            end_time: values.end_time,
-            grace_minutes: values.grace_minutes,
-          },
-        });
+        await updateShift.mutateAsync({ id: shift?.id ?? "", data: body });
       } else {
-        await createShift.mutateAsync({
-          data: {
-            name: values.name,
-            start_time: values.start_time,
-            end_time: values.end_time,
-            grace_minutes: values.grace_minutes,
-          },
-        });
+        await createShift.mutateAsync({ data: body });
       }
       onOpenChange(false);
     } catch (error) {
@@ -247,8 +270,8 @@ export function ShiftFormDialog({ open, onOpenChange, shift }: ShiftFormDialogPr
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {isEdit ? t("shifts.form.editTitle") : t("shifts.form.createTitle")}
@@ -276,7 +299,7 @@ export function ShiftFormDialog({ open, onOpenChange, shift }: ShiftFormDialogPr
               )}
             />
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="start_time"
@@ -318,12 +341,40 @@ export function ShiftFormDialog({ open, onOpenChange, shift }: ShiftFormDialogPr
                       type="number"
                       min={0}
                       step={1}
-                      value={field.value}
-                      onChange={(event) =>
-                        field.onChange(event.target.value === "" ? undefined : event.target.value)
-                      }
+                      value={field.value ?? ""}
+                      onChange={(event) => field.onChange(event.target.value)}
                     />
                   </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="location_id"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t("shifts.form.location")}</FormLabel>
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <FormControl>
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value={DEFAULT_LOCATION}>
+                        {t("shifts.form.locationDefault")}
+                      </SelectItem>
+                      {locations.map((location) => (
+                        <SelectItem key={location.id} value={location.id}>
+                          {location.archived_at
+                            ? t("shifts.form.locationArchived", { name: location.name })
+                            : location.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <FormMessage />
                 </FormItem>
               )}
@@ -336,7 +387,7 @@ export function ShiftFormDialog({ open, onOpenChange, shift }: ShiftFormDialogPr
             ) : null}
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
                 {common("cancel")}
               </Button>
               <Button type="submit" disabled={mutation.isPending}>

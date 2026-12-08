@@ -1653,7 +1653,10 @@ export interface ShiftCreate {
   name: string;
   start_time: string;
   end_time: string;
-  /** @minimum 0 */
+  /**
+   * @minimum 0
+   * @maximum 1440
+   */
   grace_minutes: number;
   location_id?: string | null;
 }

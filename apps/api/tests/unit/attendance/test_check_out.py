@@ -231,3 +231,20 @@ async def test_terminated_actor_cannot_check_out(
         await service.check_out(identity(), record.id, CheckOutRequest(), NOW)
 
     assert exc.value.code == "employee_not_active"
+
+
+async def test_check_out_note_is_trimmed_and_blank_note_is_absent() -> None:
+    assert CheckOutRequest(check_out_note="  done ").check_out_note == "done"
+    assert CheckOutRequest(check_out_note="  ").check_out_note is None
+
+
+async def test_duration_is_clamped_at_zero_when_the_clock_runs_backwards(
+    service: AttendanceService, attendance_repo: FakeAttendanceRepo
+) -> None:
+    seed_employee(attendance_repo)
+    record = await seed_record(attendance_repo, checked_in_at=EVENING)
+
+    mutation = await service.check_out(identity(), record.id, CheckOutRequest(), EARLY)
+
+    assert mutation.record.duration_minutes == 0
+    assert mutation.events[0]["data"]["duration_minutes"] == 0

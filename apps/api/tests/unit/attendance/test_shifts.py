@@ -4,6 +4,7 @@ from datetime import UTC, datetime, time
 from uuid import UUID
 
 import pytest
+from pydantic import ValidationError
 from uuid_utils.compat import uuid7
 
 from app.domains.attendance.exceptions import (
@@ -271,3 +272,50 @@ async def test_list_is_tenant_scoped(
     await seed_shift(shift_repo, tenant_id=TENANT_B)
 
     assert await shift_service.list(identity()) == []
+
+
+def test_shift_name_is_trimmed_and_whitespace_only_is_rejected() -> None:
+    assert shift_create(name="  Day  ").name == "Day"
+    with pytest.raises(ValidationError):
+        shift_create(name="   ")
+    with pytest.raises(ValidationError):
+        ShiftUpdate(name="   ")
+
+
+def test_grace_minutes_has_an_upper_bound() -> None:
+    assert shift_create(grace_minutes=1440).grace_minutes == 1440
+    with pytest.raises(ValidationError):
+        shift_create(grace_minutes=1441)
+    with pytest.raises(ValidationError):
+        ShiftUpdate(grace_minutes=10**12)
+
+
+async def test_update_with_identical_values_is_a_noop(
+    shift_service: ShiftService,
+    shift_repo: FakeShiftRepo,
+    audit: RecordingAuditWriter,
+) -> None:
+    shift = await seed_shift(shift_repo)  # name "Day", grace 10
+    audit.entries.clear()
+
+    result = await shift_service.update(
+        identity(), shift.id, ShiftUpdate(name="Day", grace_minutes=10), NOW
+    )
+
+    assert result == shift
+    assert audit.entries == []
+
+
+async def test_update_audits_only_the_fields_that_changed(
+    shift_service: ShiftService,
+    shift_repo: FakeShiftRepo,
+    audit: RecordingAuditWriter,
+) -> None:
+    shift = await seed_shift(shift_repo)
+    audit.entries.clear()
+
+    await shift_service.update(
+        identity(), shift.id, ShiftUpdate(name="Day", grace_minutes=15), NOW
+    )
+
+    assert audit.entries[0].changes == {"grace_minutes": {"old": 10, "new": 15}}

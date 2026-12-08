@@ -25,6 +25,8 @@ import { toast } from "sonner";
 
 import {
   invalidateAttendanceAggregates,
+  invalidateAttendanceBoard,
+  invalidateAttendanceRecords,
   invalidateCurrentEmployee,
   invalidateShifts,
 } from "../api";
@@ -39,8 +41,8 @@ export function useAttendanceBoard(params?: GetAttendanceBoardParams, enabled = 
   return useGetAttendanceBoard(params, { query: { enabled } });
 }
 
-export function useAttendanceRecords(params?: ListAttendanceRecordsParams) {
-  return useListAttendanceRecords(params);
+export function useAttendanceRecords(params?: ListAttendanceRecordsParams, enabled = true) {
+  return useListAttendanceRecords(params, { query: { enabled } });
 }
 
 export function useShifts() {
@@ -49,14 +51,6 @@ export function useShifts() {
 
 export function useCurrentEmployee(enabled = true) {
   return useGetCurrentEmployee({ query: { enabled } });
-}
-
-type ErrorTranslator = (key: "generic") => string;
-
-export function errorMessage(error: unknown, t: ErrorTranslator): string {
-  const shared = sharedApiErrorMessage(error, t as unknown as SharedApiErrorTranslator);
-  if (shared !== null) return shared;
-  return error instanceof ApiError ? error.message : t("generic");
 }
 
 /** Shared role-denied classification: the board and the shifts list both honor it. */
@@ -75,6 +69,9 @@ type AttendanceErrorTranslator = (
     | "employeeNotActive"
     | "employeeNotFound"
     | "invalidWorkMode"
+    | "employeeOnLeave"
+    | "recordNotFound"
+    | "validationError"
     | "shiftScopeTaken"
     | "shiftTimeInvalid"
     | "shiftNotFound"
@@ -110,13 +107,25 @@ export function attendanceFieldErrors(
         return { root: t("shiftNotFound") };
       case "location_not_found":
         return { root: t("locationNotFound") };
+      case "employee_on_leave":
+        return { root: t("employeeOnLeave") };
+      case "attendance_record_not_found":
+        return { root: t("recordNotFound") };
+      case "validation_error":
+        return { root: t("validationError") };
       case "forbidden":
         return { root: t("forbidden") };
       default:
-        return { root: error.message };
+        // Never surface the raw (English) server message.
+        return { root: t("generic") };
     }
   }
   return { root: t("generic") };
+}
+
+/** The localized message for any failure — never the raw server text. */
+export function errorMessage(error: unknown, t: AttendanceErrorTranslator): string {
+  return attendanceFieldErrors(error, t).root ?? t("generic");
 }
 
 export function useCheckInAction() {
@@ -130,7 +139,13 @@ export function useCheckInAction() {
         await invalidateCurrentEmployee(queryClient);
         toast.success(t("checkedIn"));
       },
-      onError: (error) => toast.error(errorMessage(error, errors)),
+      onError: (error) => {
+        // A stale tab learns about the open record the server already holds.
+        if (error instanceof ApiError && error.code === "attendance_already_checked_in") {
+          void invalidateAttendanceRecords(queryClient);
+        }
+        toast.error(errorMessage(error, errors));
+      },
     },
   });
 }
@@ -158,7 +173,7 @@ export function useShiftCreate() {
   return useCreateShift({
     mutation: {
       onSuccess: async () => {
-        await invalidateShifts(queryClient);
+        await Promise.all([invalidateShifts(queryClient), invalidateAttendanceBoard(queryClient)]);
         toast.success(t("shiftCreated"));
       },
       onError: (error) => toast.error(errorMessage(error, errors)),
@@ -173,7 +188,7 @@ export function useShiftUpdate() {
   return useUpdateShift({
     mutation: {
       onSuccess: async () => {
-        await invalidateShifts(queryClient);
+        await Promise.all([invalidateShifts(queryClient), invalidateAttendanceBoard(queryClient)]);
         toast.success(t("shiftUpdated"));
       },
       onError: (error) => toast.error(errorMessage(error, errors)),

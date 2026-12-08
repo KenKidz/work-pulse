@@ -15466,6 +15466,7 @@
           },
           "grace_minutes": {
             "type": "integer",
+            "maximum": 1440.0,
             "minimum": 0.0,
             "title": "Grace Minutes"
           },
@@ -15535,6 +15536,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 1440.0,
                 "minimum": 0.0
               },
               {

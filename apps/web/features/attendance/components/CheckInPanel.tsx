@@ -13,7 +13,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert, LogIn, LogOut } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { cn } from "cn";
 
@@ -61,6 +61,7 @@ export function CheckInPanel({ openRecord }: CheckInPanelProps) {
   const validation = useTranslations("attendance.validation");
   const errors = useApiErrorTranslator("attendance.errors");
   const [rootError, setRootError] = useState<string | null>(null);
+  const modeRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const checkIn = useCheckInAction();
   const checkOut = useCheckOutAction();
 
@@ -78,7 +79,7 @@ export function CheckInPanel({ openRecord }: CheckInPanelProps) {
       await checkIn.mutateAsync({
         data: {
           work_mode: values.work_mode,
-          check_in_note: values.check_in_note?.trim() ? values.check_in_note : null,
+          check_in_note: values.check_in_note?.trim() || null,
         },
       });
       form.reset({ work_mode: "onsite", check_in_note: null });
@@ -126,7 +127,7 @@ export function CheckInPanel({ openRecord }: CheckInPanelProps) {
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {t("since")}{" "}
-                  <time dateTime={openRecord.checked_in_at}>
+                  <time dateTime={openRecord.checked_in_at} className="font-mono tabular-nums">
                     {formatClockTime(openRecord.checked_in_at, locale)} ·{" "}
                     {formatDate(openRecord.workday, locale)}
                   </time>
@@ -161,13 +162,34 @@ export function CheckInPanel({ openRecord }: CheckInPanelProps) {
                         role="radiogroup"
                         aria-label={t("workModeAria")}
                         className="grid grid-cols-2"
+                        onKeyDown={(event) => {
+                          // WAI-ARIA radio group: arrows move selection and focus.
+                          if (
+                            !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)
+                          ) {
+                            return;
+                          }
+                          event.preventDefault();
+                          const modes = ["onsite", "remote"] as const;
+                          const current = modes.indexOf(field.value);
+                          const step =
+                            event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+                          const next =
+                            modes[(current + step + modes.length) % modes.length] ?? "onsite";
+                          field.onChange(next);
+                          modeRefs.current[next]?.focus();
+                        }}
                       >
                         {(["onsite", "remote"] as const).map((mode, index) => (
                           <button
                             key={mode}
+                            ref={(node) => {
+                              modeRefs.current[mode] = node;
+                            }}
                             type="button"
                             role="radio"
                             aria-checked={field.value === mode}
+                            tabIndex={field.value === mode ? 0 : -1}
                             data-testid={`work-mode-${mode}`}
                             onClick={() => field.onChange(mode)}
                             className={cn(

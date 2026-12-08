@@ -78,7 +78,7 @@ export function ActivityFeed({
                 >
                   <time
                     dateTime={entry.occurred_at}
-                    className="text-right text-xs font-medium text-muted-foreground tabular-nums"
+                    className="text-right font-mono text-xs font-medium text-muted-foreground tabular-nums"
                   >
                     {formatClockTime(entry.occurred_at, locale)}
                   </time>

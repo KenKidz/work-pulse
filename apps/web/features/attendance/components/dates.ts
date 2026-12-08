@@ -2,6 +2,7 @@
  * Date helpers for the attendance feature — dates are `YYYY-MM-DD` strings
  * (pinned contract), timestamps are UTC ISO. The board "today" is computed
  * client-side and sent explicitly (the server default is the UTC date — T1).
+ * All parsing goes through `lib/datetime.ts` (dayjs), never `new Date(string)`.
  */
 
 import { dayjs } from "@/lib/datetime";
@@ -19,7 +20,7 @@ export function formatDate(value: string, locale = "en-US"): string {
     day: "numeric",
     year: "numeric",
     ...(dateOnly ? { timeZone: "UTC" } : {}),
-  }).format(new Date(dateOnly ? `${value}T00:00:00Z` : value));
+  }).format(dayjs.utc(value).toDate());
 }
 
 /** Clock time of a UTC timestamp in the browser's local zone and locale. */
@@ -27,18 +28,20 @@ export function formatClockTime(iso: string, locale = "en-US"): string {
   return new Intl.DateTimeFormat(locale, {
     hour: "2-digit",
     minute: "2-digit",
-  }).format(new Date(iso));
+  }).format(dayjs.utc(iso).toDate());
+}
+
+/** `8 giờ` / `8h`: long units get a space, one-letter units stay attached. */
+function withUnit(amount: number, unit: string): string {
+  return unit.length > 1 ? `${amount} ${unit}` : `${amount}${unit}`;
 }
 
 /** `duration_minutes` as `1h 23m` (never negative — floored at close). */
-export function formatDuration(
-  minutes: number,
-  hourShort = "h",
-  minuteShort = "m",
-): string {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (hours === 0) return `${rest}${minuteShort}`;
-  if (rest === 0) return `${hours}${hourShort}`;
-  return `${hours}${hourShort} ${rest}${minuteShort}`;
+export function formatDuration(minutes: number, hourShort = "h", minuteShort = "m"): string {
+  const safe = Math.max(0, minutes);
+  const hours = Math.floor(safe / 60);
+  const rest = safe % 60;
+  if (hours === 0) return withUnit(rest, minuteShort);
+  if (rest === 0) return withUnit(hours, hourShort);
+  return `${withUnit(hours, hourShort)} ${withUnit(rest, minuteShort)}`;
 }

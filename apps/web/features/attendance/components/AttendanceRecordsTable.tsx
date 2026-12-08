@@ -35,8 +35,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
-
 import type { EmployeeDirectory } from "@/features/realtime/utils";
 import { employeeCode, employeeDisplayName } from "@/features/realtime/utils";
 
@@ -55,11 +53,21 @@ const LATE_NO = "no";
 function FiltersRow({
   params,
   onChange,
+  directory,
+  canFilterEmployee,
 }: {
   params: ListAttendanceRecordsParams;
   onChange: (next: Partial<ListAttendanceRecordsParams>) => void;
+  directory?: EmployeeDirectory;
+  canFilterEmployee: boolean;
 }) {
   const t = useTranslations("attendance.records");
+  const employeeOptions = [...(directory?.entries() ?? [])]
+    .map(([id, entry]) => ({
+      id,
+      label: entry.code ? `${entry.name} (${entry.code})` : entry.name,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="attendance-filters">
@@ -106,13 +114,26 @@ function FiltersRow({
         </SelectContent>
       </Select>
 
-      <Input
-        aria-label={t("employeeIdAria")}
-        placeholder={t("employeeIdPlaceholder")}
-        className="w-full sm:w-64"
-        value={params.employee_id ?? ""}
-        onChange={(event) => onChange({ employee_id: event.target.value || undefined, page: 1 })}
-      />
+      {canFilterEmployee ? (
+        <Select
+          value={params.employee_id ?? ANY}
+          onValueChange={(value) =>
+            onChange({ employee_id: value === ANY ? undefined : value, page: 1 })
+          }
+        >
+          <SelectTrigger aria-label={t("employeeAria")} className="w-full sm:w-64">
+            <SelectValue placeholder={t("anyEmployee")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ANY}>{t("anyEmployee")}</SelectItem>
+            {employeeOptions.map((option) => (
+              <SelectItem key={option.id} value={option.id}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : null}
     </div>
   );
 }
@@ -120,10 +141,13 @@ function FiltersRow({
 export function AttendanceRecordsTable({
   directory,
   date,
+  canFilterEmployee = false,
 }: {
   directory?: EmployeeDirectory;
   /** Initial date range, e.g. the attendance board's selected day. */
   date?: string;
+  /** Show the employee filter (roles that may read more than their own). */
+  canFilterEmployee?: boolean;
 } = {}) {
   const t = useTranslations("attendance.records");
   const common = useTranslations("common.actions");
@@ -136,43 +160,30 @@ export function AttendanceRecordsTable({
     from: date,
     to: date,
   });
-  // The employee-id filter box state — fed to the query through
-  // useDebouncedValue so typing costs one list request on a 300 ms pause, not
-  // one per keystroke. Typing resets the page immediately; only the API call
-  // waits. Dates and the lateness select are one-shot: they commit directly.
-  const [employeeIdInput, setEmployeeIdInput] = useState("");
-  const debouncedEmployeeId = useDebouncedValue(employeeIdInput);
-
-  const recordsQuery = useAttendanceRecords({
-    ...params,
-    employee_id: debouncedEmployeeId || undefined,
-  });
+  const recordsQuery = useAttendanceRecords(params);
   const listResponse = recordsQuery.data;
   const records = listResponse && listResponse.status === 200 ? listResponse.data.items : [];
   const page = listResponse && listResponse.status === 200 ? listResponse.data.page : null;
 
   function clearAll() {
-    setEmployeeIdInput("");
     // Clear returns to the section's default scope (the board's day), not to
     // every record ever written.
     setParams({ page: 1, page_size: RECORDS_PAGE_SIZE, from: date, to: date });
   }
 
   function change(next: Partial<ListAttendanceRecordsParams>) {
-    // The employee-id input goes through the debounce; dates and selects
-    // commit directly.
-    if ("employee_id" in next) {
-      setEmployeeIdInput(next.employee_id ?? "");
-      setParams((current) => (current.page === 1 ? current : { ...current, page: 1 }));
-      return;
-    }
     setParams((current) => ({ ...current, ...next }));
   }
 
   return (
     <Card className="gap-0 overflow-hidden rounded-md border-border py-0 shadow-none">
       <div className="flex flex-wrap items-center gap-2 border-b bg-muted/50 px-4 py-3 sm:px-5">
-        <FiltersRow params={{ ...params, employee_id: employeeIdInput }} onChange={change} />
+        <FiltersRow
+          params={params}
+          onChange={change}
+          directory={directory}
+          canFilterEmployee={canFilterEmployee}
+        />
         <Button
           variant="ghost"
           size="sm"
@@ -231,7 +242,9 @@ export function AttendanceRecordsTable({
             <TableBody>
               {records.map((record) => (
                 <TableRow key={record.id}>
-                  <TableCell className="pl-3">{formatDate(record.workday, locale)}</TableCell>
+                  <TableCell className="pl-3 font-mono">
+                    {formatDate(record.workday, locale)}
+                  </TableCell>
                   <TableCell>
                     <div className="flex flex-col">
                       <span className="font-medium">
@@ -251,14 +264,14 @@ export function AttendanceRecordsTable({
                     </div>
                   </TableCell>
                   <TableCell>{workModes(record.work_mode)}</TableCell>
-                  <TableCell className="text-sm tabular-nums">
-                    <time dateTime={record.checked_in_at} title={record.checked_in_at}>
+                  <TableCell className="font-mono text-sm tabular-nums">
+                    <time dateTime={record.checked_in_at}>
                       {formatClockTime(record.checked_in_at, locale)}
                     </time>
                   </TableCell>
-                  <TableCell className="text-sm tabular-nums">
+                  <TableCell className="font-mono text-sm tabular-nums">
                     {record.checked_out_at ? (
-                      <time dateTime={record.checked_out_at} title={record.checked_out_at}>
+                      <time dateTime={record.checked_out_at}>
                         {formatClockTime(record.checked_out_at, locale)}
                       </time>
                     ) : (
@@ -276,7 +289,7 @@ export function AttendanceRecordsTable({
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="pr-3 text-right text-sm tabular-nums">
+                  <TableCell className="pr-3 text-right font-mono text-sm tabular-nums">
                     {record.duration_minutes === null || record.duration_minutes === undefined ? (
                       <Badge variant="outline">{t("open")}</Badge>
                     ) : (
@@ -302,7 +315,7 @@ export function AttendanceRecordsTable({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="min-h-11 sm:min-h-8"
+                    className="min-h-11 sm:min-h-7"
                     aria-label={t("previousAria")}
                     disabled={page.page <= 1}
                     onClick={() => change({ page: page.page - 1 })}
@@ -315,7 +328,7 @@ export function AttendanceRecordsTable({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="min-h-11 sm:min-h-8"
+                    className="min-h-11 sm:min-h-7"
                     aria-label={t("nextAria")}
                     disabled={page.page >= page.total_pages}
                     onClick={() => change({ page: page.page + 1 })}

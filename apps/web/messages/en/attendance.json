@@ -76,6 +76,8 @@
     "onTimeOnly": "On time only",
     "employeeIdAria": "Filter by employee id",
     "employeeIdPlaceholder": "Employee id",
+    "employeeAria": "Filter by employee",
+    "anyEmployee": "All employees",
     "employeeShort": "Employee …{id}",
     "columns": {
       "workday": "Workday",
@@ -127,13 +129,19 @@
       "startTime": "Start time",
       "endTime": "End time",
       "graceMinutes": "Grace minutes",
+      "location": "Applies to",
+      "locationDefault": "Default for all locations",
+      "locationArchived": "{name} (archived)",
       "createShift": "Create shift",
       "saveChanges": "Save changes"
     }
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
-    "alreadyCheckedIn": "You are already checked in — the open record is shown below.",
+    "alreadyCheckedIn": "You are already checked in. Check out of your open record before checking in again.",
+    "employeeOnLeave": "You cannot check in while on approved leave.",
+    "recordNotFound": "The attendance record could not be found.",
+    "validationError": "Please check the entered values and try again.",
     "notOpen": "There is no open attendance record to check out.",
     "employeeNotActive": "This action is blocked because the employee is not active.",
     "employeeNotFound": "No employee record exists for the signed-in user.",
@@ -158,7 +166,9 @@
     "startTimeFormat": "Start time must be HH:MM",
     "endTimeFormat": "End time must be HH:MM",
     "graceInteger": "Grace must be a whole number of minutes",
-    "graceNonNegative": "Grace cannot be negative"
+    "graceNonNegative": "Grace cannot be negative",
+    "graceMax": "Grace must be at most 1440 minutes",
+    "endAfterStart": "End time must be after start time"
   },
   "units": {
     "hourShort": "h",

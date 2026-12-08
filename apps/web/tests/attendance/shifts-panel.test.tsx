@@ -53,14 +53,26 @@ const DEFAULT_SHIFT: Shift = {
   updated_at: "2026-09-01T00:00:00Z",
 };
 
+const LOCATION = {
+  id: "01900000-0000-7000-8000-00000000c001",
+  tenant_id: "00000000-0000-4000-8000-000000000001",
+  name: "Ho Chi Minh Office",
+  address: null,
+  timezone: "Asia/Ho_Chi_Minh",
+  archived_at: null,
+  created_at: "2026-09-01T00:00:00Z",
+  updated_at: "2026-09-01T00:00:00Z",
+};
+
 const createShiftMutate = vi.fn<(variables: unknown) => Promise<unknown>>();
+const updateShiftMutate = vi.fn<(variables: unknown) => Promise<unknown>>();
 
 beforeEach(() => {
   vi.clearAllMocks();
   wireQuery(useListShifts, shiftsState([DEFAULT_SHIFT]));
-  wireQuery(useListLocations, recordsState([]));
+  wireQuery(useListLocations, recordsState([LOCATION]));
   wireMutation(useCreateShift, createShiftMutate);
-  wireMutation(useUpdateShift, vi.fn());
+  wireMutation(useUpdateShift, updateShiftMutate);
 });
 
 describe("ShiftsPanel", () => {
@@ -90,7 +102,7 @@ describe("ShiftsPanel", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders a denied shifts read (403) as the pinned document state", async () => {
+  it("renders a denied shifts read (403) as the pinned document state without retry", async () => {
     wireQuery(
       useListShifts,
       shiftsState([], {
@@ -105,9 +117,10 @@ describe("ShiftsPanel", () => {
     expect(
       await screen.findByText(/Only HR, admins and super admins can manage shifts/i),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /retry/i })).not.toBeInTheDocument();
   });
 
-  it("creates a shift and invalidates the list", async () => {
+  it("creates a shift with trimmed name and default location scope", async () => {
     const user = userEvent.setup();
     createShiftMutate.mockResolvedValue({ data: { data: DEFAULT_SHIFT, status: 201 } });
 
@@ -115,20 +128,100 @@ describe("ShiftsPanel", () => {
     await user.click(await screen.findByRole("button", { name: /new shift/i }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("Name"), " Night shift");
+    await user.type(screen.getByLabelText("Name"), " Night shift ");
     await user.click(screen.getByRole("button", { name: /create shift/i }));
 
     await waitFor(() =>
       expect(createShiftMutate).toHaveBeenCalledWith({
         data: {
-          name: " Night shift",
+          name: "Night shift",
           start_time: "09:00",
           end_time: "18:00",
           grace_minutes: 10,
+          location_id: null,
         },
       }),
     );
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Shift created"));
+  });
+
+  it("creates a location-scoped shift and edits its scope", async () => {
+    const user = userEvent.setup();
+    const scopedShift: Shift = {
+      ...DEFAULT_SHIFT,
+      id: "01900000-0000-7000-8000-000000000s02",
+      name: "HCMC Shift",
+      location_id: LOCATION.id,
+    };
+    createShiftMutate.mockResolvedValue({ data: { data: scopedShift, status: 201 } });
+    updateShiftMutate.mockResolvedValue({
+      data: { data: { ...scopedShift, location_id: null }, status: 200 },
+    });
+    wireQuery(useListShifts, shiftsState([DEFAULT_SHIFT, scopedShift]));
+
+    renderWithClient(<ShiftsPanel />);
+    await user.click(await screen.findByRole("button", { name: /new shift/i }));
+    await user.type(screen.getByLabelText("Name"), "HCMC Shift");
+    await user.click(screen.getByRole("combobox", { name: "Applies to" }));
+    await user.click(await screen.findByRole("option", { name: "Ho Chi Minh Office" }));
+    await user.click(screen.getByRole("button", { name: /create shift/i }));
+
+    await waitFor(() =>
+      expect(createShiftMutate).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          name: "HCMC Shift",
+          location_id: LOCATION.id,
+        }),
+      }),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit HCMC Shift" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: "Applies to" }));
+    await user.click(await screen.findByRole("option", { name: "Default for all locations" }));
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() =>
+      expect(updateShiftMutate).toHaveBeenCalledWith({
+        id: scopedShift.id,
+        data: expect.objectContaining({
+          location_id: null,
+        }),
+      }),
+    );
+  });
+
+  it("validates end time after start time client-side and resets stale errors on reopen", async () => {
+    const user = userEvent.setup();
+    createShiftMutate.mockRejectedValue(
+      new ApiError(409, "shift_scope_taken", "A shift already exists for this scope"),
+    );
+
+    renderWithClient(<ShiftsPanel />);
+    await user.click(await screen.findByRole("button", { name: /new shift/i }));
+    await user.type(screen.getByLabelText("Name"), "Bad window");
+    const endInput = screen.getByLabelText("End time");
+    await user.clear(endInput);
+    await user.type(endInput, "08:00");
+    await user.click(screen.getByRole("button", { name: /create shift/i }));
+
+    expect(await screen.findByText("End time must be after start time")).toBeInTheDocument();
+    expect(createShiftMutate).not.toHaveBeenCalled();
+
+    await user.clear(endInput);
+    await user.type(endInput, "18:00");
+    await user.click(screen.getByRole("button", { name: /create shift/i }));
+    expect(
+      await screen.findByText(/A shift already exists for this location scope/i),
+    ).toBeInTheDocument();
+
+    // Closing and reopening clears stale input and server error.
+    await user.click(screen.getByRole("button", { name: /cancel/i }));
+    await user.click(screen.getByRole("button", { name: /new shift/i }));
+    expect(screen.getByLabelText("Name")).toHaveValue("");
+    expect(
+      screen.queryByText(/A shift already exists for this location scope/i),
+    ).not.toBeInTheDocument();
   });
 
   it("renders shift_scope_taken 409 as a visible error (AC-visible server error)", async () => {

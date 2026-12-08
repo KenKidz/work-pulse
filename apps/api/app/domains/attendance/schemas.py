@@ -32,6 +32,7 @@ from pydantic import (
     ConfigDict,
     Field,
     field_serializer,
+    field_validator,
     model_validator,
 )
 
@@ -54,6 +55,18 @@ class BoardAction(StrEnum):
 # (ADR 0009). `late` is never a status; `on_leave` is produced for employees
 # covered by APPROVED leave (ADR 0014).
 PresenceStatus = Literal["present", "remote", "checked_out", "absent", "on_leave"]
+
+
+def _strip_required_str(value: object) -> object:
+    return value.strip() if isinstance(value, str) else value
+
+
+def _strip_optional_str(value: object) -> object:
+    """Trim free text; whitespace-only becomes absent."""
+    if not isinstance(value, str):
+        return value
+    stripped = value.strip()
+    return stripped or None
 
 
 def _require_hh_mm(value: Any) -> Any:
@@ -150,8 +163,13 @@ class ShiftCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     start_time: HHMM
     end_time: HHMM
-    grace_minutes: int = Field(ge=0)
+    grace_minutes: int = Field(ge=0, le=1440)
     location_id: UUID | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _trim_name(cls, value: object) -> object:
+        return _strip_required_str(value)
 
 
 class ShiftUpdate(BaseModel):
@@ -160,8 +178,13 @@ class ShiftUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     start_time: HHMM | None = None
     end_time: HHMM | None = None
-    grace_minutes: int | None = Field(default=None, ge=0)
+    grace_minutes: int | None = Field(default=None, ge=0, le=1440)
     location_id: UUID | None = None  # explicit null = become the tenant default
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _trim_name(cls, value: object) -> object:
+        return _strip_required_str(value)
 
     @model_validator(mode="after")
     def _reject_explicit_null_required(self) -> Self:
@@ -177,11 +200,21 @@ class CheckInRequest(BaseModel):
     work_mode: str  # plain string — the service validates → 400 invalid_work_mode
     check_in_note: str | None = Field(default=None, min_length=1, max_length=500)
 
+    @field_validator("check_in_note", mode="before")
+    @classmethod
+    def _trim_note(cls, value: object) -> object:
+        return _strip_optional_str(value)
+
 
 class CheckOutRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     check_out_note: str | None = Field(default=None, min_length=1, max_length=500)
+
+    @field_validator("check_out_note", mode="before")
+    @classmethod
+    def _trim_note(cls, value: object) -> object:
+        return _strip_optional_str(value)
 
 
 class AttendanceRecordListPage(BaseModel):
