@@ -1,0 +1,33 @@
+# WorkPulse production edge proxy (Caddy 2 — automatic HTTPS via Let's Encrypt).
+#
+# Same-origin routing for web + API/WebSocket keeps the HttpOnly `wp_session`
+# cookie (SameSite=Lax, Secure=true) working across all browsers without any
+# cross-site cookie issues.
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle /healthz {
+		reverse_proxy api:8000
+	}
+
+	handle /readyz {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
+
+{$S3_DOMAIN} {
+	request_body {
+		max_size 25MB
+	}
+
+	reverse_proxy minio:9000
+}

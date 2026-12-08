@@ -1,0 +1,13 @@
+<clickhouse>
+    <!-- Cap ClickHouse RAM on a 4 GB demo VPS and disable heavy system log tables. -->
+    <max_server_memory_usage>536870912</max_server_memory_usage>
+    <max_concurrent_queries>20</max_concurrent_queries>
+
+    <query_log remove="1"/>
+    <query_thread_log remove="1"/>
+    <trace_log remove="1"/>
+    <metric_log remove="1"/>
+    <asynchronous_metric_log remove="1"/>
+    <part_log remove="1"/>
+    <text_log remove="1"/>
+</clickhouse>

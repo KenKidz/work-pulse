@@ -1,0 +1,361 @@
+# WorkPulse — Single-VPS Production Docker Compose (4 GB RAM + 4 GB Swap)
+#
+# Full 100% feature stack: PostgreSQL (logical WAL), Redis, Kafka (KRaft),
+# Debezium Kafka Connect, ClickHouse, MinIO, FastAPI, Next.js, all 5 workers,
+# and Caddy (automatic Let's Encrypt HTTPS).
+#
+# Launch via:
+#   bash ops/deploy/vps/deploy.sh
+
+x-python-env: &python-env
+  ENVIRONMENT: production
+  WORKPULSE_STRICT_CONFIG: "1"
+  DATABASE_URL: "postgresql+asyncpg://workpulse:${POSTGRES_PASSWORD}@postgres:5432/workpulse"
+  REDIS_URL: "redis://redis:6379/0"
+  KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+  CLICKHOUSE_URL: "http://workpulse:${CLICKHOUSE_PASSWORD}@clickhouse:8123/workpulse"
+  STORAGE_ENDPOINT: "https://${S3_DOMAIN}"
+  STORAGE_ACCESS_KEY: "${STORAGE_ACCESS_KEY}"
+  STORAGE_SECRET_KEY: "${STORAGE_SECRET_KEY}"
+  STORAGE_BUCKET: "${STORAGE_BUCKET:-documents}"
+  CDC_CONNECT_URL: "http://kafka-connect:8083"
+  CORS_ORIGINS: '["https://${APP_DOMAIN}"]'
+  SESSION_COOKIE_SECURE: "true"
+  # Matches Caddy's fixed IP on the internal bridge network so X-Forwarded-For
+  # is trusted for auth rate limiting (apps/api/app/shared/rate_limit.py).
+  RATE_LIMIT_TRUSTED_PROXIES: '["172.28.0.10"]'
+  RELAY_METRICS_PORT: "0"
+  REALTIME_METRICS_PORT: "0"
+  NOTIFICATIONS_METRICS_PORT: "0"
+  PAYROLL_METRICS_PORT: "0"
+  CDC_SINK_METRICS_PORT: "0"
+  RESEND_API_KEY: "${RESEND_API_KEY:-}"
+  RESEND_FROM_ADDRESS: "${RESEND_FROM_ADDRESS:-}"
+  SLACK_BOT_TOKEN: "${SLACK_BOT_TOKEN:-}"
+  SLACK_CHANNEL_ID: "${SLACK_CHANNEL_ID:-}"
+
+x-worker-base: &worker-base
+  image: workpulse-api:prod
+  restart: unless-stopped
+  environment: *python-env
+  networks:
+    - workpulse
+  mem_limit: 300m
+
+services:
+  # --- Edge Reverse Proxy (Automatic HTTPS via Let's Encrypt) ---
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: "${APP_DOMAIN}"
+      S3_DOMAIN: "${S3_DOMAIN}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+      minio:
+        condition: service_healthy
+    networks:
+      workpulse:
+        ipv4_address: 172.28.0.10
+        # Resolve public domains inside Docker directly to Caddy (avoids NAT
+        # hairpinning when the API validates presigned S3 objects over HTTPS).
+        aliases:
+          - "${APP_DOMAIN}"
+          - "${S3_DOMAIN}"
+    mem_limit: 128m
+
+  # --- Infrastructure ---
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    command:
+      - "postgres"
+      - "-c"
+      - "wal_level=logical"
+      - "-c"
+      - "max_slot_wal_keep_size=512MB"
+      - "-c"
+      - "shared_buffers=128MB"
+      - "-c"
+      - "work_mem=4MB"
+      - "-c"
+      - "max_connections=60"
+    environment:
+      POSTGRES_USER: workpulse
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_DB: workpulse
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workpulse -d workpulse"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks:
+      - workpulse
+    mem_limit: 512m
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - "redis-server"
+      - "--maxmemory"
+      - "96mb"
+      - "--maxmemory-policy"
+      - "allkeys-lru"
+      - "--save"
+      - ""
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - workpulse
+    mem_limit: 128m
+
+  kafka:
+    image: apache/kafka:3.9.1
+    restart: unless-stopped
+    environment:
+      CLUSTER_ID: tdRbhqiJR7-1XAqpVhXFtQ
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx384m"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/9092'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks:
+      - workpulse
+    mem_limit: 640m
+
+  kafka-connect:
+    image: quay.io/debezium/connect:3.2.4.Final
+    restart: unless-stopped
+    # Loopback only: used by ops/cdc/register.sh from the VPS host.
+    ports:
+      - "127.0.0.1:8083:8083"
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: workpulse-cdc-connect
+      CONFIG_STORAGE_TOPIC: workpulse.cdc.connect.configs
+      OFFSET_STORAGE_TOPIC: workpulse.cdc.connect.offsets
+      STATUS_STORAGE_TOPIC: workpulse.cdc.connect.status
+      CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: "1"
+      CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: "1"
+      CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: "1"
+      CONNECT_KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      CONNECT_VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      ADVERTISED_HOST_NAME: kafka-connect
+      HEAP_OPTS: "-Xms256m -Xmx512m"
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/8083'"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+    networks:
+      - workpulse
+    mem_limit: 768m
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: workpulse
+      CLICKHOUSE_USER: workpulse
+      CLICKHOUSE_PASSWORD: "${CLICKHOUSE_PASSWORD}"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./clickhouse-memory.xml:/etc/clickhouse-server/config.d/memory.xml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --timeout=2 http://127.0.0.1:8123/ping | grep -q Ok"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks:
+      - workpulse
+    mem_limit: 640m
+
+  minio:
+    image: alpine/minio:RELEASE.2025-10-15T17-29-55Z
+    restart: unless-stopped
+    user: "0:0"
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: "${STORAGE_ACCESS_KEY}"
+      MINIO_ROOT_PASSWORD: "${STORAGE_SECRET_KEY}"
+      MINIO_API_CORS_ALLOW_ORIGIN: "https://${APP_DOMAIN}"
+      MINIO_BROWSER: "off"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --timeout=2 http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks:
+      - workpulse
+    mem_limit: 384m
+
+  # --- One-shot Jobs (run by deploy.sh via `docker compose run --rm`) ---
+  minio-init:
+    profiles: ["init"]
+    image: cgr.dev/chainguard/minio-client@sha256:778b2dac231584d5d5749ab663f9f61979d60dd5c00abf682af888db6a9f46e4
+    entrypoint: ["/usr/bin/mc"]
+    environment:
+      MC_HOST_prod: "http://${STORAGE_ACCESS_KEY}:${STORAGE_SECRET_KEY}@minio:9000"
+    command: ["mb", "--ignore-existing", "prod/${STORAGE_BUCKET:-documents}"]
+    networks:
+      - workpulse
+
+  migrate:
+    profiles: ["init"]
+    image: workpulse-api:prod
+    command: ["alembic", "upgrade", "head"]
+    environment: *python-env
+    networks:
+      - workpulse
+
+  # --- Application Workloads ---
+  api:
+    image: workpulse-api:prod
+    build:
+      context: ../../..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment: *python-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=2)",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    networks:
+      - workpulse
+    mem_limit: 448m
+
+  web:
+    image: workpulse-web:prod
+    build:
+      context: ../../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: "https://${APP_DOMAIN}"
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - workpulse
+    mem_limit: 384m
+
+  relay:
+    <<: *worker-base
+    command: ["python", "-m", "workers.relay.main"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  realtime:
+    <<: *worker-base
+    command: ["python", "-m", "workers.realtime.main"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  notifications:
+    <<: *worker-base
+    command: ["python", "-m", "workers.notifications.main"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  payroll:
+    <<: *worker-base
+    command: ["python", "-m", "workers.payroll.main"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  cdc-sink:
+    <<: *worker-base
+    command: ["python", "-m", "workers.cdc_sink.main"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-connect:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+
+networks:
+  workpulse:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+
+volumes:
+  caddy-data:
+  caddy-config:
+  postgres-data:
+  kafka-data:
+  clickhouse-data:
+  minio-data:
