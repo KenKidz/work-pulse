@@ -23,7 +23,7 @@ x-python-env: &python-env
   SESSION_COOKIE_SECURE: "true"
   # Matches Caddy's fixed IP on the internal bridge network so X-Forwarded-For
   # is trusted for auth rate limiting (apps/api/app/shared/rate_limit.py).
-  RATE_LIMIT_TRUSTED_PROXIES: '["172.28.0.10"]'
+  RATE_LIMIT_TRUSTED_PROXIES: '["172.28.0.250"]'
   RELAY_METRICS_PORT: "0"
   REALTIME_METRICS_PORT: "0"
   NOTIFICATIONS_METRICS_PORT: "0"
@@ -67,7 +67,7 @@ services:
         condition: service_healthy
     networks:
       workpulse:
-        ipv4_address: 172.28.0.10
+        ipv4_address: 172.28.0.250
         # Resolve public domains inside Docker directly to Caddy (avoids NAT
         # hairpinning when the API validates presigned S3 objects over HTTPS).
         aliases:
@@ -351,6 +351,10 @@ networks:
     ipam:
       config:
         - subnet: 172.28.0.0/24
+          # Dynamic containers allocate from .2-.126; static IPs (Caddy .250)
+          # live outside ip_range so they can never collide.
+          ip_range: 172.28.0.0/25
+          gateway: 172.28.0.1
 
 volumes:
   caddy-data:
