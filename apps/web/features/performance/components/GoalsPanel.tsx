@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * Goals tab — the caller's visible goals with status/employee filters,
- * pagination, the create/edit dialog and the activate/complete/cancel
- * transitions. Loading, empty, denied and error states are part of the
- * surface; a transition keeps the row unchanged on failure and renders the
- * mapped server sentence. Mutations invalidate the list, so every state flips
- * without a reload. Client leaf.
- */
-
 import { CircleAlert, Plus, Target } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -71,8 +62,6 @@ export function GoalsPanel() {
   const goals = goalsQuery.data?.status === 200 ? goalsQuery.data.data.items : [];
   const pageInfo = goalsQuery.data?.status === 200 ? goalsQuery.data.data.page : null;
   const filtersActive = params.status !== undefined || params.employee_id !== undefined;
-  // `PageParams` clamps a requested page up to 1 but not down to the last
-  // page: a mutation that empties page 2 leaves it out of range.
   const pageOutOfRange = pageInfo !== null && pageInfo.page > Math.max(pageInfo.total_pages, 1);
 
   function change(next: Partial<ListGoalsParams>) {
@@ -80,8 +69,6 @@ export function GoalsPanel() {
   }
 
   function openCreate() {
-    // A new goal lands at the top of page 1, so return there before opening
-    // the dialog (the recruitment/leave create pattern).
     setParams((current) => (current.page === 1 ? current : { ...current, page: 1 }));
     setEditing(null);
     setFormOpen(true);
@@ -310,8 +297,6 @@ export function GoalsPanel() {
       </Card>
 
       {formOpen ? (
-        // Mount per open: `useForm` keeps values across a hidden Radix Dialog,
-        // so a persistent instance would reopen with stale values.
         <GoalFormDialog key={editing?.id ?? "new"} open onOpenChange={setFormOpen} goal={editing} />
       ) : null}
       {stateAction === null ? null : (

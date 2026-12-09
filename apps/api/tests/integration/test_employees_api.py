@@ -1,5 +1,3 @@
-"""HTTP integration tests for /api/v1/employees — AC1, AC2, AC3, pinned contract."""
-
 from datetime import date
 from uuid import UUID
 
@@ -59,10 +57,10 @@ async def test_create_returns_201_with_exact_body_and_initial_period(
     async with client_factory() as client:
         refs = await create_org_refs(client)
         response = await client.post("/api/v1/employees", json=employee_payload(refs))
-        assert response.status_code == 201  # AC1
+        assert response.status_code == 201
         body = response.json()
-        assert set(body) == PINNED_EMPLOYEE_KEYS  # exact pinned shape
-        assert body["employee_code"] == "EMP-00001"  # auto code, per tenant
+        assert set(body) == PINNED_EMPLOYEE_KEYS
+        assert body["employee_code"] == "EMP-00001"
         assert body["tenant_id"] == str(TENANT_A)
         assert body["status"] == "active"
         assert body["hired_at"] == "2026-01-05"
@@ -78,8 +76,8 @@ async def test_create_returns_201_with_exact_body_and_initial_period(
         current = detail["current_employment"]
         assert current is not None
         assert set(current) == PINNED_EMPLOYMENT_KEYS
-        assert current["effective_from"] == "2026-01-05"  # initial period opens at hire
-        assert current["effective_to"] is None  # open
+        assert current["effective_from"] == "2026-01-05"
+        assert current["effective_to"] is None
         assert current["department_id"] == refs[0]
         assert [period["id"] for period in detail["employments"]] == [current["id"]]
 
@@ -172,7 +170,6 @@ async def test_list_filters_pagination_and_stable_order(
         )
         assert terminated.status_code == 200
 
-        # AC2: default order is last_name, first_name ascending.
         default = (await client.get("/api/v1/employees")).json()
         assert default["page"] == {
             "page": 1,
@@ -190,9 +187,8 @@ async def test_list_filters_pagination_and_stable_order(
             "phone",
             "created_at",
             "updated_at",
-        }  # EmployeeSummary shape
+        }
 
-        # AC2: filters compose.
         by_q = (await client.get("/api/v1/employees", params={"q": "diaz"})).json()
         assert [item["id"] for item in by_q["items"]] == [cy["id"]]
         by_department = (
@@ -218,9 +214,8 @@ async def test_list_filters_pagination_and_stable_order(
         on_leave = (
             await client.get("/api/v1/employees", params={"status": "on_leave"})
         ).json()
-        assert on_leave["page"]["total_items"] == 0  # reserved for Attendance
+        assert on_leave["page"]["total_items"] == 0
 
-        # AC2: pagination stays stable across pages.
         page1 = (
             await client.get("/api/v1/employees", params={"page": 1, "page_size": 2})
         ).json()
@@ -244,7 +239,6 @@ async def test_me_resolves_the_actor_record(
 ) -> None:
     async with client_factory() as client:
         refs = await create_org_refs(client)
-    # The actor's own employee row must carry the actor id — seed it directly.
     await PostgresEmployeeRepository(session).add(
         TENANT_A,
         ACTOR,
@@ -290,13 +284,13 @@ async def test_patch_profile_fields_and_empty_patch_is_noop(
         assert patched.status_code == 200
         assert patched.json()["first_name"] == "Augusta"
         assert patched.json()["phone"] == "+84-000"
-        assert patched.json()["last_name"] == "Lovelace"  # untouched
+        assert patched.json()["last_name"] == "Lovelace"
 
         cleared = await client.patch(
             f"/api/v1/employees/{created['id']}", json={"phone": None}
         )
         assert cleared.status_code == 200
-        assert cleared.json()["phone"] is None  # explicit null clears
+        assert cleared.json()["phone"] is None
 
         noop = await client.patch(f"/api/v1/employees/{created['id']}", json={})
         assert noop.status_code == 200
@@ -313,7 +307,6 @@ async def test_transfer_appends_period_and_keeps_history(
             await client.post("/api/v1/employees", json=employee_payload(refs_a))
         ).json()
 
-        # AC3: a transfer closes the current period and appends a new one.
         response = await client.post(
             f"/api/v1/employees/{created['id']}/transfers",
             json={
@@ -326,8 +319,8 @@ async def test_transfer_appends_period_and_keeps_history(
         period = response.json()
         assert set(period) == PINNED_EMPLOYMENT_KEYS
         assert period["department_id"] == refs_b[0]
-        assert period["position_id"] == refs_a[1]  # omitted → inherited
-        assert period["location_id"] == refs_a[2]  # omitted → inherited
+        assert period["position_id"] == refs_a[1]
+        assert period["location_id"] == refs_a[2]
         assert period["effective_from"] == "2026-06-01"
         assert period["effective_to"] is None
 
@@ -338,7 +331,7 @@ async def test_transfer_appends_period_and_keeps_history(
             "2026-01-05",
         ]
         assert detail["current_employment"]["id"] == period["id"]
-        assert detail["employments"][1]["effective_to"] == "2026-06-01"  # closed
+        assert detail["employments"][1]["effective_to"] == "2026-06-01"
 
         history = (
             await client.get(f"/api/v1/employees/{created['id']}/employments")
@@ -377,13 +370,13 @@ async def test_termination_closes_period_and_unassigns_reports(
         assert body["terminated_at"] == "2026-09-01"
 
         detail = (await client.get(f"/api/v1/employees/{manager['id']}")).json()
-        assert detail["current_employment"] is None  # every period closed
+        assert detail["current_employment"] is None
         assert detail["employments"][0]["effective_to"] == "2026-09-01"
 
         refreshed_report = (
             await client.get(f"/api/v1/employees/{report['id']}")
         ).json()
-        assert refreshed_report["manager_id"] is None  # Decision #4
+        assert refreshed_report["manager_id"] is None
 
 
 async def test_get_of_terminated_employee_still_returns_200(

@@ -1,13 +1,3 @@
-"""Unit tests — the pure notification-envelope mapper (T5, ADR 0015).
-
-Every test runs without I/O. The five trigger kinds map to the pinned
-recipients and content fields; manager-addressed kinds defer the literal
-recipient to `resolve_recipient` (events carry no `manager_id`); every other
-type/version is filtered; a trigger with a malformed payload is a skip; and
-free text such as `reason`/`decision_note` can never enter the closed content
-allowlist.
-"""
-
 from dataclasses import fields
 from datetime import UTC, date, datetime
 from typing import Any
@@ -125,7 +115,6 @@ def test_leave_requested_maps_to_the_manager_addressed_kind() -> None:
     assert intent.content.end_date == END
     assert intent.content.days == 3
     assert intent.content.decided_by is None
-    # The event has no manager id: the directory supplies it at consume time.
     facts = SubjectFacts(display_name="Ada Lovelace", manager_id=MANAGER)
     assert resolve_recipient(intent, facts) == MANAGER
 
@@ -174,7 +163,6 @@ def test_attendance_late_maps_to_the_manager_addressed_kind() -> None:
 
 
 def test_content_fields_follow_the_contract_asymmetry() -> None:
-    """`approved` has days + decider; `rejected` decider only; `withdrawn` dates."""
     approved = map_envelope(_approved())
     rejected = map_envelope(_rejected())
     withdrawn = map_envelope(_withdrawn())

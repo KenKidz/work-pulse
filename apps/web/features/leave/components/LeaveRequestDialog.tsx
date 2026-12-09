@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * Submit a leave request — whole calendar days, seeded leave type, optional
- * reason (PII: visible only to the requester and deciders). Server errors map
- * back to the field that caused them (`409 leave_overlaps` → start date) and
- * the dialog stays open so the request can be corrected (AC12 pattern).
- * Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -73,8 +65,6 @@ export function LeaveRequestDialog({ open, onOpenChange }: LeaveRequestDialogPro
   const createRequest = useCreateLeaveAction();
   const [rootError, setRootError] = useState<string | null>(null);
 
-  // The dialog is mounted fresh for every request (caller renders it only
-  // while open), so the empty defaults are the initial state.
   const form = useForm<LeaveRequestFormValues>({
     resolver: zodResolver(leaveRequestFormSchema((key) => validation(key))),
     defaultValues: EMPTY_VALUES,

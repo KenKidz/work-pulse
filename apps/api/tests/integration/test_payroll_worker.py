@@ -1,19 +1,3 @@
-"""Integration tests for the payroll calculation worker (T8).
-
-The worker loop is driven once per pass over the real Postgres repository in
-fresh sessions — exactly how `workers/payroll/main.py` wires it. The
-overtime/attendance/leave seam ports are deterministic fakes (ADR 0018), so a
-job's inputs are controlled and no wall-clock time is read.
-
-Pinned behavior (`.ai/features/payroll.md` → AC11):
-
-- a queued run is picked up and ends `calculated` with its payslips, outbox
-  envelope and audit entry committed in the unit-of-work transaction;
-- a job failure persists `failed` with a stable, PII-free code and recovers
-  through `recalculate`;
-- a duplicate pass produces no second payslip set.
-"""
-
 import asyncio
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
@@ -64,12 +48,6 @@ def _utc_now() -> datetime:
 
 
 class _BarrierUnit:
-    """A unit that holds the poll open until both workers have listed the run.
-
-    This forces the two workers to race on the same queued id, proving the
-    state-guarded claim: both see it, exactly one calculates it.
-    """
-
     def __init__(self, unit: PayrollJobUnit, barrier: asyncio.Barrier) -> None:
         self._unit = unit
         self._barrier = barrier
@@ -90,7 +68,6 @@ def _worker(
     *,
     barrier: asyncio.Barrier | None = None,
 ) -> PayrollRunWorker:
-    """The real worker wiring, one fresh session per unit of work."""
 
     @asynccontextmanager
     async def unit() -> AsyncIterator[JobUnit]:
@@ -163,9 +140,6 @@ async def _count(session: AsyncSession, model: Any) -> int:
     return (await session.execute(select(func.count()).select_from(model))).scalar_one()
 
 
-# --- AC11 -----------------------------------------------------------------
-
-
 async def test_worker_calculates_a_queued_run_and_a_duplicate_pass_is_a_noop(
     client_factory: ClientFactory,
     session: AsyncSession,
@@ -179,7 +153,6 @@ async def test_worker_calculates_a_queued_run_and_a_duplicate_pass_is_a_noop(
     async with client_factory() as admin:
         run = await _queued_run(admin)
 
-    # The worker opens its own sessions: setup must be committed first.
     await session.commit()
 
     worker = _worker(payroll_overtime, payroll_attendance, payroll_leave_days)
@@ -216,7 +189,6 @@ async def test_worker_calculates_a_queued_run_and_a_duplicate_pass_is_a_noop(
         )
         assert len(events) == 1
 
-    # A duplicate/re-delivered pass sees no queued run and writes nothing.
     assert await worker.run_once() == 0
     async with get_session_factory()() as fresh:
         assert await _count(fresh, payroll_orm.Payslip) == 1
@@ -232,7 +204,6 @@ async def test_concurrent_workers_claim_a_queued_run_exactly_once(
     payroll_attendance: FakeAttendanceHoursPort,
     payroll_leave_days: FakeLeaveDaysPort,
 ) -> None:
-    """Two workers see the same queued id; only the claim winner calculates."""
     await _seed_world(client_factory, session)
     async with client_factory() as admin:
         run = await _queued_run(admin)
@@ -268,8 +239,6 @@ async def test_worker_wiring_reads_the_real_overtime_seam(
     client_factory: ClientFactory,
     session: AsyncSession,
 ) -> None:
-    """The production worker composition reads `hr_verified` rows and finalize
-    flips exactly the handles its calculation persisted."""
     await _seed_world(client_factory, session)
     overtime_id = UUID("00000000-0000-4000-8000-0000000000f1")
     session.add(
@@ -288,7 +257,6 @@ async def test_worker_wiring_reads_the_real_overtime_seam(
     await session.commit()
     run_id = UUID(run["id"])
 
-    # `build_job_unit` is the exact composition `workers/payroll/main.py` uses.
     async with get_session_factory()() as fresh:
         calculated = await build_job_unit(fresh).calculate(run_id, NOW)
         assert calculated.status is PayrollRunStatus.CALCULATED
@@ -313,8 +281,6 @@ async def test_worker_wiring_reads_the_real_overtime_seam(
     async with client_factory() as admin:
         finalized = await admin.post(f"/api/v1/payroll/runs/{run_id}/finalize")
     assert finalized.status_code == 200, finalized.text
-    # The test session is the request session; commit the finalize flip before
-    # checking it from a fresh session (production `get_session` commits).
     await session.commit()
 
     async with get_session_factory()() as check:
@@ -327,9 +293,6 @@ async def test_worker_wiring_reads_the_real_overtime_seam(
         ).scalar_one()
         assert stored.status == "included_in_payroll"
         assert stored.included_in_run_id == run_id
-
-
-# --- failure and recovery -------------------------------------------------
 
 
 async def test_worker_persists_a_stable_failure_and_recalculate_recovers(
@@ -361,7 +324,6 @@ async def test_worker_persists_a_stable_failure_and_recalculate_recovers(
         assert run_row.failed_code == "payroll_calculation_failed"
         assert await _count(fresh, payroll_orm.Payslip) == 0
 
-    # The failed run is recoverable through the same endpoint an operator uses.
     payroll_overtime.error = None
     async with get_session_factory()() as fresh:
         service = PayrollService(

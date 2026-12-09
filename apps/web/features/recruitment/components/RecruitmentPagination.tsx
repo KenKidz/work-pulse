@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Shared pagination footer for the recruitment lists. The house clamp shape
- * means `page` metadata is always present; the control renders only when a
- * second page exists, and both buttons carry the list's accessible name.
- */
-
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -14,7 +8,6 @@ import type { Page } from "../types";
 
 type RecruitmentPaginationProps = {
   page: Page;
-  /** Human list name used in the controls' accessible labels. */
   label: string;
   onPageChange: (page: number) => void;
 };

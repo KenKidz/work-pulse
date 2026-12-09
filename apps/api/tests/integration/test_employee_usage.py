@@ -1,10 +1,3 @@
-"""T6 — the real `DepartmentUsagePort`: archiving counts open employments.
-
-Replaces the `NullDepartmentUsage` no-op (organizations Risk 1, ADR 0007):
-a department with an active employee can no longer be archived; once the
-employee leaves or transfers away, archiving succeeds again.
-"""
-
 from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -81,7 +74,6 @@ async def test_archive_allowed_after_transfer_away(
 async def test_usage_counts_only_open_periods_of_active_statuses(
     session: AsyncSession,
 ) -> None:
-    """`on_leave` counts; tenant scoping is honored; closed periods do not."""
     departments = PostgresDepartmentRepository(session)
     positions = PostgresPositionRepository(session)
     locations = PostgresLocationRepository(session)

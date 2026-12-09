@@ -1,10 +1,3 @@
-/**
- * `usePresenceSocket` tests — the hook runs against a real QueryClient and a
- * scripted WebSocket double (no UI mocks), covering the connection lifecycle,
- * snapshot replacement, upsert merging (row/counts/activity, dedupe, cap),
- * the date-rollover refetch, malformed-frame tolerance and backoff reconnect.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +13,7 @@ import type { PresenceRow, RealtimeBoardSnapshot } from "@/features/realtime/typ
 
 import { socketHarness } from "./helpers";
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/realtime", () => ({
   getGetRealtimeBoardQueryKey: () => ["/api/v1/realtime/board"],
 }));
 
@@ -179,7 +172,6 @@ describe("usePresenceSocket", () => {
       since: null,
       attendance_id: null,
     });
-    // Leave changes presence, never the attendance activity rail (ADR 0014).
     expect(data.activity).toEqual(existingActivity);
   });
 
@@ -209,7 +201,6 @@ describe("usePresenceSocket", () => {
 
     const data = cached(queryClient)!.data;
     expect(data.presence[0]?.status).toBe("on_leave");
-    // The transition still reaches the attendance activity rail.
     expect(data.activity[0]).toEqual({
       occurred_at: "2026-10-01T17:00:00Z",
       employee_id: WORKER_ID,
@@ -286,8 +277,6 @@ describe("usePresenceSocket", () => {
 
     act(() => sockets[0]!.emitRaw("not json"));
     act(() => sockets[0]!.emitFrame({ type: "something.else", date: "2026-10-01" }));
-    // Structurally incomplete upsert (no row) with a matching date — the old
-    // shape check would have thrown on `frame.row.employee_id`.
     act(() => sockets[0]!.emitFrame({ type: "presence.upsert", date: "2026-10-01" }));
 
     expect(cached(queryClient)).toBeUndefined();

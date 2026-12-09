@@ -1,19 +1,3 @@
-"""Use cases for the Organizations domain — the only place its business logic lives.
-
-Rules implemented here (pinned in `.ai/features/organizations.md`):
-
-- uniqueness of `name`/`title` per tenant → `*_taken` (409); the DB unique
-  constraint is the backstop for races (mapped in the Postgres repositories).
-- parent must exist in the tenant → `department_not_found` (404); self or
-  descendant parent → `department_cycle` (400), via a tenant-scoped ancestor
-  walk. The archived state of a parent is not checked (Risk 3).
-- archive checks `DepartmentUsagePort` → `department_archived_in_use` (409).
-- archive-of-archived and restore-of-active are no-ops (no audit entry);
-  every real transition writes an `AuditEntryCreate`.
-- timezone validity via `zoneinfo` → `invalid_timezone` (422).
-- time is a parameter: every mutation takes `now`, never `datetime.now()`.
-"""
-
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -62,7 +46,6 @@ from app.shared.pagination import PageParams
 
 
 def _jsonable(value: Any) -> Any:
-    """Make audit `changes` values JSON-safe (ids and state only — non-PII)."""
     if isinstance(value, UUID):
         return str(value)
     if isinstance(value, datetime):
@@ -99,8 +82,6 @@ class DepartmentService:
             parent = await self._repo.get(tenant_id, payload.parent_department_id)
             if parent is None:
                 raise DepartmentNotFoundError()
-            # No cycle walk here: the id is server-generated, so a brand-new
-            # node can be nobody's ancestor. Cycles are an update-time rule.
 
         department_id = uuid7()
         created = await self._repo.add(
@@ -208,7 +189,7 @@ class DepartmentService:
     ) -> Department:
         existing = await self.get(identity, department_id)
         if existing.archived_at is not None:
-            return existing  # 200 no-op, no audit entry
+            return existing
 
         in_use = await self._usage.count_active_employees(
             identity.tenant_id, department_id
@@ -240,7 +221,7 @@ class DepartmentService:
     ) -> Department:
         existing = await self.get(identity, department_id)
         if existing.archived_at is None:
-            return existing  # 200 no-op, no audit entry
+            return existing
 
         updated = await self._repo.update(
             identity.tenant_id, department_id, archived_at=None
@@ -361,7 +342,7 @@ class PositionService:
     ) -> Position:
         existing = await self.get(identity, position_id)
         if existing.archived_at is not None:
-            return existing  # 200 no-op, no audit entry
+            return existing
 
         updated = await self._repo.update(
             identity.tenant_id, position_id, archived_at=now
@@ -387,7 +368,7 @@ class PositionService:
     ) -> Position:
         existing = await self.get(identity, position_id)
         if existing.archived_at is None:
-            return existing  # 200 no-op, no audit entry
+            return existing
 
         updated = await self._repo.update(
             identity.tenant_id, position_id, archived_at=None
@@ -512,7 +493,7 @@ class LocationService:
     ) -> Location:
         existing = await self.get(identity, location_id)
         if existing.archived_at is not None:
-            return existing  # 200 no-op, no audit entry
+            return existing
 
         updated = await self._repo.update(
             identity.tenant_id, location_id, archived_at=now
@@ -538,7 +519,7 @@ class LocationService:
     ) -> Location:
         existing = await self.get(identity, location_id)
         if existing.archived_at is None:
-            return existing  # 200 no-op, no audit entry
+            return existing
 
         updated = await self._repo.update(
             identity.tenant_id, location_id, archived_at=None

@@ -7,12 +7,12 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: "jsdom",
+    pool: "threads",
     setupFiles: ["./tests/setup.ts"],
     include: ["tests/**/*.test.{ts,tsx}"],
   },
   resolve: {
     alias: [
-      // The test-only translation runtime reads the real English catalog.
       {
         find: /^next-intl$/,
         replacement: path.resolve(import.meta.dirname, "tests/mocks/next-intl.tsx"),

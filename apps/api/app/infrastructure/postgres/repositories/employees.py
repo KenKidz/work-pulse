@@ -1,12 +1,3 @@
-"""Postgres repositories for the Employees domain.
-
-Every statement carries `WHERE tenant_id = :tenant` — tenant scoping lives
-here and nowhere else (`.ai/security.md`). Unique-violation `IntegrityError`s
-are mapped to the domain `*_taken` errors (the DB constraint is the race
-backstop behind the service pre-check); constraint names are the explicit ones
-declared in `domains/employees/models.py`.
-"""
-
 from collections.abc import Sequence
 from datetime import date
 from typing import Any
@@ -33,19 +24,10 @@ from app.shared.errors import WorkPulseError
 from app.shared.pagination import PageParams
 
 _CODE_PATTERN = r"^EMP-[0-9]+$"
-# The auto-code suffix is bounded to 9 digits: larger HR-supplied numeric
-# overrides are ignored by the scan (and cannot overflow the int cast).
 _CODE_SUFFIX_MAX_DIGITS = 9
 
 
 def _map_unique_violation(exc: IntegrityError) -> WorkPulseError | None:
-    """Map a unique-constraint race to the pinned domain error.
-
-    Asyncpg exposes the violated constraint/index name; the message fallback
-    keeps the mapping working for wrapped drivers. Anything else (e.g. a
-    foreign-key violation) is not ours to reinterpret — the caller re-raises it
-    unchanged.
-    """
     haystack = getattr(exc.orig, "constraint_name", None) or str(exc.orig)
     if "uq_employees_tenant_email_lower" in haystack:
         return EmployeeEmailTakenError()
@@ -128,8 +110,6 @@ class PostgresEmployeeRepository:
             await self._session.execute(
                 select(orm.Employee)
                 .where(*conditions)
-                # Stable pagination (pinned): last name, first name, then the
-                # unique id as the tiebreaker so equal names cannot shuffle.
                 .order_by(
                     orm.Employee.last_name.asc(),
                     orm.Employee.first_name.asc(),
@@ -200,7 +180,7 @@ class PostgresEmployeeRepository:
             setattr(row, key, value)
         try:
             await self._session.flush()
-        except IntegrityError as exc:  # email race after the service pre-check
+        except IntegrityError as exc:
             mapped = _map_unique_violation(exc)
             if mapped is None:
                 raise
@@ -310,8 +290,6 @@ class PostgresEmploymentRepository:
             .where(
                 orm.Employment.id == employment_id,
                 orm.Employment.tenant_id == tenant_id,
-                # Only an OPEN period may be closed: a concurrent close must
-                # not be overwritten (returns None → caller re-raises).
                 orm.Employment.effective_to.is_(None),
             )
             .values(effective_to=effective_to)

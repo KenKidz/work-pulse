@@ -4,6 +4,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   checkI18nCatalogParity,
+  checkRedundantComments,
+  isCommentCheckedPath,
   readStdinJson,
   resolveRepoRoot,
   runRuffCheck,
@@ -12,11 +14,6 @@ import {
   writeJson,
 } from './lib.mjs';
 
-/**
- * Parse `git status --porcelain` output into existing repo-relative POSIX paths.
- * @param {string} repoRoot
- * @returns {string[]}
- */
 function getDirtyPaths(repoRoot) {
   const res = spawnSync('git', ['status', '--porcelain'], {
     cwd: repoRoot,
@@ -45,11 +42,6 @@ function getDirtyPaths(repoRoot) {
   return paths;
 }
 
-/**
- * Evaluate a `Stop` payload and return `{}` or `{ decision: 'continue', reason }`.
- * @param {Record<string, any>} payload
- * @returns {{ decision?: string, reason?: string }}
- */
 export function evaluateStop(payload) {
   if (
     payload?.terminationReason &&
@@ -72,6 +64,7 @@ export function evaluateStop(payload) {
   const i18nFiles = [];
   const webFiles = [];
   const pyFiles = [];
+  const commentCheckedFiles = [];
 
   for (const rel of dirtyPaths) {
     if (/\.md$/i.test(rel)) continue;
@@ -82,6 +75,10 @@ export function evaluateStop(payload) {
       rel.startsWith('.agents/skills/')
     ) {
       continue;
+    }
+
+    if (isCommentCheckedPath(rel)) {
+      commentCheckedFiles.push(rel);
     }
 
     if (
@@ -102,12 +99,32 @@ export function evaluateStop(payload) {
     hooksFiles.length === 0 &&
     i18nFiles.length === 0 &&
     webFiles.length === 0 &&
-    pyFiles.length === 0
+    pyFiles.length === 0 &&
+    commentCheckedFiles.length === 0
   ) {
     return {};
   }
 
   const failures = [];
+
+  if (commentCheckedFiles.length > 0) {
+    const commentFailures = [];
+    for (const rel of commentCheckedFiles) {
+      const abs = path.join(repoRoot, rel);
+      if (!fs.existsSync(abs)) continue;
+      const res = checkRedundantComments(rel, fs.readFileSync(abs, 'utf8'));
+      if (!res.ok) {
+        commentFailures.push(
+          `${rel}:\n${res.violations.map((v) => `  - ${v}`).join('\n')}`,
+        );
+      }
+    }
+    if (commentFailures.length > 0) {
+      failures.push(
+        `[redundant comments]\n${truncateOutput(commentFailures.join('\n'))}`,
+      );
+    }
+  }
 
   if (hooksFiles.length > 0) {
     const hooksJsonPath = path.join(repoRoot, '.agents', 'hooks.json');

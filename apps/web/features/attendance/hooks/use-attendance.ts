@@ -1,24 +1,12 @@
-/**
- * Attendance data hooks — thin wrappers over the generated client hooks.
- *
- * Queries pass parameters through; mutations invalidate the URL-keyed caches
- * (board + records + current employee, whose open state drives the panel) and
- * toast the outcome. `ApiError.code` maps to the visible static messages —
- * codes stay stable across releases, messages never echo server values
- * (pattern from `features/employees/hooks/use-employees.ts`).
- */
-
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useCheckIn,
   useCheckOut,
-  useGetCurrentEmployee,
   useGetAttendanceBoard,
   useListAttendanceRecords,
-  useListShifts,
-  useCreateShift,
-  useUpdateShift,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/attendance";
+import { useGetCurrentEmployee } from "@workpulse/api-client/employees";
+import { useListShifts, useCreateShift, useUpdateShift } from "@workpulse/api-client/shifts";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -53,7 +41,6 @@ export function useCurrentEmployee(enabled = true) {
   return useGetCurrentEmployee({ query: { enabled } });
 }
 
-/** Shared role-denied classification: the board and the shifts list both honor it. */
 export function isForbiddenError(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 403 || error.code === "forbidden");
 }
@@ -80,7 +67,6 @@ type AttendanceErrorTranslator = (
     | "generic",
 ) => string;
 
-/** Map a pinned API error code to the visible message it renders (AC12). */
 export function attendanceFieldErrors(
   error: unknown,
   t: AttendanceErrorTranslator,
@@ -116,14 +102,12 @@ export function attendanceFieldErrors(
       case "forbidden":
         return { root: t("forbidden") };
       default:
-        // Never surface the raw (English) server message.
         return { root: t("generic") };
     }
   }
   return { root: t("generic") };
 }
 
-/** The localized message for any failure — never the raw server text. */
 export function errorMessage(error: unknown, t: AttendanceErrorTranslator): string {
   return attendanceFieldErrors(error, t).root ?? t("generic");
 }
@@ -140,7 +124,6 @@ export function useCheckInAction() {
         toast.success(t("checkedIn"));
       },
       onError: (error) => {
-        // A stale tab learns about the open record the server already holds.
         if (error instanceof ApiError && error.code === "attendance_already_checked_in") {
           void invalidateAttendanceRecords(queryClient);
         }

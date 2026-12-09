@@ -1,11 +1,3 @@
-/**
- * Department data hooks — thin wrappers over the generated client hooks.
- *
- * Queries pass parameters through; mutations invalidate the URL-keyed list
- * cache and toast the outcome. `ApiError.code` maps back to form field errors
- * so the server stays the authority (`.ai/conventions.md`).
- */
-
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useArchiveDepartment,
@@ -13,7 +5,7 @@ import {
   useListDepartments,
   useRestoreDepartment,
   useUpdateDepartment,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/organizations";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -86,7 +78,6 @@ type FieldErrorTranslator = (
     | "generic",
 ) => string;
 
-/** Map a stable API error code to the field it belongs to (AC9). */
 export function departmentFieldErrors(
   error: unknown,
   t: FieldErrorTranslator,

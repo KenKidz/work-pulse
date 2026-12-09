@@ -1,14 +1,3 @@
-"""Relay entry point — `python -m workers.relay.main` (ADR 0012 decision 10).
-
-Runs inside the `apps/api` uv environment (`make dev-relay`), reading the same
-settings/`.env` as the API. SIGINT/SIGTERM ask the relay to stop gracefully:
-the in-flight row finishes, everything else stays unpublished for the next
-run. Broker and database hiccups — including either being down at startup —
-are the loop's to handle (lazy connect + backoff; failures are bookkept per
-row); only configuration errors (bad settings, unreadable `.env`) exit loudly
-for a supervisor to act on — restart policy is Phase 8's.
-"""
-
 import asyncio
 import signal
 from datetime import UTC, datetime
@@ -31,7 +20,6 @@ _log = get_logger("relay.main")
 
 
 def _utc_now() -> datetime:
-    """The relay's injected clock (time is a parameter, `.ai/conventions.md`)."""
     return datetime.now(UTC)
 
 

@@ -1,16 +1,9 @@
-/**
- * UserMenu tests — the header account menu: an initials-avatar trigger whose
- * dropdown holds the identity block (email + role badge) and the sign-out
- * action. The auth context is mocked to a signed-in user; the logout hook
- * (cache clear + routing) is the real thing over a mocked generated client.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { logout, useChangePassword, useLogout } from "@workpulse/api-client";
+import { logout, useChangePassword, useLogout } from "@workpulse/api-client/auth";
 import type { User } from "@workpulse/api-client/index.schemas";
 import { toast } from "sonner";
 
@@ -34,7 +27,7 @@ vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/auth", () => ({
   getGetCurrentUserQueryKey: () => ["/api/v1/auth/me"],
   logout: vi.fn(),
   useChangePassword: vi.fn(),
@@ -106,7 +99,6 @@ describe("UserMenu", () => {
   it("keeps the email out of the bar and exposes a named trigger", () => {
     renderMenu();
 
-    // The identity lives inside the dropdown — the bar shows the avatar only.
     expect(screen.queryByText(SEEDED_USER.email)).not.toBeInTheDocument();
     expect(getTrigger()).toBeInTheDocument();
   });
@@ -114,7 +106,6 @@ describe("UserMenu", () => {
   it("renders initials derived from the email in the trigger", () => {
     renderMenu();
 
-    // `admin` → `A`.
     expect(screen.getByText("A")).toBeInTheDocument();
   });
 
@@ -124,11 +115,8 @@ describe("UserMenu", () => {
     await openMenu();
 
     expect(screen.getByText(SEEDED_USER.email)).toBeInTheDocument();
-    // roleLabel renders the wire value, never the raw `admin` string.
     expect(screen.getByText("Admin")).toBeInTheDocument();
-    expect(
-      screen.getByRole("menuitem", { name: "Sign out" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
   });
 
   it("signing out calls logout, clears the cache and routes to the login page", async () => {
@@ -152,29 +140,25 @@ describe("UserMenu", () => {
     await openMenu();
     await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
 
-    // The pinned message, never the raw error; the user stays signed in.
     await waitFor(() =>
-      expect(toastError).toHaveBeenCalledWith(
-        "Something went wrong. Please try again.",
-      ),
+      expect(toastError).toHaveBeenCalledWith("Something went wrong. Please try again."),
     );
     expect(routerMocks.push).not.toHaveBeenCalledWith("/login");
   });
 
   it("shows a disabled signing-out row while logout is pending", async () => {
-    mockUseLogout.mockImplementation(
-      (() => ({
-        mutateAsync: () => new Promise<never>(() => {}),
-        isPending: true,
-      })) as never,
-    );
+    mockUseLogout.mockImplementation((() => ({
+      mutateAsync: () => new Promise<never>(() => {}),
+      isPending: true,
+    })) as never);
     renderMenu();
 
     await openMenu();
 
-    expect(
-      screen.getByRole("menuitem", { name: "Signing out…" }),
-    ).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitem", { name: "Signing out…" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("renders the role badge for a non-admin account", async () => {
@@ -237,9 +221,7 @@ describe("UserMenu", () => {
     );
     await waitFor(() => expect(logout).toHaveBeenCalled());
     await waitFor(() => expect(clearSpy).toHaveBeenCalled());
-    expect(toast.success).toHaveBeenCalledWith(
-      "Password changed. Sign in with your new password.",
-    );
+    expect(toast.success).toHaveBeenCalledWith("Password changed. Sign in with your new password.");
     await waitFor(() => expect(routerMocks.replace).toHaveBeenCalledWith("/login"));
     expect(routerMocks.refresh).toHaveBeenCalled();
   });

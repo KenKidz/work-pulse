@@ -1,12 +1,3 @@
-"""T3 — HTTP tracing, W3C propagation, log correlation and `GET /metrics`.
-
-Covers the observability feature's API acceptance criteria: every request gets
-a server span + `X-Trace-Id` + structlog `trace_id`/`span_id`, valid W3C
-`traceparent` headers are adopted, malformed ones fall back to a fresh root
-span, Prometheus labels use route templates only, and neither PII nor
-high-cardinality identifiers reach spans, logs or metrics (ADR 0023).
-"""
-
 import re
 from collections.abc import Iterator
 from typing import Any
@@ -57,7 +48,6 @@ VALID_PARENT_SPAN_ID = 0x00F067AA0BA902B7
 
 @pytest.fixture(scope="session")
 def span_exporter() -> InMemorySpanExporter:
-    """Collect finished server spans from the app's global tracer provider."""
     exporter = InMemorySpanExporter()
     telemetry = configure_telemetry()
     telemetry.tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
@@ -74,7 +64,6 @@ def _labels_in(text: str) -> set[str]:
     labels: set[str] = set()
     for family in text_string_to_metric_families(text):
         for sample in family.samples:
-            # `le` is the histogram bucket boundary, not one of our labels.
             labels.update(name for name in sample.labels if name != "le")
     return labels
 
@@ -93,7 +82,6 @@ async def test_requests_are_traced_with_headers_and_log_correlation(
     client_factory: ClientFactory,
     span_exporter: InMemorySpanExporter,
 ) -> None:
-    # Force lazy loggers to resolve the capture configuration.
     structlog.configure(cache_logger_on_first_use=False)
 
     async with client_factory() as client:
@@ -182,8 +170,6 @@ async def test_http_metrics_use_route_templates_and_never_raw_paths(
     assert employee_id not in first_scrape.text
     assert unknown_slug not in first_scrape.text
 
-    # `/metrics` is excluded from self-instrumentation: the scrape after it
-    # must not contain a `/metrics` route series.
     assert 'route="/metrics"' not in second_scrape.text
 
 
@@ -208,7 +194,6 @@ async def test_metrics_and_spans_expose_no_tenant_pii_or_identifiers(
     async with client_factory(identity(tenant=TENANT_B)) as tenant_b:
         cross_tenant = await tenant_b.get(f"/api/v1/employees/{created['id']}")
 
-    # `/metrics` is unauthenticated operational plumbing, like `/healthz`.
     async with client_factory(None) as anonymous:
         scrape = await anonymous.get(METRICS_PATH)
 
@@ -216,10 +201,6 @@ async def test_metrics_and_spans_expose_no_tenant_pii_or_identifiers(
     assert scrape.status_code == 200
 
     labels = _labels_in(scrape.text)
-    # Workers share this process (and therefore the telemetry registry) in
-    # integration tests; production workers expose the same bounded labels on
-    # their own scrape ports. Only the contract's label set is allowed either
-    # way, and never an identifier or PII value.
     assert labels <= (
         set(HTTP_REQUEST_LABELS)
         | set(HTTP_IN_FLIGHT_LABELS)
@@ -241,8 +222,6 @@ async def test_metrics_and_spans_expose_no_tenant_pii_or_identifiers(
     ):
         assert forbidden_label not in text
 
-    # Span attributes and names are PII/identifier-free too (route templates,
-    # methods and status codes only).
     spans = " ".join(
         f"{span.name} {dict(span.attributes or {})}"
         for span in span_exporter.get_finished_spans()
@@ -262,8 +241,6 @@ async def test_metrics_and_spans_expose_no_tenant_pii_or_identifiers(
 async def test_error_requests_record_error_status_and_balance_in_flight(
     span_exporter: InMemorySpanExporter,
 ) -> None:
-    # Production-shaped mini app (debug=False): unhandled 500s are rendered by
-    # ServerErrorMiddleware, outside the user middleware stack.
     mini_app = FastAPI()
     register_error_handlers(mini_app)
     mini_app.add_middleware(RequestContextMiddleware)
@@ -291,7 +268,6 @@ async def test_error_requests_record_error_status_and_balance_in_flight(
         "error": {"code": "internal_error", "message": "Internal server error"}
     }
 
-    # The failed request is still logged with its trace correlation.
     request_log = next(entry for entry in logs if entry["event"] == "request")
     assert request_log["status_code"] == 500
     assert request_log["trace_id"] == trace_id

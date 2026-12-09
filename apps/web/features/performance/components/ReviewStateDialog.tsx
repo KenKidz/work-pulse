@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * Review lifecycle confirmation. Completing publishes the review to the
- * subject and is terminal; cancelling keeps draft feedback readable to the
- * author/HR but accepts no more submissions. The server's pinned `409`
- * (`review_incomplete` / `review_not_draft`) renders in place, so a stale row
- * keeps the dialog open with the mapped sentence. Client leaf.
- */
-
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";

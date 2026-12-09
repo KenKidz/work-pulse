@@ -15,10 +15,7 @@ export default async function OrganizationSettingsLayout({ children }: { childre
 
   return (
     <section className="space-y-6">
-      <PageHeader
-        title={t("title")}
-        description={t("description")}
-      />
+      <PageHeader title={t("title")} description={t("description")} />
       <OrganizationNav />
       {children}
     </section>

@@ -41,3 +41,4 @@ FastAPI modular monolith. The root `/AGENTS.md` rules still apply.
 - Migrations are append-only: never edit a committed Alembic revision.
 - Every new domain starts from a spec in `.ai/features/`.
 - Never log sensitive employee data; always scope data by `tenant_id`.
+- `.ai/` docs are the single source of truth: no docstrings, file banners, section dividers, ADR/spec references, or multi-line comments in Python code — keep only tooling directives (`noqa`, `type: ignore`, `pragma: no cover`, `pyright:`, `ruff:`) or at most a single brief line for a genuinely non-obvious technical invariant.

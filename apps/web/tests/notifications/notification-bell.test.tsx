@@ -1,11 +1,3 @@
-/**
- * NotificationBell — the header badge and recent-notifications dropdown.
- *
- * The generated client is mocked; the hooks, cache invalidation and component
- * are the real thing. `sonner` is mocked so toasts are assertable and do not
- * render.
- */
-
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,7 +7,7 @@ import {
   useListNotifications,
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/notifications";
 import { toast } from "sonner";
 
 import { NotificationBell } from "@/features/notifications/components/NotificationBell";
@@ -34,7 +26,7 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/notifications", () => ({
   getListNotificationsQueryKey: () => ["/api/v1/notifications"],
   getGetNotificationUnreadCountQueryKey: () => ["/api/v1/notifications/unread-count"],
   useListNotifications: vi.fn(),
@@ -128,7 +120,6 @@ describe("NotificationBell", () => {
     renderBell();
 
     expect(screen.queryByTestId("notification-unread-badge")).not.toBeInTheDocument();
-    // The menu still opens, and the failure is not surfaced as a toast.
     await user.click(trigger());
     expect(screen.getByRole("menuitem", { name: "View all notifications" })).toBeInTheDocument();
     expect(toast.error).not.toHaveBeenCalled();

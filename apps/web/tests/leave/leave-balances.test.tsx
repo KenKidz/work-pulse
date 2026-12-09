@@ -1,13 +1,7 @@
-/**
- * LeaveBalanceCards — one cell per (type, year) with remaining/used/
- * entitlement, plus the empty state before the first request creates a
- * balance. The generated api-client is mocked; hooks and component are real.
- */
-
 import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useListLeaveBalances, useListLeaveTypes } from "@workpulse/api-client";
+import { useListLeaveBalances, useListLeaveTypes } from "@workpulse/api-client/leave";
 
 import { LeaveBalanceCards } from "@/features/leave/components/LeaveBalanceCards";
 
@@ -33,15 +27,18 @@ vi.mock("@/features/auth/components/AuthGate", () => ({
   useAuth: () => auth,
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/employees", () => ({
+  useGetCurrentEmployee: vi.fn(),
+  useListEmployees: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/leave", () => ({
   getListLeaveRequestsQueryKey: () => ["/api/v1/leave/requests"],
   getListLeaveBalancesQueryKey: () => ["/api/v1/leave/balances"],
   getListLeaveTypesQueryKey: () => ["/api/v1/leave/types"],
   useListLeaveRequests: vi.fn(),
   useListLeaveBalances: vi.fn(),
   useListLeaveTypes: vi.fn(),
-  useGetCurrentEmployee: vi.fn(),
-  useListEmployees: vi.fn(),
   useCreateLeaveRequest: vi.fn(),
   useApproveLeaveRequest: vi.fn(),
   useRejectLeaveRequest: vi.fn(),

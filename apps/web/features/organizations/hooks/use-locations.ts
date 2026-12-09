@@ -1,9 +1,3 @@
-/**
- * Location data hooks — thin wrappers over the generated client hooks.
- * Mutations invalidate the URL-keyed list cache, toast the outcome, and map
- * `ApiError.code` back to form field errors (`invalid_timezone` → timezone).
- */
-
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useArchiveLocation,
@@ -11,7 +5,7 @@ import {
   useListLocations,
   useRestoreLocation,
   useUpdateLocation,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/organizations";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -45,7 +39,6 @@ type LocationErrorTranslator = (
     | "generic",
 ) => string;
 
-/** Map a stable API error code to the field it belongs to. */
 export function locationFieldErrors(
   error: unknown,
   t: LocationErrorTranslator,

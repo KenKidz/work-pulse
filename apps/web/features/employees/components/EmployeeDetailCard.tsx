@@ -1,14 +1,8 @@
 "use client";
 
-/**
- * Employee detail view — profile, current employment, full history and the
- * mutating actions (edit profile, transfer, termination). Transfer and
- * termination are disabled once the employee is terminated. Client leaf.
- */
-
 import { ArrowLeft, CircleAlert, Pencil, Repeat, UserMinus } from "lucide-react";
 import Link from "next/link";
-import { useGetCurrentEmployee } from "@workpulse/api-client";
+import { useGetCurrentEmployee } from "@workpulse/api-client/employees";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -34,8 +28,10 @@ import { useEmployee } from "../hooks/use-employees";
 import { EMPLOYEE_MANAGE_ROLES } from "../roles";
 import type { EmployeeDetail } from "../types";
 
-function useLookups(t: ReturnType<typeof useTranslations<"employees">>, employeeLinkId: string | null) {
-  // History can reference archived organization data, so lookups include it.
+function useLookups(
+  t: ReturnType<typeof useTranslations<"employees">>,
+  employeeLinkId: string | null,
+) {
   const departmentsQuery = useDepartments({ include_archived: true, page_size: 100 });
   const positionsQuery = usePositions({ include_archived: true, page_size: 100 });
   const locationsQuery = useLocations({ include_archived: true, page_size: 100 });
@@ -120,8 +116,6 @@ export function EmployeeDetailCard({ id }: { id: string }) {
     );
   }
 
-  // The generated response type is a success|422 union; isError is excluded
-  // above, so the payload is the 200 body.
   const employee = employeeQuery.data.data as EmployeeDetail;
   const terminated = employee.status === "terminated";
   const managerName = employee.manager_id
@@ -214,7 +208,9 @@ export function EmployeeDetailCard({ id }: { id: string }) {
               <DetailRow label={t("detail.employmentType")}>
                 {t(`types.${employee.employment_type}`)}
               </DetailRow>
-              <DetailRow label={t("detail.hiredOn")}>{formatDate(employee.hired_at, locale)}</DetailRow>
+              <DetailRow label={t("detail.hiredOn")}>
+                {formatDate(employee.hired_at, locale)}
+              </DetailRow>
               <DetailRow label={t("detail.manager")}>
                 {employee.manager_id ? (
                   canManage ? (

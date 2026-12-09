@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * Schedule / reschedule dialog for an interview. Scheduling picks an
- * `interviewing` candidate and an active employee; editing keeps the candidate
- * fixed and only sends the fields that changed (the API records the audit diff
- * from the provided fields). The server stays the authority: pinned codes map
- * back to the field that caused them. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -56,12 +48,9 @@ import type { Candidate, Interview } from "../types";
 type InterviewFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `null` = schedule; an interview = reschedule / re-assign. */
   interview: Interview | null;
-  /** The `interviewing` candidates eligible for scheduling. */
   candidates: Candidate[];
   candidatesPending?: boolean;
-  /** The fixed candidate label in edit mode. */
   candidateName?: string;
 };
 
@@ -96,8 +85,6 @@ export function InterviewFormDialog({
     },
   });
 
-  // The candidate directory can finish loading after the dialog opened; once
-  // exactly one interviewing candidate is known, preselect it.
   useEffect(() => {
     if (isEdit || candidates.length !== 1) return;
     const candidateId = candidates[0]?.id;
@@ -121,8 +108,6 @@ export function InterviewFormDialog({
           },
         });
       } else {
-        // Only the changed fields: an empty scheduled date means the same
-        // instant, and the server records an audit diff per sent field.
         const data: {
           interviewer_id?: string;
           scheduled_at?: string;

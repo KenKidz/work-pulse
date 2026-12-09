@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Page-level create action for the employee directory. Kept as its own client
- * leaf so the employees page stays a Server Component and the create dialog
- * is not nested inside the table surface. Client leaf.
- */
-
 import { UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";

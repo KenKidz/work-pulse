@@ -1,12 +1,3 @@
-"""Unit tests — pure notification templates (T5, ADR 0015 decision 6).
-
-The rendered subject/body use exactly the trigger table's content fields:
-display names, leave type, ISO dates, `days`, `workday`, `minutes_late` and the
-decider name when it resolves. Hostile `reason`/`decision_note` values are
-discarded by the mapper and can never appear; a malformed intent raises instead
-of rendering a partial message. No I/O, no wall clock.
-"""
-
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID

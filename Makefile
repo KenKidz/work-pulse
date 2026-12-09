@@ -14,7 +14,7 @@ CLUSTER_NAME ?= workpulse
 # single source for the image tags and cluster name.
 export IMAGE_TAG API_IMAGE WEB_IMAGE CLUSTER_NAME
 
-.PHONY: help install dev db-up db-down db-test-up redis-up redis-test-up kafka-up kafka-test-up clickhouse-up clickhouse-down clickhouse-test-up minio-up minio-test-up observability-up observability-down cdc-up cdc-down cdc-test-up cdc-test-down db-migrate db-seed dev-api dev-web dev-relay dev-realtime dev-notifications dev-payroll dev-cdc-sink check check-api check-web check-e2e check-load images deploy-check deploy-check-scenarios deploy-down gen-api format-web
+.PHONY: help install dev db-up db-down db-test-up redis-up redis-test-up kafka-up kafka-test-up clickhouse-up clickhouse-down clickhouse-test-up minio-up minio-test-up observability-up observability-down cdc-up cdc-down cdc-test-up cdc-test-down db-migrate db-seed dev-api dev-web dev-relay dev-realtime dev-notifications dev-payroll dev-cdc-sink check check-fast check-api check-api-fast check-web check-e2e check-load images deploy-check deploy-check-scenarios deploy-down gen-api format-web
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -120,11 +120,19 @@ dev-cdc-sink: ## Run the CDC projection sink (Debezium topics → ClickHouse, AD
 
 check: check-api check-web check-e2e check-load ## Run every gate — run before claiming done
 
+check-fast: check-api-fast check-web ## Fast local gate: API (no Docker) + Web
+
 check-api: db-test-up redis-test-up kafka-test-up clickhouse-test-up minio-test-up ## API gate: ruff + pyright + pytest (ADR 0006)
 	cd $(API_DIR) && uv run ruff check . ../../workers
 	cd $(API_DIR) && uv run ruff format --check . ../../workers
 	cd $(API_DIR) && uv run pyright . ../../workers
 	cd $(API_DIR) && uv run pytest
+
+check-api-fast: ## Fast API gate: ruff + pyright + unit/contract pytest (no Docker)
+	cd $(API_DIR) && uv run ruff check . ../../workers
+	cd $(API_DIR) && uv run ruff format --check . ../../workers
+	cd $(API_DIR) && uv run pyright . ../../workers
+	cd $(API_DIR) && uv run pytest tests/unit tests/contract
 
 check-web: ## Web gate: typecheck + ESLint + Vitest
 	cd $(WEB_DIR) && pnpm run typecheck && pnpm run lint && pnpm run test

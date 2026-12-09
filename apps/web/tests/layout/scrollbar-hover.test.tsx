@@ -1,9 +1,3 @@
-/**
- * Scrollbar hover reveal — marks the scroller under the pointer or holding
- * keyboard focus so `globals.css` can show its thumb. jsdom has no layout, so
- * each fixture stubs the scroll metrics it would otherwise compute.
- */
-
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 

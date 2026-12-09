@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Create/rename dialog for the tenant skill catalog — RHF + zod against the
- * pinned `SkillCreate`/`SkillUpdate` shapes. A duplicate name (archived rows
- * included) comes back as `409 skill_name_taken` on the name field while the
- * typed name stays in place. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -42,7 +35,6 @@ import type { Skill } from "../types";
 type SkillFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `null` = create mode; a skill = rename/re-describe. */
   skill: Skill | null;
 };
 

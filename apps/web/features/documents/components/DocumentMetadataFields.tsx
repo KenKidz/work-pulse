@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * The metadata field group shared by the upload and edit dialogs: title,
- * category and optional expiry. Both forms use `documentMetadataSchema`, so
- * one component keeps the markup, options and hints from drifting.
- */
-
 import { useTranslations } from "next-intl";
 import { useFormContext } from "react-hook-form";
 
@@ -22,7 +16,6 @@ import {
 import { DOCUMENT_CATEGORIES, type DocumentMetadataValues } from "../schema";
 
 type DocumentMetadataFieldsProps = {
-  /** Upload-only placeholder; the edit form always has a value. */
   titlePlaceholder?: string;
 };
 

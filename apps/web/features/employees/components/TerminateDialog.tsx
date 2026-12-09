@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Termination dialog — a confirm-style form. Termination is terminal: it
- * closes the open employment period at `effective_date` and the status
- * becomes `terminated` for good. The reason goes to the audit trail only.
- * Server errors are rendered as a visible root error (AC12). Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";

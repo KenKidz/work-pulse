@@ -1,10 +1,3 @@
-"""Repository integration tests for Leave (T3).
-
-Real PostgreSQL: tenant scoping in both directions, idempotent seeded types,
-lazy balances, inclusive overlap rules, conditional transitions, the race-safe
-deduction guard, and paged reads.
-"""
-
 from datetime import UTC, date, datetime
 from uuid import UUID
 
@@ -31,8 +24,6 @@ NOW = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
 
 
 class OrgRefs:
-    """Deterministic organization rows to reference from employees."""
-
     def __init__(self, session: AsyncSession) -> None:
         self.departments = PostgresDepartmentRepository(session)
         self.positions = PostgresPositionRepository(session)
@@ -161,7 +152,6 @@ async def test_balances_are_lazy_idempotent_and_tenant_scoped(
     assert annual.remaining_days == 12
     assert sick is not None and sick.entitlement_days == 6
 
-    # Unknown type / another tenant's type are defensive `None`s, not leaks.
     assert await repo.get_or_create_balance(TENANT_A, employee_a, uuid7(), 2026) is None
     assert (
         await repo.get_or_create_balance(
@@ -210,7 +200,6 @@ async def test_add_and_get_request_join_the_type_code(
     assert request.reason == "Family trip"
     assert request.decided_by is None and request.decided_at is None
 
-    # Cross-tenant detail is a `None` (the service turns it into 404).
     assert await repo.get_request(TENANT_B, request_id) is None
     items, total = await repo.list_requests(
         TENANT_B, LeaveRequestFilters(), PageParams()
@@ -293,7 +282,6 @@ async def test_find_overlapping_is_inclusive_and_ignores_closed(
         rows = await repo.find_overlapping(TENANT_A, employee, start, end)
         return [row.id for row in rows]
 
-    # Inclusive endpoints on both sides.
     assert await ids(date(2026, 11, 6), date(2026, 11, 7)) == [pending]
     assert await ids(date(2026, 11, 1), date(2026, 11, 2)) == [pending]
     assert await ids(date(2026, 11, 7), date(2026, 11, 9)) == []
@@ -301,9 +289,7 @@ async def test_find_overlapping_is_inclusive_and_ignores_closed(
         pending,
         approved,
     ]
-    # Rejected/withdrawn ranges never block.
     assert await ids(date(2026, 11, 20), date(2026, 11, 22)) == []
-    # Tenant scoping: B sees none of A's requests.
     assert (
         await repo.find_overlapping(
             TENANT_B, employee, date(2026, 10, 1), date(2026, 12, 1)
@@ -355,7 +341,6 @@ async def test_transition_is_conditional_and_withdraw_guards_owner(
     assert approved.decision_note == "Enjoy"
     assert approved.updated_at == NOW
 
-    # The second decider loses the conditional transition.
     assert (
         await repo.transition_request(
             TENANT_A,
@@ -375,7 +360,6 @@ async def test_transition_is_conditional_and_withdraw_guards_owner(
         start=date(2026, 12, 1),
         end=date(2026, 12, 1),
     )
-    # Withdraw is own-only: another employee's guard matches zero rows.
     assert (
         await repo.transition_request(
             TENANT_A,
@@ -399,7 +383,6 @@ async def test_transition_is_conditional_and_withdraw_guards_owner(
     assert withdrawn.status is LeaveRequestStatus.WITHDRAWN
     assert withdrawn.decided_by is None and withdrawn.decided_at is None
 
-    # Cross-tenant transitions are invisible.
     assert (
         await repo.transition_request(
             TENANT_B,
@@ -431,7 +414,6 @@ async def test_deduct_balance_never_overdraws(
     assert exhausted.used_days == 12
     assert exhausted.remaining_days == 0
 
-    # No row (or an overdraw) is a `False`, never a negative balance.
     assert await repo.deduct_balance(TENANT_A, employee, annual, 2026, 1) is False
     assert await repo.deduct_balance(TENANT_A, employee, annual, 2027, 1) is False
     assert await repo.deduct_balance(TENANT_B, employee, annual, 2026, 1) is False
@@ -480,7 +462,6 @@ async def test_list_requests_filters_and_stable_pagination(
         end=date(2026, 11, 15),
     )
 
-    # Newest created first; equal transaction timestamps fall back to id desc.
     items, total = await repo.list_requests(
         TENANT_A, LeaveRequestFilters(employee_ids=[employee]), PageParams()
     )
@@ -501,7 +482,6 @@ async def test_list_requests_filters_and_stable_pagination(
     assert [row.id for row in page_one] == [second]
     assert [row.id for row in page_two] == [first]
 
-    # Overlap window: December 7 touches the second range's start.
     window, _ = await repo.list_requests(
         TENANT_A,
         LeaveRequestFilters(
@@ -513,7 +493,6 @@ async def test_list_requests_filters_and_stable_pagination(
     )
     assert [row.id for row in window] == [second]
 
-    # Unknown employee / empty scope matches nothing; tenant B sees nothing.
     assert await repo.list_requests(
         TENANT_A, LeaveRequestFilters(employee_ids=[uuid7()]), PageParams()
     ) == ([], 0)
@@ -525,7 +504,6 @@ async def test_list_requests_filters_and_stable_pagination(
         0,
     )
 
-    # Status filter is effective.
     await repo.transition_request(
         TENANT_A,
         third,

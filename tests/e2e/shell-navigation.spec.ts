@@ -1,11 +1,3 @@
-/**
- * App shell e2e — the grouped sidebar, collapse persistence, the mobile sheet
- * and the ⌘K palette, exercised against the real seeded dev users. The spec
- * proves the shell rules the feature pinned: role-gated destinations never
- * appear for a role that cannot open them, the active route is marked, and the
- * collapsed state survives a reload.
- */
-
 import { expect, test } from "@playwright/test";
 
 import { ADMIN_EMAIL, WORKER_EMAIL, uiLogin } from "./auth";
@@ -138,8 +130,6 @@ test.describe("shell navigation", () => {
   test("hides role-gated destinations from an employee", async ({ page }) => {
     await uiLogin(page, WORKER_EMAIL);
 
-    // The directory is manager+ only: no nav entry, no palette entry, and a
-    // direct visit bounces back to the dashboard instead of surfacing a 403.
     await expect(
       page.getByRole("link", { name: "Employees", exact: true }),
     ).toHaveCount(0);

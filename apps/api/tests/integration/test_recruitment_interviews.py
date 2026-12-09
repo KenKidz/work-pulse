@@ -1,25 +1,3 @@
-"""HTTP integration tests for recruitment interviews (T5).
-
-Every test drives the real router, service and PostgreSQL adapter through the
-shared session. The router clock is injected (`recruitment_api._now`), so
-stamps never depend on wall time.
-
-Covered here (`.ai/features/recruitment.md` → T5):
-
-- schedule → `201 scheduled` + `interview.scheduled` (identifiers only) +
-  PII-safe audit; update (reschedule/re-assign/re-note) and cancel with
-  `interview.cancelled`;
-- the assigned interviewer completes with feedback (`interview.completed`,
-  `rating`/`feedback_notes` stored, candidate stage unchanged), and the scoped
-  viewer sees only their own interviews/candidate detail;
-- pinned failures: `candidate_stage_conflict`, `interviewer_not_found`,
-  `interviewer_not_active`, `interview_not_scheduled`, `interview_not_found`,
-  denied roles (`403 recruitment_denied`), non-assignee `403`/`404`;
-- list filters (`candidate_id`, `job_id`, `status`, `mine`, `interviewer_id`,
-  `from`/`to`), clamped pagination and foreign filter ids `404`;
-- tenant isolation: B sees and touches nothing of A's.
-"""
-
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -265,7 +243,7 @@ async def test_interview_lifecycle_events_audit_and_scoping(
     assert [item["id"] for item in by_interviewer.json()["items"]] == [interview["id"]]
     assert [item["id"] for item in on_day.json()["items"]] == [interview["id"]]
     assert outside.json()["items"] == []
-    assert mine_hr.json()["items"] == []  # HR's employee link is not assigned
+    assert mine_hr.json()["items"] == []
     assert clamped.json()["page"]["page"] == 1
     assert clamped.json()["page"]["page_size"] == 100
 
@@ -300,7 +278,6 @@ async def test_interview_lifecycle_events_audit_and_scoping(
     assert body["completed_at"] is not None
     assert body["completed_at"].startswith("2026-10-23T12:00:00")
 
-    # The candidate's stage is unchanged (stage moves stay HR-driven).
     async with client_factory(_hr()) as hr:
         candidate_after = await hr.get(
             f"/api/v1/recruitment/candidates/{candidate['id']}"
@@ -364,7 +341,6 @@ async def test_interview_lifecycle_events_audit_and_scoping(
         "feedback_notes": "changed",
     }
 
-    # PII never reaches the bus or audit values.
     rendered = " ".join(str(row.payload) for row in outbox)
     rendered += " ".join(str(row.changes) for row in audit)
     for pii in (
@@ -428,7 +404,6 @@ async def test_interview_update_and_cancel(
     assert cancelled_body["notes"] == "Candidate requested a move"
     _assert_error(cancel_again, 409, "interview_not_scheduled")
 
-    # A cancelled interview cannot be completed by its (former) interviewer.
     async with client_factory(_manager(second["id"])) as manager:
         complete_cancelled = await manager.post(
             f"/api/v1/recruitment/interviews/{interview['id']}/complete",
@@ -527,7 +502,6 @@ async def test_interview_failures_and_denied_roles(
 
         scheduled = await _schedule(hr, interviewing["id"], interviewer["id"])
         interview_id = scheduled.json()["id"]
-        # HR has management standing but is not the assignee: 403.
         complete_hr = await hr.post(
             f"/api/v1/recruitment/interviews/{interview_id}/complete",
             json={"rating": 4},
@@ -603,7 +577,6 @@ async def test_interview_failures_and_denied_roles(
     _assert_error(unknown_job_filter, 404, "job_not_found")
     _assert_error(unknown_interviewer_filter, 404, "interviewer_not_found")
 
-    # Close the fixture's interview so the test leaves no scheduled state.
     async with client_factory(_hr()) as hr:
         cancelled = await hr.post(
             f"/api/v1/recruitment/interviews/{interview_id}/cancel", json={}

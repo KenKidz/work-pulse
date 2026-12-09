@@ -1,9 +1,3 @@
-/**
- * Shared 429/503 copy (Phase 7, ADR 0025). The mapping is cross-surface: any
- * feature helper that consults it renders the same sentence, and a raw server
- * message never reaches the UI for either failure.
- */
-
 import { createTranslator } from "use-intl";
 import { describe, expect, it } from "vitest";
 
@@ -23,7 +17,6 @@ function t(key: SharedApiErrorKey): string {
   return common(key);
 }
 
-/** The pairing `useApiErrorTranslator` provides in components. */
 function featureT(key: string): string {
   return key === "rateLimited" || key === "dependencyUnavailable"
     ? common(key)

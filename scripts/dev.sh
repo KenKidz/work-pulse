@@ -1,39 +1,16 @@
 #!/usr/bin/env bash
-# scripts/dev.sh — run the whole WorkPulse stack for browser testing.
-#
-# `make dev` is the one command that runs everything: the Makefile owns service
-# startup (PostgreSQL :5434, Redis, Kafka, ClickHouse, MinIO, Kafka Connect +
-# the CDC connector registration), Alembic migrations and seeding, then hands the
-# seven long-running processes to this script — the
-# FastAPI dev server (:8000), the Next.js dev server (:3000), the outbox relay,
-# the realtime consumer, the notifications consumer, the payroll worker and the
-# CDC projection sink (ADR 0012 / 0013 / 0015 / payroll T8 / CDC T4).
-#
-# Conventions (shared with tests/e2e/full-hop.sh):
-# - Readiness is deterministic, never sleeps: TCP accept for the two HTTP
-#   servers, the workers' pinned `*_started` log lines.
-# - The recorded PID is the process itself (`exec` in the launch subshell), and
-#   teardown is a bounded SIGTERM with a KILL fallback, applied recursively to
-#   process trees (pnpm and uvicorn --reload both spawn children).
-# - Keep the interpreter/PYTHONPATH/module triples below in sync with the
-#   Makefile's `dev-api` / `dev-relay` / `dev-realtime` / `dev-notifications` /
-#   `dev-payroll` / `dev-cdc-sink` targets — same commands.
-# - A process dying on its own stops the rest, with log tails on stderr.
 
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 API_DIR="$ROOT_DIR/apps/api"
 WEB_DIR="$ROOT_DIR/apps/web"
-# `uv run python` resolves to exactly this interpreter — used directly so the
-# recorded PID is the process itself (no wrapper to forward signals through).
 PYTHON="$API_DIR/.venv/bin/python"
 
 LOG_DIR="$(mktemp -d)"
 PIDS=()
 NAMES=()
 
-# --- output helpers ---------------------------------------------------------
 
 if [[ -t 1 ]]; then
   C_RESET=$'\033[0m'
@@ -62,8 +39,6 @@ tag_color() {
   esac
 }
 
-# Stream lines to the terminal behind a name tag and mirror them to a per-
-# process log file (the log is what the readiness waits grep).
 tag_lines() {
   local name="$1" log="$2" line
   local color
@@ -74,7 +49,6 @@ tag_lines() {
   done
 }
 
-# --- pre-flight -------------------------------------------------------------
 
 port_in_use() {
   (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
@@ -108,7 +82,6 @@ preflight() {
   done
 }
 
-# --- process management -----------------------------------------------------
 
 start() {
   local name="$1" dir="$2"
@@ -123,8 +96,6 @@ start() {
   NAMES+=("$name")
 }
 
-# Recursive teardown: children first, so a wrapper (pnpm, the uvicorn reloader)
-# never outlives the process that actually serves traffic.
 kill_tree() {
   local pid="$1" sig="$2" child
   for child in $(pgrep -P "$pid" 2>/dev/null || true); do
@@ -150,8 +121,6 @@ cleanup() {
     for i in "${!PIDS[@]}"; do
       kill_tree "${PIDS[$i]}" TERM
     done
-    # Watchdog: KILL after ~5s if a graceful stop stalls; the `wait` below
-    # returns (and reaps) as soon as each process exits either way.
     (
       sleep 5
       for i in "${!PIDS[@]}"; do
@@ -175,7 +144,6 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# --- readiness (deterministic, never sleeps) --------------------------------
 
 wait_for_line() {
   local name="$1" pid="$2" log="$3" pattern="$4"
@@ -209,11 +177,9 @@ wait_for_port() {
   done
 }
 
-# --- run --------------------------------------------------------------------
 
 preflight
 
-# Same commands as the Makefile's dev-* targets (see the header comment).
 start api "$API_DIR" \
   "$PYTHON" -m uvicorn app.main:app --reload --port 8000
 start web "$WEB_DIR" \
@@ -247,8 +213,6 @@ echo "  payroll   queued payroll runs -> calculated results"
 echo "  cdcsink   Debezium topics -> ClickHouse analytics projection"
 echo "dev: Ctrl+C stops everything"
 
-# Supervise: the first process to die stops the run (with its log tail in the
-# teardown dump), instead of leaving a half-stack behind.
 set +e
 while true; do
   wait -n "${PIDS[@]}"

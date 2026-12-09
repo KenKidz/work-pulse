@@ -1,17 +1,9 @@
-/**
- * LoginForm feature tests (AC11/AC13) — the generated api-client layer and
- * the Next.js router are mocked; the form, the error mapping and the
- * redirects are the real thing. Covers the happy path, the visible
- * `invalid_credentials` error state (stays on the page), client validation
- * and the already-authenticated redirect.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useGetCurrentUser, useLogin } from "@workpulse/api-client";
+import { useGetCurrentUser, useLogin } from "@workpulse/api-client/auth";
 import type { User } from "@workpulse/api-client/index.schemas";
 
 import { LoginForm } from "@/features/auth/components/LoginForm";
@@ -29,7 +21,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => routerMocks,
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/auth", () => ({
   getGetCurrentUserQueryKey: () => ["/api/v1/auth/me"],
   useGetCurrentUser: vi.fn(),
   useLogin: vi.fn(),
@@ -63,7 +55,6 @@ function renderForm() {
 beforeEach(() => {
   vi.clearAllMocks();
   wireMutation(useLogin, loginMutation);
-  // Signed out by default — the expected state on `/login`.
   wireQuery(useGetCurrentUser, authState(null));
 });
 

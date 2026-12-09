@@ -1,16 +1,3 @@
-/**
- * Employee documents e2e — the full hop across two roles (employee-documents
- * AC16): HR uploads a file through the real two-step presigned flow on the
- * employee detail, the employee sees it under "My documents" and downloads it
- * through a fresh presigned URL, then HR deletes it and both surfaces and the
- * direct download endpoint agree it is gone.
- *
- * Runs against the seeded dev database and the dev MinIO bucket (`make
- * check-e2e` brings both up). The document title is namespaced per run so a
- * retry never collides with a leftover from an interrupted earlier run; the
- * flow deletes its own document, so repeat runs start clean.
- */
-
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import {
@@ -23,7 +10,6 @@ import {
 
 const RUN = Date.now().toString(36);
 const TITLE = `E2E certification ${RUN}`;
-/** A future calendar date so the row proves a real expiry, never the badge. */
 const EXPIRY = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const EXPIRY_LABEL = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -33,14 +19,12 @@ const EXPIRY_LABEL = new Intl.DateTimeFormat('en-US', {
 }).format(new Date(`${EXPIRY}T00:00:00Z`));
 const FIXTURE = 'tests/e2e/fixtures/document.png';
 
-/** Radix selects render their options in a body portal once the trigger opens. */
 async function selectOption(page: Page, scope: Locator, label: string, option: string) {
   await scope.getByLabel(label).click();
   await page.getByRole('option', { name: option, exact: true }).click();
 }
 
 test('HR uploads, the employee downloads, HR deletes', async ({ browser, page }) => {
-  // --- HR uploads through the employee detail's Documents tab ---------------
   await uiLogin(page, HR_EMAIL);
   await page.goto(`/employees/${WORKER_EMPLOYEE_ID}`);
   await page.getByRole('tab', { name: 'Documents' }).click();
@@ -53,8 +37,6 @@ test('HR uploads, the employee downloads, HR deletes', async ({ browser, page })
   await selectOption(page, dialog, 'Category', 'Certification');
   await dialog.getByLabel('Expiry date').fill(EXPIRY);
 
-  // Capture the confirm call (the storage POST targets the MinIO bucket, so
-  // the filter pins the API origin and exact documents collection path).
   const confirmResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return (
@@ -76,11 +58,9 @@ test('HR uploads, the employee downloads, HR deletes', async ({ browser, page })
   await expect(hrRow).toContainText(EXPIRY_LABEL);
   await expect(hrRow.getByText('Expired')).toHaveCount(0);
 
-  // --- The employee sees it under "My documents" and downloads it -----------
   const workerContext = await browser.newContext();
   try {
     const workerPage = await workerContext.newPage();
-    // The download opens a new tab; close it so it never outlives the hop.
     workerContext.on('page', (popup) => {
       if (popup !== workerPage) void popup.close();
     });
@@ -108,12 +88,10 @@ test('HR uploads, the employee downloads, HR deletes', async ({ browser, page })
     const { url } = (await minted.json()) as { url: string };
     expect(url).toContain('127.0.0.1:9000');
 
-    // The presigned URL is the download: it resolves to the private object.
     const object = await workerContext.request.get(url);
     expect(object.status(), await object.text()).toBe(200);
     expect(object.headers()['content-type']).toContain('image/png');
 
-    // --- HR deletes it; both surfaces and a direct download agree -------------
     await expect(hrRow).toBeVisible();
     await hrRow.getByRole('button', { name: `Delete ${TITLE}` }).click();
     const deleteDialog = page.getByRole('dialog');

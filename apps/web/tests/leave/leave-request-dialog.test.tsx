@@ -1,15 +1,8 @@
-/**
- * LeaveRequestDialog — submit happy path, the pinned `409 leave_overlaps`
- * rendered as a visible field error (dialog stays open), and the local
- * date-order validation. The generated api-client is mocked; hooks, schema
- * and error mapping are the real thing.
- */
-
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useCreateLeaveRequest, useListLeaveTypes } from "@workpulse/api-client";
+import { useCreateLeaveRequest, useListLeaveTypes } from "@workpulse/api-client/leave";
 import { toast } from "sonner";
 
 import { LeaveRequestDialog } from "@/features/leave/components/LeaveRequestDialog";
@@ -27,15 +20,18 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/employees", () => ({
+  useGetCurrentEmployee: vi.fn(),
+  useListEmployees: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/leave", () => ({
   getListLeaveRequestsQueryKey: () => ["/api/v1/leave/requests"],
   getListLeaveBalancesQueryKey: () => ["/api/v1/leave/balances"],
   getListLeaveTypesQueryKey: () => ["/api/v1/leave/types"],
   useListLeaveRequests: vi.fn(),
   useListLeaveBalances: vi.fn(),
   useListLeaveTypes: vi.fn(),
-  useGetCurrentEmployee: vi.fn(),
-  useListEmployees: vi.fn(),
   useCreateLeaveRequest: vi.fn(),
   useApproveLeaveRequest: vi.fn(),
   useRejectLeaveRequest: vi.fn(),

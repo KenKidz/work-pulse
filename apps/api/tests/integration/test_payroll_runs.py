@@ -1,18 +1,3 @@
-"""HTTP integration tests for the payroll run lifecycle (T6).
-
-Drives the real router → service → Postgres adapter. The overtime/attendance/
-leave seam ports are deterministic fakes (`payroll_seams`): the overtime
-feature has not been built yet (P0). Covered:
-
-- closed-period and one-open-run guards (`409`);
-- finalize only from `calculated`, exactly-one-wins and immutability (`409`);
-- bonus guards (`payroll_employee_not_in_run`, finalized run);
-- HR view-only, employee/manager denied (`403`), tenant isolation (`404`);
-- correction-run supersession and audit entries;
-- `payroll.calculated` + `payslip.issued` envelopes in the outbox, validated
-  against their v1 contracts with no amounts.
-"""
-
 import asyncio
 import json
 from datetime import UTC, date, datetime
@@ -156,9 +141,6 @@ async def _payslip_statuses(session: AsyncSession, run_id: UUID) -> list[str]:
     return [row.status for row in rows]
 
 
-# --- create guards --------------------------------------------------------
-
-
 async def test_create_run_returns_queued_and_audits(
     client_factory: ClientFactory, session: AsyncSession
 ) -> None:
@@ -215,9 +197,6 @@ async def test_finalize_requires_a_calculated_run(
     _assert_error(response, 409, "payroll_run_not_calculated")
 
 
-# --- finalize -------------------------------------------------------------
-
-
 async def test_finalize_issues_payslips_emits_events_and_is_immutable(
     client_factory: ClientFactory,
     session: AsyncSession,
@@ -247,7 +226,6 @@ async def test_finalize_issues_payslips_emits_events_and_is_immutable(
         assert response.status_code == 200
         assert response.json()["status"] == "finalized"
 
-        # Finalized is terminal: every mutation is rejected with the pinned code.
         recalculate = await admin.post(f"/api/v1/payroll/runs/{run['id']}/recalculate")
         _assert_error(recalculate, 409, "payroll_run_finalized")
         bonus = await admin.post(
@@ -395,9 +373,6 @@ async def test_bonus_requires_a_calculated_employee_and_never_audits_amounts(
     assert "Q3 retention" not in encoded
 
 
-# --- recalculation and supersession ---------------------------------------
-
-
 async def test_correction_run_supersedes_the_prior_finalized_run(
     client_factory: ClientFactory,
     session: AsyncSession,
@@ -459,7 +434,6 @@ async def test_finalize_rolls_back_when_the_overtime_flip_is_short(
         run = (await admin.post("/api/v1/payroll/runs", json={"period": PERIOD})).json()
         await payroll_service.calculate_run(run["id"], NOW)
 
-    # The fresh session must see committed setup rows.
     await session.commit()
 
     short_flip = FakeOvertimeHoursPort()
@@ -523,15 +497,12 @@ async def test_concurrent_finalize_has_exactly_one_winner(
         run = (await admin.post("/api/v1/payroll/runs", json={"period": PERIOD})).json()
         await payroll_service.calculate_run(run["id"], NOW)
 
-    # The fresh sessions in the race must see committed setup rows.
     await session.commit()
 
     run_id = UUID(run["id"])
     session_factory = get_session_factory()
     overtime, attendance, leave_days = payroll_seams
 
-    # Hold the row lock so both attempts pass the status pre-check and queue
-    # on `transition_run`'s SELECT … FOR UPDATE; then release and let them race.
     blocker = session_factory()
     await blocker.execute(
         text("SELECT id FROM payroll_runs WHERE id = :id FOR UPDATE"),

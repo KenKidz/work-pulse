@@ -1,10 +1,3 @@
-"""Unit tests for the Performance role matrix (`.ai/security.md`, T4).
-
-Every capability row of `.ai/features/performance.md` → ## Roles & access is
-covered: allowed roles pass, every other role raises the pinned 403, and the
-never-self review rule refuses the actor's own employee id.
-"""
-
 from uuid import UUID
 
 import pytest
@@ -51,9 +44,6 @@ def test_other_roles_are_not_management(role: Role) -> None:
     assert is_management(identity(role=role)) is False
 
 
-# --- goals -------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     "role",
     [Role.EMPLOYEE, Role.MANAGER, Role.HR, Role.ADMIN, Role.SUPER_ADMIN],
@@ -66,9 +56,6 @@ def test_finance_may_not_manage_goals() -> None:
     with pytest.raises(PerformanceDeniedError) as exc:
         ensure_can_manage_goals(identity(role=Role.FINANCE))
     _assert_denied(exc)
-
-
-# --- reviews -----------------------------------------------------------------
 
 
 @pytest.mark.parametrize("role", [Role.MANAGER, Role.HR, Role.ADMIN, Role.SUPER_ADMIN])
@@ -85,7 +72,6 @@ def test_employee_and_finance_may_not_run_reviews(role: Role) -> None:
 
 @pytest.mark.parametrize("role", [Role.MANAGER, Role.HR, Role.ADMIN, Role.SUPER_ADMIN])
 def test_never_self_review_even_for_management(role: Role) -> None:
-    """`employee_id` equal to the actor's own link is `403` in every review role."""
     with pytest.raises(PerformanceDeniedError) as exc:
         ensure_can_run_reviews(identity(role=role, employee_id=EMPLOYEE), EMPLOYEE)
     _assert_denied(exc)
@@ -110,13 +96,9 @@ def test_manager_may_nominate_only_on_their_own_review() -> None:
 @pytest.mark.parametrize("role", [Role.EMPLOYEE, Role.FINANCE])
 @pytest.mark.parametrize("is_author", [False, True])
 def test_employee_and_finance_may_not_nominate(role: Role, is_author: bool) -> None:
-    """A stale author flag never grants a role that cannot author reviews."""
     with pytest.raises(PerformanceDeniedError) as exc:
         ensure_can_nominate(identity(role=role), is_author=is_author)
     _assert_denied(exc)
-
-
-# --- skill catalog and employee skills ---------------------------------------
 
 
 @pytest.mark.parametrize("role", MANAGEMENT_ROLES)
@@ -145,12 +127,8 @@ def test_finance_may_not_record_skills() -> None:
     _assert_denied(exc)
 
 
-# --- feedback ----------------------------------------------------------------
-
-
 @pytest.mark.parametrize("role", ALL_ROLES)
 def test_subject_never_sees_feedback(role: Role) -> None:
-    """Subject wins over every other standing — no rating/comment leak."""
     with pytest.raises(FeedbackAccessDeniedError) as exc:
         ensure_can_view_feedback(
             identity(role=role),
@@ -174,7 +152,6 @@ def test_author_sees_feedback(role: Role) -> None:
 
 @pytest.mark.parametrize("role", ALL_ROLES)
 def test_nominated_provider_sees_feedback(role: Role) -> None:
-    """Any role may be nominated, including Employee and Finance."""
     ensure_can_view_feedback(
         identity(role=role),
         is_author=False,
@@ -195,7 +172,6 @@ def test_hr_admin_super_admin_see_all_feedback(role: Role) -> None:
 
 @pytest.mark.parametrize("role", [Role.EMPLOYEE, Role.MANAGER, Role.FINANCE])
 def test_uninvolved_roles_are_denied_feedback(role: Role) -> None:
-    """A manager who neither authored nor was nominated has no standing."""
     with pytest.raises(PerformanceDeniedError) as exc:
         ensure_can_view_feedback(
             identity(role=role),
@@ -207,7 +183,6 @@ def test_uninvolved_roles_are_denied_feedback(role: Role) -> None:
 
 
 def test_subject_flag_cannot_be_masked_by_another_employee_id() -> None:
-    """The subject check uses the review's subject, not the caller's role."""
     subject: UUID = EMPLOYEE
     with pytest.raises(FeedbackAccessDeniedError):
         ensure_can_view_feedback(

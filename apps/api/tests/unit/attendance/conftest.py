@@ -1,9 +1,3 @@
-"""Shared fixtures: attendance services wired to in-memory fakes (no DB).
-
-`NOW` is the injected clock every test passes explicitly — the services never
-read the wall clock (`.ai/testing.md`: no wall-time assertions).
-"""
-
 from datetime import UTC, date, datetime, time
 from uuid import UUID
 
@@ -32,15 +26,14 @@ from tests.unit.outbox.fakes import RecordingEventOutbox
 
 TENANT_A = UUID("00000000-0000-4000-8000-00000000000a")
 TENANT_B = UUID("00000000-0000-4000-8000-00000000000b")
-USER = UUID("00000000-0000-4000-8000-000000000031")  # the acting user id
-ACTOR = UUID("00000000-0000-4000-8000-000000000002")  # its employee link
+USER = UUID("00000000-0000-4000-8000-000000000031")
+ACTOR = UUID("00000000-0000-4000-8000-000000000002")
 REPORT = UUID("00000000-0000-4000-8000-000000000003")
 OTHER = UUID("00000000-0000-4000-8000-000000000004")
 LOCATION = UUID("00000000-0000-4000-8000-00000000000c")
 LOCATION_B = UUID("00000000-0000-4000-8000-00000000000d")
 HCMC = "Asia/Ho_Chi_Minh"
 
-# NOW = 2026-09-24 12:00 UTC = 19:00 in Asia/Ho_Chi_Minh.
 NOW = datetime(2026, 9, 24, 12, 0, tzinfo=UTC)
 TODAY = date(2026, 9, 24)
 
@@ -52,11 +45,6 @@ def identity(
     employee_id: UUID | None = ACTOR,
     actor_id: UUID = USER,
 ) -> Identity:
-    """The acting user (`actor_id`) plus its optional employee link.
-
-    The user id and the employee id are deliberately different values: the
-    identity the services consume carries both (ADR 0004 swap).
-    """
     return Identity(
         tenant_id=tenant_id,
         actor_id=actor_id,
@@ -116,9 +104,6 @@ def shift_service(
         locations=LocationService(repo=location_repo, audit=audit),
         audit=audit,
     )
-
-
-# --- seeding helpers ---------------------------------------------------------
 
 
 def seed_employee(
@@ -182,7 +167,6 @@ def seed_leave_coverage(
     employee_id: UUID = ACTOR,
     workdays: tuple[date, ...] = (TODAY,),
 ) -> None:
-    """Mark approved-leave coverage (what the adapter resolves from ranges)."""
     for workday in workdays:
         repo.leave_days.add((tenant_id, employee_id, workday))
 

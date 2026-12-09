@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * Viewport breakpoint shared by the shell. `useSyncExternalStore` keeps the
- * server snapshot deterministic (desktop) so the first client render matches
- * the server markup — the value settles after hydration via matchMedia.
- *
- * The `MediaQueryList` is created lazily once and the subscribe/snapshot
- * callbacks are module-stable, so re-renders never churn the listener.
- */
-
 import { useSyncExternalStore } from "react";
 
 const MOBILE_BREAKPOINT = 768;

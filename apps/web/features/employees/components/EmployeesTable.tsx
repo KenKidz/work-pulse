@@ -1,16 +1,9 @@
 "use client";
 
-/**
- * Employees list — filter toolbar (`q`, department, position, location,
- * status, manager), status chips, result count, pagination and row navigation
- * to the detail page. Loading/empty/error states per the pinned AC12. The
- * create action lives in the page header (`NewEmployeeButton`). Client leaf.
- */
-
 import { cn } from "cn";
 import { CircleAlert, Search, Users } from "lucide-react";
 import Link from "next/link";
-import { useGetCurrentEmployee } from "@workpulse/api-client";
+import { useGetCurrentEmployee } from "@workpulse/api-client/employees";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 
@@ -54,11 +47,6 @@ export const ANY = "any";
 
 type FilterOption = { id: string; label: string };
 
-/**
- * Filter bar. Clearing a filter must drop the parameter (`undefined`), never
- * send `null`: the generated client only omits undefined and serializes null
- * as the literal string "null" → the API 422s on enum/UUID parsing.
- */
 function FiltersRow({
   params,
   onChange,
@@ -216,7 +204,6 @@ function FiltersRow({
   );
 }
 
-/** Page size for the employees list query (pickers use their own). */
 export const EMPLOYEES_PAGE_SIZE = 20;
 
 export function EmployeesTable() {
@@ -226,9 +213,6 @@ export function EmployeesTable() {
     page: 1,
     page_size: EMPLOYEES_PAGE_SIZE,
   });
-  // The search box state — fed to the query through useDebouncedValue so a
-  // typed query costs one list request on a 300 ms pause, not one per
-  // keystroke. Typing resets the page immediately; only the API call waits.
   const [searchInput, setSearchInput] = useState("");
   const debouncedSearch = useDebouncedValue(searchInput);
 
@@ -236,8 +220,6 @@ export function EmployeesTable() {
   const listResponse = employeesQuery.data;
   const employees = listResponse && listResponse.status === 200 ? listResponse.data.items : [];
   const page = listResponse && listResponse.status === 200 ? listResponse.data.page : null;
-  // The typed value, not the debounced one, so Clear appears on the first
-  // keystroke; only the request itself waits for the pause.
   const hasFilters = Boolean(
     searchInput ||
     params.department_id ||
@@ -247,8 +229,6 @@ export function EmployeesTable() {
     params.manager_id,
   );
 
-  // Label maps include archived org rows so historical/archived assignments
-  // still resolve; the filter selects keep non-archived options only.
   const { user } = useAuth();
   const showManagerFilter = user.role !== "manager";
   const directoryQuery = useEmployeeDirectory();
@@ -308,9 +288,6 @@ export function EmployeesTable() {
         `${employee.first_name} ${employee.last_name}`.trim(),
       ]),
     );
-    // A manager's own employee is not in the reports-only list, yet every row's
-    // manager_id points at them. Merge the signed-in employee so the column
-    // resolves instead of reading "—" for every report.
     const me = meQuery.data?.status === 200 ? meQuery.data.data : null;
     if (me !== null) {
       names.set(me.id, `${me.first_name} ${me.last_name}`.trim());
@@ -324,7 +301,6 @@ export function EmployeesTable() {
   }
 
   function change(next: Partial<ListEmployeesParams>) {
-    // The q input goes through the debounce; selects commit directly.
     if ("q" in next) {
       setSearchInput(next.q ?? "");
       setParams((current) => (current.page === 1 ? current : { ...current, page: 1 }));
@@ -502,7 +478,6 @@ export function EmployeesTable() {
   );
 }
 
-/** `Alice Adams` → `AA` for the avatar fallback. */
 function initials(firstName: string, lastName: string): string {
   return `${firstName[0] ?? ""}${lastName[0] ?? ""}`.toUpperCase();
 }

@@ -1,20 +1,9 @@
-/**
- * ShiftsPanel feature tests — the generated api-client layer is mocked; hooks
- * and the form dialogs are the real thing. Covers: bare-array render, denied
- * query (403) document state, create flow, and the pinned visible server
- * errors (`shift_scope_taken` 409, `shift_time_invalid` 422).
- */
-
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  useListShifts,
-  useCreateShift,
-  useUpdateShift,
-  useListLocations,
-} from "@workpulse/api-client";
+import { useListLocations } from "@workpulse/api-client/organizations";
+import { useListShifts, useCreateShift, useUpdateShift } from "@workpulse/api-client/shifts";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { toast } from "sonner";
 
@@ -27,16 +16,25 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/attendance", () => ({
   getGetAttendanceBoardQueryKey: () => ["/api/v1/attendance/board"],
   getListAttendanceRecordsQueryKey: () => ["/api/v1/attendance/records"],
+}));
+
+vi.mock("@workpulse/api-client/employees", () => ({
   getGetCurrentEmployeeQueryKey: () => ["/api/v1/employees/me"],
-  getListShiftsQueryKey: () => ["/api/v1/shifts"],
+}));
+
+vi.mock("@workpulse/api-client/organizations", () => ({
   getListDepartmentsQueryKey: () => ["/api/v1/departments"],
   getListPositionsQueryKey: () => ["/api/v1/positions"],
   getListLocationsQueryKey: () => ["/api/v1/locations"],
-  useListShifts: vi.fn(),
   useListLocations: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/shifts", () => ({
+  getListShiftsQueryKey: () => ["/api/v1/shifts"],
+  useListShifts: vi.fn(),
   useCreateShift: vi.fn(),
   useUpdateShift: vi.fn(),
 }));
@@ -215,7 +213,6 @@ describe("ShiftsPanel", () => {
       await screen.findByText(/A shift already exists for this location scope/i),
     ).toBeInTheDocument();
 
-    // Closing and reopening clears stale input and server error.
     await user.click(screen.getByRole("button", { name: /cancel/i }));
     await user.click(screen.getByRole("button", { name: /new shift/i }));
     expect(screen.getByLabelText("Name")).toHaveValue("");

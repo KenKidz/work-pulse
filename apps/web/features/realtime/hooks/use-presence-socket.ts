@@ -1,20 +1,5 @@
 "use client";
 
-/**
- * Hand-written WebSocket client for `WS /api/v1/realtime/board`. Frames are
- * not in OpenAPI — they mirror `contracts/realtime/board.v1.json`.
- *
- * Application frames patch the same Query-cache entry the REST snapshot uses
- * (`realtimeBoardQueryKey`), so server data never leaves the cache. A delta
- * whose `date` differs from the snapshot makes the client refetch instead of
- * patching (midnight rollover); no snapshot yet (REST still loading) resyncs
- * too. Delivery is at-most-once and every upsert is a full row, so redelivery
- * is harmless; a dropped socket reconnects with backoff and the server's
- * first frame after the handshake is always a fresh snapshot. The protocol
- * has no client→server frames in v1 (connection health is uvicorn's WS
- * ping/pong).
- */
-
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { apiBaseUrl } from "@workpulse/api-client/mutator/custom-fetch";
 import { useEffect, useRef, useState } from "react";
@@ -30,21 +15,18 @@ import type {
 
 export type PresenceSocketStatus = "connecting" | "live" | "unavailable";
 
-/** Injectable for tests; production builds the browser's WebSocket. */
 export type SocketFactory = (url: string) => WebSocket;
 
 const RETRY_BASE_MS = 1_000;
 const RETRY_MAX_MS = 15_000;
 const ACTIVITY_CAP = 20;
 
-/** `http(s)://host` → `ws(s)://host/api/v1/realtime/board` (cookie handshake). */
 export function realtimeBoardSocketUrl(): string {
   const url = new URL("/api/v1/realtime/board", apiBaseUrl());
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.toString();
 }
 
-/** The customFetch response shape the generated query caches. */
 type BoardResponse = { data: RealtimeBoardSnapshot; status: 200; headers: Headers };
 
 export function usePresenceSocket({
@@ -56,8 +38,6 @@ export function usePresenceSocket({
 }) {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<PresenceSocketStatus>("connecting");
-  // Latest factory without making it an effect dependency: an inline callback
-  // must not tear the socket down on every render.
   const factoryRef = useRef<SocketFactory | undefined>(socketFactory);
   useEffect(() => {
     factoryRef.current = socketFactory;
@@ -84,8 +64,6 @@ export function usePresenceSocket({
         const url = realtimeBoardSocketUrl();
         next = factoryRef.current ? factoryRef.current(url) : new WebSocket(url);
       } catch {
-        // Constructing the socket itself failed — treat like a dropped
-        // connection: keep the REST snapshot and retry with backoff.
         setStatus("unavailable");
         scheduleRetry();
         return;
@@ -101,8 +79,6 @@ export function usePresenceSocket({
         if (frame !== null) applyFrame(queryClient, frame);
       };
       next.onerror = () => {
-        // Browsers follow an error with a close event; the close handler
-        // owns the retry so a single failure cannot schedule twice.
         setStatus("unavailable");
       };
       next.onclose = () => {
@@ -124,9 +100,7 @@ export function usePresenceSocket({
         socket.onclose = null;
         try {
           socket.close();
-        } catch {
-          // Already closed — nothing to release.
-        }
+        } catch {}
       }
     };
   }, [enabled, queryClient]);
@@ -134,11 +108,6 @@ export function usePresenceSocket({
   return { status };
 }
 
-/**
- * Shape checks for every field the merge dereferences — unknown or malformed
- * frames are ignored, never applied, so a bad frame cannot throw inside the
- * message handler or corrupt the cache.
- */
 function parseFrame(raw: string): RealtimeFrame | null {
   let value: unknown;
   try {
@@ -190,11 +159,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-/**
- * Snapshot frames replace the cache entry; `presence.upsert` frames merge the
- * full row, take the server's recounted counts verbatim and prepend the
- * activity entry (deduplicated, capped) so redelivery is harmless.
- */
 function applyFrame(queryClient: QueryClient, frame: RealtimeFrame): void {
   if (frame.type === "snapshot") {
     queryClient.setQueryData(realtimeBoardQueryKey, {
@@ -207,15 +171,11 @@ function applyFrame(queryClient: QueryClient, frame: RealtimeFrame): void {
 
   const current = queryClient.getQueryData<BoardResponse>(realtimeBoardQueryKey);
   if (current === undefined || current.data.date !== frame.date) {
-    // No snapshot to patch against, or the workday rolled under us: resync.
     void invalidateRealtimeBoard(queryClient);
     return;
   }
 
   if (frame.reason === "leave_approved") {
-    // An approved leave changes presence (the row and the recounted buckets)
-    // but is not an attendance transition: the activity rail stays untouched
-    // (ADR 0014, board contract activity enum).
     queryClient.setQueryData(realtimeBoardQueryKey, {
       ...current,
       data: {
@@ -263,7 +223,6 @@ function upsertRow(rows: PresenceRow[], row: PresenceRow): PresenceRow[] {
   return next;
 }
 
-/** Strip the frame discriminator — the REST body is the same payload. */
 function snapshotBody(frame: RealtimeSnapshotFrame): RealtimeBoardSnapshot {
   return {
     date: frame.date,

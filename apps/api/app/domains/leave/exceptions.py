@@ -1,14 +1,3 @@
-"""Domain errors — one subclass per pinned error code/status.
-
-Codes and statuses are pinned in `.ai/features/leave.md`
-(## API contract → "Pinned error codes"). Messages are static strings and never
-echo leave dates, reason or decision-note text (`.ai/security.md`).
-
-`EmployeeNotActiveError` is a cross-domain shared stable code with one class per
-domain (attendance already owns its copy) — deliberate, so every domain owns its
-errors; no shared error class is introduced.
-"""
-
 from app.shared.errors import WorkPulseError
 
 
@@ -53,8 +42,6 @@ class EmployeeNotActiveError(WorkPulseError):
 
 
 class LeaveRequestNotFoundError(WorkPulseError):
-    """Unknown, cross-tenant or out-of-scope request — existence is not leaked."""
-
     status_code = 404
     code = "leave_request_not_found"
 

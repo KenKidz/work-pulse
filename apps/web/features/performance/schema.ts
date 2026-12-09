@@ -1,13 +1,3 @@
-/**
- * Form schemas for the performance workspace (react-hook-form + zod). The
- * server remains the authority — these mirror the pinned contract in
- * `.ai/features/performance.md`: goal title 1..200, description up to 2,000, an
- * optional real calendar `due_date` (past dates are valid), progress 0..100;
- * review period up to 50, rating 1..5, strengths/improvements up to 2,000 and
- * at most 10 nominated providers; skill name up to 100, description/note up to
- * 500 and proficiency 1..5. Factories take the translated validation copy.
- */
-
 import { z } from "zod";
 
 import { isCalendarDate } from "./dates";
@@ -37,10 +27,8 @@ export type PerformanceValidationKey =
 
 type PerformanceValidation = (key: PerformanceValidationKey) => string;
 
-/** The sentinel a Radix Select uses for "the actor's own employee record". */
 export const SELF_EMPLOYEE = "self";
 
-/** Select values stay strings in the form; submit converts them once. */
 export const REVIEW_RATINGS = ["1", "2", "3", "4", "5"] as const;
 export const PROFICIENCIES = ["1", "2", "3", "4", "5"] as const;
 export const NO_RATING = "";
@@ -72,8 +60,6 @@ export function goalFormSchema(t: PerformanceValidation) {
         (value) => value === "" || (/^\d{4}-\d{2}-\d{2}$/.test(value) && isCalendarDate(value)),
         t("dueDateInvalid"),
       ),
-    // A cleared number input arrives as ""; like the job openings form, the
-    // schema coerces it to 0 — the pinned default for a new goal.
     progress_pct: z.coerce
       .number({ message: t("progressRequired") })
       .int(t("progressInt"))
@@ -84,11 +70,6 @@ export function goalFormSchema(t: PerformanceValidation) {
 
 export type GoalFormValues = z.infer<ReturnType<typeof goalFormSchema>>;
 
-/**
- * One schema for create and edit. `employee_id` is hidden (but still present)
- * when editing and ignored on submit; `rating` is empty until the author picks
- * one, and only an edit sends the evaluative fields.
- */
 export function reviewFormSchema(t: PerformanceValidation) {
   return z.object({
     employee_id: z.string().trim().uuid(t("employeeInvalid")),
@@ -124,7 +105,6 @@ export function skillFormSchema(t: PerformanceValidation) {
 
 export type SkillFormValues = z.infer<ReturnType<typeof skillFormSchema>>;
 
-/** Create attaches a skill; edit keeps the row's skill and only changes level/note. */
 export function employeeSkillFormSchema(t: PerformanceValidation) {
   return z.object({
     skill_id: z.string().trim().uuid(t("skillRequired")),

@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * The shared day-count strip: six independent numbers (a person can be present
- * and late at once), one hairline card, no nested boxes. Used by the dashboard
- * and the attendance board so the same numbers never render two different ways.
- *
- * Values stay ink except the exceptions — late and absent — because a normal
- * state does not need a signal (workpulse-ui §6, N3).
- */
-
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "cn";
@@ -29,7 +20,6 @@ type CountField = {
   testId: string;
 };
 
-/** One source of truth for the strip order, labels, tones and loading layout. */
 export const BOARD_COUNT_FIELDS: readonly CountField[] = [
   { dataKey: "present", labelKey: "present", testId: "count-present" },
   { dataKey: "remote", labelKey: "remote", testId: "count-remote" },
@@ -73,12 +63,6 @@ function CountCell({ label, value, valueClassName, testId }: CountCellProps) {
   );
 }
 
-/**
- * Counts respond to their own width, not the viewport: the same strip is a
- * six-up band on the dashboard and a three-up block beside the check-in panel
- * on the attendance board. Keep the footer in both states so the loading
- * placeholder cannot shift the layout.
- */
 function CountsFrame({ children, note }: { children: ReactNode; note?: ReactNode }) {
   const t = useTranslations("attendance.counts");
   return (
@@ -100,14 +84,7 @@ function CountsFrame({ children, note }: { children: ReactNode; note?: ReactNode
   );
 }
 
-export function BoardCountsStrip({
-  counts,
-  note,
-}: {
-  counts: BoardCountsShape;
-  /** Extra line in the footer, e.g. the dashboard's snapshot cadence. */
-  note?: ReactNode;
-}) {
+export function BoardCountsStrip({ counts, note }: { counts: BoardCountsShape; note?: ReactNode }) {
   const t = useTranslations("attendance.counts");
 
   return (
@@ -125,7 +102,6 @@ export function BoardCountsStrip({
   );
 }
 
-/** Stable-height placeholder for the strip's first paint. */
 export function BoardCountsPlaceholder({ note }: { note?: ReactNode }) {
   const t = useTranslations("attendance.counts");
 

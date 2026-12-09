@@ -1,9 +1,3 @@
-"""Shared fixtures for the Recruitment domain unit tests (no database, no broker).
-
-`NOW` is the injected clock every test passes explicitly — the service never
-reads the wall clock (`.ai/testing.md`: no wall-time assertions).
-"""
-
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -41,7 +35,7 @@ from tests.unit.recruitment.fakes import (
 
 TENANT_A = UUID("00000000-0000-4000-8000-00000000000a")
 TENANT_B = UUID("00000000-0000-4000-8000-00000000000b")
-USER = UUID("00000000-0000-4000-8000-000000000031")  # the acting user id
+USER = UUID("00000000-0000-4000-8000-000000000031")
 EMPLOYEE = UUID("00000000-0000-4000-8000-000000000002")
 OTHER_EMPLOYEE = UUID("00000000-0000-4000-8000-000000000005")
 
@@ -50,9 +44,7 @@ POSITION = UUID("00000000-0000-4000-8000-0000000000e1")
 LOCATION = UUID("00000000-0000-4000-8000-0000000000f1")
 OTHER_DEPARTMENT = UUID("00000000-0000-4000-8000-0000000000d2")
 
-# NOW = 2026-10-23 12:00 UTC — the pinned clock for every mutation test.
 NOW = datetime(2026, 10, 23, 12, 0, tzinfo=UTC)
-# The default interview slot used by the service/HTTP tests.
 INTERVIEW_AT = datetime(2026, 10, 25, 9, 0, tzinfo=UTC)
 
 
@@ -63,7 +55,6 @@ def identity(
     employee_id: UUID | None = EMPLOYEE,
     actor_id: UUID = USER,
 ) -> Identity:
-    """The acting user (`actor_id`) plus its optional employee link."""
     return Identity(
         tenant_id=tenant_id,
         actor_id=actor_id,
@@ -134,9 +125,6 @@ def service(
     )
 
 
-# --- seeding helpers ---------------------------------------------------------
-
-
 def seed_job(
     repo: FakeRecruitmentRepo,
     *,
@@ -149,7 +137,6 @@ def seed_job(
     status: JobStatus = JobStatus.DRAFT,
     created_at: datetime = CREATED_AT,
 ) -> Job:
-    """Insert a job directly — only for states no service path has produced."""
     job = Job(
         id=uuid7(),
         tenant_id=tenant_id,
@@ -209,7 +196,6 @@ def seed_candidate(
     rejected_from: CandidateRejectedFrom | None = None,
     created_at: datetime = CREATED_AT,
 ) -> Candidate:
-    """Insert a candidate directly — only for states no service path produced."""
     candidate = Candidate(
         id=uuid7(),
         tenant_id=tenant_id,
@@ -272,7 +258,6 @@ def seed_interview(
     feedback_notes: str | None = None,
     created_at: datetime = CREATED_AT,
 ) -> Interview:
-    """Insert an interview directly — only for states no service path produced."""
     interview = Interview(
         id=uuid7(),
         tenant_id=tenant_id,

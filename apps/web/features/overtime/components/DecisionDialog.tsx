@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * The shared decision dialog for both overtime steps — manager approve,
- * HR verify, and reject from either step. The server routes the optional note
- * to `manager_note` or `hr_note` from the observed source state; the dialog
- * only collects it. A `403` here is the server refusing self-decision and is
- * rendered in place, keeping the row context visible. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";

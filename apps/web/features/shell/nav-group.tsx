@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * One sidebar nav section. Client leaf: labels come from the `nav` namespace,
- * the active item is the longest-prefix match computed once by `AppSidebar`,
- * and a click closes the mobile sheet so the destination is visible. Expanded
- * rows keep a 44px touch target on mobile (`min-h-11`) and the dense 32px row
- * from `md` up; the collapsed rail falls back to the primitive's icon size and
- * exposes the label through a tooltip.
- */
-
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 

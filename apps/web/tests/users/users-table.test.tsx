@@ -1,12 +1,3 @@
-/**
- * UsersTable feature tests (AC12) — the generated api-client layer, the auth
- * context and the employee picker are mocked; hooks, error mapping, table
- * states and the dialogs are the real thing. Covers loading/empty/error,
- * filters (with the drop-not-null regression), pagination, the admin-only
- * guard redirect, the deactivate confirm (incl. the pinned `last_admin`
- * error) and the activate row action.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -19,7 +10,7 @@ import {
   useListUsers,
   useResetUserPassword,
   useUpdateUser,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/users";
 import type { User } from "@workpulse/api-client/index.schemas";
 import { toast } from "sonner";
 
@@ -52,11 +43,12 @@ vi.mock("@/features/employees/hooks/use-employees", () => ({
   useEmployees: vi.fn(),
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  // Query keys used by the feature invalidation helpers.
-  getListUsersQueryKey: () => ["/api/v1/users"],
+vi.mock("@workpulse/api-client/auth", () => ({
   getGetCurrentUserQueryKey: () => ["/api/v1/auth/me"],
-  // Hooks.
+}));
+
+vi.mock("@workpulse/api-client/users", () => ({
+  getListUsersQueryKey: () => ["/api/v1/users"],
   useListUsers: vi.fn(),
   useCreateUser: vi.fn(),
   useUpdateUser: vi.fn(),
@@ -107,7 +99,6 @@ const mockUseEmployees = vi.mocked(useEmployees);
 const activateUser = vi.fn<(variables: unknown) => Promise<unknown>>();
 const deactivateUser = vi.fn<(variables: unknown) => Promise<unknown>>();
 
-/** All list calls carrying the table's page size (shared mocked hook). */
 function tableCalls() {
   return vi
     .mocked(useListUsers)
@@ -233,8 +224,6 @@ describe("UsersTable", () => {
       expect(useListUsers).toHaveBeenCalledWith(expect.objectContaining({ q: "adm" })),
     );
 
-    // The committed query only ever saw the final value — no per-keystroke
-    // requests for "a" or "ad" on the way there.
     const committed = tableCalls()
       .map((params) => params?.q)
       .filter((q) => q !== undefined);
@@ -242,8 +231,6 @@ describe("UsersTable", () => {
   });
 
   it("clearing a filter drops the parameter instead of sending null (422 regression)", async () => {
-    // The generated client serializes null as the literal "null" query value;
-    // the API 422s parsing it, so "All statuses" must omit `active`.
     const user = userEvent.setup();
     renderTable();
 
@@ -363,8 +350,6 @@ describe("UsersTable", () => {
     renderTable();
     await user.click(await screen.findByRole("button", { name: "Activate gone@workpulse.test" }));
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("This user no longer exists."),
-    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("This user no longer exists."));
   });
 });

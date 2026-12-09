@@ -1,11 +1,3 @@
-"""AC3 + the roles matrix — role enforcement at the HTTP edge, fail-closed
-session handling.
-
-Role tests inject an explicit identity through the `get_identity` dependency
-override; the fail-closed tests leave the real session resolver in place (no
-override) so the cookie → session → user path runs for real.
-"""
-
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -50,7 +42,7 @@ async def test_non_manage_roles_cannot_create(
         )
 
     for response in (department, position, location):
-        assert response.status_code == 403  # AC7
+        assert response.status_code == 403
         assert response.json()["error"]["code"] == "forbidden"
 
 
@@ -110,8 +102,6 @@ async def test_hr_create_and_admin_archive(client_factory: ClientFactory) -> Non
     assert archived.status_code == 200
 
 
-# --- fail-closed session handling (no override: the real resolver runs) -------
-
 PROTECTED_REQUESTS = [
     ("GET", "/api/v1/departments", None),
     ("GET", "/api/v1/positions", None),
@@ -150,7 +140,6 @@ PROTECTED_REQUESTS = [
 async def test_unusable_sessions_are_401_on_every_protected_route(
     client_factory: ClientFactory, session: AsyncSession
 ) -> None:
-    """AC3: missing / unknown / expired session → `401 unauthenticated`."""
     user = await PostgresUserRepository(session).add(
         TENANT_A,
         uuid7(),
@@ -182,7 +171,6 @@ async def test_unusable_sessions_are_401_on_every_protected_route(
 async def test_dev_identity_headers_alone_no_longer_authenticate(
     client_factory: ClientFactory,
 ) -> None:
-    """AC14: the retired dev-identity headers carry no authority."""
     headers = {
         "X-Tenant-Id": str(TENANT_A),
         "X-Actor-Id": str(USER),

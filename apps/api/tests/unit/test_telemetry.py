@@ -1,9 +1,3 @@
-"""Shared telemetry unit tests (feature rule 5, ADR 0023).
-
-Covers W3C id formats, route-template normalization, bounded metric labels,
-exposition names and the structlog trace/log correlation processor.
-"""
-
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -33,8 +27,6 @@ from app.shared.telemetry import (
     trace_ids,
 )
 
-# Derived from the module's label policy so a change there cannot silently
-# drift away from what is recorded and asserted.
 _ALL_ALLOWED_LABELS = (
     set(HTTP_REQUEST_LABELS)
     | set(HTTP_IN_FLIGHT_LABELS)
@@ -64,8 +56,6 @@ def _labels_in(text: str) -> set[str]:
     labels: set[str] = set()
     for family in text_string_to_metric_families(text):
         for sample in family.samples:
-            # `le` is the histogram bucket boundary added by the exposition
-            # format, not a label this code defines.
             labels.update(name for name in sample.labels if name != "le")
     return labels
 
@@ -103,12 +93,6 @@ def test_route_template_uses_the_matched_template_not_the_raw_path() -> None:
 
 
 def test_included_router_uses_the_effective_prefixed_template() -> None:
-    """FastAPI keeps the router-relative path on `scope["route"]`.
-
-    The effective context carries the include prefix; the metric label must
-    use `/api/v1/employees/{employee_id}`, not `/employees/{employee_id}` and
-    never the concrete UUID.
-    """
 
     class _RouterRelativeRoute:
         path = "/employees/{id}"
@@ -209,7 +193,6 @@ def test_worker_metrics_use_bounded_labels(telemetry: Telemetry) -> None:
 
 
 def test_circuit_breaker_metrics_use_bounded_labels(telemetry: Telemetry) -> None:
-    """T2: state is one-hot; rejections/transitions carry closed vocabularies."""
     telemetry.set_circuit_breaker_state("minio", "half_open")
     telemetry.record_circuit_breaker_rejected("minio")
     telemetry.record_circuit_breaker_transition("minio", "open")
@@ -238,7 +221,6 @@ def test_circuit_breaker_metrics_use_bounded_labels(telemetry: Telemetry) -> Non
 
 
 def test_rate_limit_metrics_use_bounded_labels(telemetry: Telemetry) -> None:
-    """T6: throttle and fail-open counts carry the closed `tier` vocabulary."""
     telemetry.record_rate_limit_throttled("auth")
     telemetry.record_rate_limit_fail_open("mutation")
 
@@ -255,7 +237,6 @@ def test_rate_limit_metrics_use_bounded_labels(telemetry: Telemetry) -> None:
 def test_metric_labels_never_include_identifiers_or_pii(
     telemetry: Telemetry,
 ) -> None:
-    """Only the contract's bounded labels ever reach Prometheus."""
     telemetry.record_http_request(
         method="POST",
         route="/api/v1/attendance/check-in",
@@ -295,7 +276,6 @@ def test_trace_context_processor_is_a_noop_outside_a_span() -> None:
 
 
 def test_domains_do_not_import_telemetry_libraries() -> None:
-    """Architecture rule 3: telemetry lives in `app/shared`, never domains."""
     domains = Path(__file__).resolve().parents[2] / "app" / "domains"
     forbidden = ("opentelemetry", "prometheus_client")
     offenders = [

@@ -1,26 +1,23 @@
-/**
- * The dashboard's self-service rail: open-record state, balances, payslip and
- * the no-employee fallback. Queries are mocked at the generated boundary; the
- * card's shape and copy are the thing under test.
- */
-
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  useListAttendanceRecords,
-  useListLeaveBalances,
-  useListLeaveTypes,
-  useListMyPayslips,
-} from "@workpulse/api-client";
+import { useListAttendanceRecords } from "@workpulse/api-client/attendance";
+import { useListLeaveBalances, useListLeaveTypes } from "@workpulse/api-client/leave";
+import { useListMyPayslips } from "@workpulse/api-client/payroll";
 import type { User } from "@workpulse/api-client/index.schemas";
 
 import { MyDayCard } from "@/features/dashboard/components/MyDayCard";
 import { dayjs } from "@/lib/datetime";
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/attendance", () => ({
   useListAttendanceRecords: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/leave", () => ({
   useListLeaveBalances: vi.fn(),
   useListLeaveTypes: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/payroll", () => ({
   useListMyPayslips: vi.fn(),
 }));
 

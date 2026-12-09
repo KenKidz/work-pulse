@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * "My interviews" — the assigned interviewer's scoped view. Only rows whose
- * `interviewer_id` is the caller's employee link are listed (`mine=1`); the
- * candidate behind an interview gives the conversation its context, and the
- * assigned interviewer files the feedback that completes it. No management
- * actions (reschedule/cancel) are rendered here — the API is the authority.
- * Client leaf.
- */
-
 import { CalendarClock, CircleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -29,11 +20,7 @@ import {
 } from "@/components/ui/table";
 
 import { formatRecruitmentTimestamp } from "../dates";
-import {
-  interviewStatusVariant,
-  isForbiddenError,
-  organizationLabel,
-} from "../labels";
+import { interviewStatusVariant, isForbiddenError, organizationLabel } from "../labels";
 import {
   useInterviews,
   useRecruitmentCandidateDirectory,
@@ -43,7 +30,6 @@ import type { Interview, ListInterviewsParams } from "../types";
 import { InterviewFeedbackDialog } from "./InterviewFeedbackDialog";
 import { RecruitmentPagination } from "./RecruitmentPagination";
 
-/** Page size for the assigned-interview list query. */
 export const MY_INTERVIEWS_PAGE_SIZE = 20;
 
 export function MyInterviewsPanel() {
@@ -63,8 +49,7 @@ export function MyInterviewsPanel() {
   const candidateDirectory = useRecruitmentCandidateDirectory();
   const jobDirectory = useRecruitmentJobDirectory();
 
-  const interviews =
-    interviewsQuery.data?.status === 200 ? interviewsQuery.data.data.items : [];
+  const interviews = interviewsQuery.data?.status === 200 ? interviewsQuery.data.data.items : [];
   const page = interviewsQuery.data?.status === 200 ? interviewsQuery.data.data.page : null;
   const pageOutOfRange = page !== null && page.page > Math.max(page.total_pages, 1);
 
@@ -81,8 +66,8 @@ export function MyInterviewsPanel() {
       <div>
         <h2 className="text-base font-medium">My interviews</h2>
         <p className="text-sm text-muted-foreground">
-          Conversations assigned to you. File the feedback after the interview — the candidate&apos;s
-          stage stays with HR.
+          Conversations assigned to you. File the feedback after the interview — the
+          candidate&apos;s stage stays with HR.
         </p>
       </div>
 
@@ -117,10 +102,7 @@ export function MyInterviewsPanel() {
           </div>
         ) : interviews.length === 0 ? (
           <div className="p-4">
-            <EmptyState
-              icon={CalendarClock}
-              message={t("empty")}
-            />
+            <EmptyState icon={CalendarClock} message={t("empty")} />
             {pageOutOfRange ? (
               <div className="mt-3 flex justify-center">
                 <Button
@@ -135,13 +117,8 @@ export function MyInterviewsPanel() {
           </div>
         ) : (
           <>
-            <p className="px-4 py-2 text-xs text-muted-foreground sm:hidden">
-              {t("swipe")}
-            </p>
-            <Table
-              aria-label={t("label")}
-              containerLabel={t("containerLabel")}
-            >
+            <p className="px-4 py-2 text-xs text-muted-foreground sm:hidden">{t("swipe")}</p>
+            <Table aria-label={t("label")} containerLabel={t("containerLabel")}>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="pl-3">{t("columns.candidate")}</TableHead>
@@ -221,7 +198,9 @@ export function MyInterviewsPanel() {
               <RecruitmentPagination
                 page={page}
                 label="interviews"
-                onPageChange={(nextPage) => setParams((current) => ({ ...current, page: nextPage }))}
+                onPageChange={(nextPage) =>
+                  setParams((current) => ({ ...current, page: nextPage }))
+                }
               />
             )}
           </>

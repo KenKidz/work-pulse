@@ -1,35 +1,3 @@
-"""Use cases for the Leave domain — the only place its business logic lives.
-
-Rules implemented here (pinned in `.ai/features/leave.md`):
-
-- **State machine**: `PENDING → APPROVED | REJECTED | WITHDRAWN`; the three
-  targets are terminal. Every transition is an event + an audit entry, appended
-  to the transactional outbox and the audit log in the mutation's transaction
-  (ADR 0012).
-- **Own-only requesting**: the request's employee is always
-  `identity.employee_id`; a user without an employee link or a non-active
-  employee cannot submit (`404`/`409 employee_not_active`).
-- **Never self-approval**: the requester can never approve or reject their own
-  request (`403`), whatever their role. A manager can decide only direct
-  reports (`employee_facts.manager_id`); hr/admin/super_admin decide tenant-wide;
-  out-of-scope requests are `404` (existence is not leaked).
-- **Whole inclusive days**: `days = (end_date - start_date) + 1`.
-  `annual`/`unpaid` must start today or later; `sick` may start up to 7 days in
-  the past. Anything older is `409 leave_start_too_old`.
-- **Overlaps**: a new range intersecting an own `PENDING`/`APPROVED` request
-  (inclusive) is `409 leave_overlaps`; rejected/withdrawn ranges never block.
-- **Balances**: per `(tenant, employee, type, year of start_date)`.
-  `annual`/`sick` are checked at submit and re-checked at approve (early check
-  plus the repository's race-safe `used_days + :days <= entitlement_days`
-  UPDATE); `unpaid` never touches a balance. A balance never goes negative.
-- **Visibility**: own for `employee`/`finance`, self + direct reports for
-  `manager`, all for `hr`/`admin`/`super_admin` (## Roles & access).
-- **Clock**: every mutation takes `now` as its last parameter — the router is
-  the only wall-clock reader, and tests inject a fixed instant.
-- **PII**: `reason`/`decision_note` never reach logs, events or audit values;
-  audit records only a `"changed"` marker for those fields.
-"""
-
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -76,7 +44,7 @@ from app.shared.outbox import EventOutbox
 from app.shared.pagination import PageParams
 
 SICK_BACKDATE_DAYS = 7
-PII_CHANGED = "changed"  # audit marker: field changed, value deliberately absent
+PII_CHANGED = "changed"
 
 
 class LeaveService:
@@ -90,12 +58,9 @@ class LeaveService:
         self._audit = audit
         self._outbox = outbox
 
-    # --- mutations -----------------------------------------------------------
-
     async def create_request(
         self, identity: Identity, payload: LeaveRequestCreate, now: datetime
     ) -> LeaveRequest:
-        """Submit a request for the actor's employee link — always `PENDING`."""
         tenant_id = identity.tenant_id
         employee_id = identity.employee_id
         if employee_id is None:
@@ -112,8 +77,6 @@ class LeaveService:
             raise LeaveTypeNotFoundError()
 
         self._ensure_start_date_allowed(leave_type.code, payload.start_date, now)
-        # Serialize submits per employee while the overlap check and insert run:
-        # two concurrent submits must not both pass `find_overlapping`.
         if not await self._repo.lock_employee(tenant_id, employee_id):
             raise EmployeeNotFoundError()
         if await self._repo.find_overlapping(
@@ -164,7 +127,7 @@ class LeaveService:
             "status": {"old": None, "new": request.status.value},
         }
         if request.reason is not None:
-            changes["reason"] = PII_CHANGED  # PII: never the value
+            changes["reason"] = PII_CHANGED
         await self._audit.write(
             AuditEntryCreate(
                 tenant_id=tenant_id,
@@ -185,7 +148,6 @@ class LeaveService:
         payload: LeaveDecision,
         now: datetime,
     ) -> LeaveRequest:
-        """Approve a pending request, deducting the balance in the same transaction."""
         ensure_can_decide(identity)
         request = await self._decidable(identity, request_id)
         if request.status != LeaveRequestStatus.PENDING:
@@ -197,8 +159,6 @@ class LeaveService:
         if leave_type is None:  # pragma: no cover — FK + seeded types guarantee it
             raise LeaveTypeNotFoundError()
 
-        # Early, actionable refusal; the conditional UPDATE below is the
-        # race-safe backstop against concurrent draws.
         if leave_type.counts_against_balance:
             balance = await self._repo.get_or_create_balance(
                 tenant_id,
@@ -222,7 +182,6 @@ class LeaveService:
             decision_note=payload.decision_note,
         )
         if updated is None:
-            # A concurrent decision already won — never double-apply.
             raise LeaveNotPendingError()
 
         if leave_type.counts_against_balance and not await self._repo.deduct_balance(
@@ -232,7 +191,6 @@ class LeaveService:
             request.start_date.year,
             request.days,
         ):
-            # Raising rolls the transition back with the request transaction.
             raise LeaveInsufficientBalanceError()
 
         await self._outbox.append(
@@ -257,7 +215,7 @@ class LeaveService:
             "decided_by": {"old": None, "new": str(identity.actor_id)},
         }
         if updated.decision_note is not None:
-            changes["decision_note"] = PII_CHANGED  # PII: never the value
+            changes["decision_note"] = PII_CHANGED
         await self._audit.write(
             AuditEntryCreate(
                 tenant_id=tenant_id,
@@ -278,7 +236,6 @@ class LeaveService:
         payload: LeaveDecision,
         now: datetime,
     ) -> LeaveRequest:
-        """Reject a pending request — the balance is never touched."""
         ensure_can_decide(identity)
         request = await self._decidable(identity, request_id)
         if request.status != LeaveRequestStatus.PENDING:
@@ -319,7 +276,7 @@ class LeaveService:
             "decided_by": {"old": None, "new": str(identity.actor_id)},
         }
         if updated.decision_note is not None:
-            changes["decision_note"] = PII_CHANGED  # PII: never the value
+            changes["decision_note"] = PII_CHANGED
         await self._audit.write(
             AuditEntryCreate(
                 tenant_id=tenant_id,
@@ -336,14 +293,11 @@ class LeaveService:
     async def withdraw(
         self, identity: Identity, request_id: UUID, now: datetime
     ) -> LeaveRequest:
-        """Withdraw the actor's own `PENDING` request — no balance to restore."""
         tenant_id = identity.tenant_id
         request = await self._repo.get_request(tenant_id, request_id)
         if request is None:
             raise LeaveRequestNotFoundError()
         if identity.employee_id is None or request.employee_id != identity.employee_id:
-            # Visible standing but not the owner is a forbidden transition;
-            # an out-of-scope viewer must not learn the request exists.
             if not await self._visible(identity, request.employee_id):
                 raise LeaveRequestNotFoundError()
             raise ForbiddenError("Only the requester can withdraw a leave request")
@@ -390,8 +344,6 @@ class LeaveService:
         )
         return updated
 
-    # --- reads ---------------------------------------------------------------
-
     async def list_requests(
         self,
         identity: Identity,
@@ -402,7 +354,6 @@ class LeaveService:
         to_date: date | None = None,
         page: PageParams,
     ) -> LeaveRequestListPage:
-        """Paged requests scoped to the caller's visibility (## Roles & access)."""
         employee_ids = await self._list_scope(identity, employee_id)
         filters = LeaveRequestFilters(
             employee_ids=employee_ids,
@@ -414,14 +365,12 @@ class LeaveService:
         return LeaveRequestListPage(items=list(items), page=page.make_page(total))
 
     async def get_request(self, identity: Identity, request_id: UUID) -> LeaveRequest:
-        """Request detail; unknown, cross-tenant and out-of-scope are all `404`."""
         request = await self._repo.get_request(identity.tenant_id, request_id)
         if request is None or not await self._visible(identity, request.employee_id):
             raise LeaveRequestNotFoundError()
         return request
 
     async def list_types(self, identity: Identity) -> Sequence[LeaveType]:
-        """Seeded reference data, provisioned idempotently for the tenant."""
         return list(await self._repo.ensure_leave_types(identity.tenant_id))
 
     async def list_balances(
@@ -431,13 +380,10 @@ class LeaveService:
         employee_id: UUID | None = None,
         year: int | None = None,
     ) -> Sequence[LeaveBalance]:
-        """Balances in the caller's visibility scope, optionally by year."""
         employee_ids = await self._list_scope(identity, employee_id)
         return await self._repo.list_balances(
             identity.tenant_id, employee_ids=employee_ids, year=year
         )
-
-    # --- internals -----------------------------------------------------------
 
     @staticmethod
     def _leave_type(
@@ -459,7 +405,6 @@ class LeaveService:
             raise LeaveStartTooOldError()
 
     async def _decidable(self, identity: Identity, request_id: UUID) -> LeaveRequest:
-        """Fetch a request the caller may decide; never leaks out-of-scope ids."""
         request = await self._repo.get_request(identity.tenant_id, request_id)
         if request is None:
             raise LeaveRequestNotFoundError()
@@ -474,7 +419,6 @@ class LeaveService:
         return request
 
     async def _visible(self, identity: Identity, employee_id: UUID) -> bool:
-        """Whether the identity may see this employee's requests/balances."""
         if identity.role in (Role.EMPLOYEE, Role.FINANCE):
             return (
                 identity.employee_id is not None and employee_id == identity.employee_id
@@ -482,22 +426,15 @@ class LeaveService:
         if identity.role == Role.MANAGER:
             if identity.employee_id is None:
                 return False
-            # One source for the manager matrix: the same self + direct-reports
-            # scope `_list_scope` uses, so detail and list can never disagree.
             visible = await self._repo.visible_employee_ids(
                 identity.tenant_id, identity.employee_id
             )
             return employee_id in visible
-        return True  # hr / admin / super_admin
+        return True
 
     async def _list_scope(
         self, identity: Identity, employee_id: UUID | None
     ) -> Sequence[UUID] | None:
-        """Effective employee scope; `None` means unscoped (hr/admin/super_admin).
-
-        An explicit `employee_id` outside the caller's visibility is a `404`
-        (`employee_not_found`) — existence is not leaked.
-        """
         if identity.role in (Role.EMPLOYEE, Role.FINANCE):
             if identity.employee_id is None:
                 if employee_id is not None:

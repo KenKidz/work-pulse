@@ -1,21 +1,3 @@
-"""Unit tests for the Recruitment interview use cases (T5).
-
-No I/O: the service runs against `FakeRecruitmentRepo`, a recording audit writer
-and the recording outbox. Covered:
-
-- schedule on an `interviewing` candidate for an active employee → `scheduled`
-  + `interview.scheduled`, with interview notes audited as `"changed"`;
-- schedule/update/cancel are management-only; complete is assigned-interviewer
-  only (management non-assignee `403`, peer non-assignee `404`, no-standing
-  roles `403`);
-- wrong-state transitions (`candidate_stage_conflict`,
-  `interview_not_scheduled`), unknown/foreign ids and inactive interviewers;
-- update (reschedule/re-assign/re-note) and cancel with PII-safe audit values;
-- list scope (`mine`, forced manager scope), filters, inclusive date bounds,
-  foreign filter ids and pagination;
-- `CandidateDetail.interviews` is management-complete and interviewer-scoped.
-"""
-
 from datetime import datetime
 from uuid import UUID
 
@@ -107,7 +89,6 @@ async def test_schedule_emits_and_audits_without_pii(
     assert interview.notes == "Panel room 2"
     assert interview.rating is None
     assert repo.interviews[(TENANT_A, interview.id)] == interview
-    # The candidate row is locked for the stage check (concurrent-kind guard).
     assert "lock_candidate" in repo.calls
 
     assert len(outbox.envelopes) == 1
@@ -142,7 +123,6 @@ async def test_schedule_emits_and_audits_without_pii(
 async def test_schedule_allows_a_past_slot_and_a_closed_job(
     service: RecruitmentService, repo: FakeRecruitmentRepo
 ) -> None:
-    """Backfilled interviews and in-flight candidates on a closed job are legal."""
     repo.interviewers[(TENANT_A, EMPLOYEE)] = True
     closed = seed_job(repo, status=JobStatus.CLOSED)
     candidate = seed_candidate(
@@ -164,7 +144,6 @@ async def test_schedule_allows_a_past_slot_and_a_closed_job(
 async def test_completion_is_allowed_after_the_interviewer_is_terminated(
     service: RecruitmentService, repo: FakeRecruitmentRepo
 ) -> None:
-    """The conversation happened; only NEW assignments check active status."""
     _, candidate = await _interviewing_candidate(repo)
     interview = await schedule_interview(service, candidate.id)
 
@@ -279,7 +258,6 @@ async def test_complete_is_assigned_interviewer_only_and_does_not_move_stage(
     }
     assert "Strong systems answer" not in str(entry.changes)
 
-    # A second completion is a wrong-state transition, never a second event.
     with pytest.raises(InterviewNotScheduledError):
         await service.complete_interview(
             _manager(),
@@ -298,7 +276,6 @@ async def test_complete_permission_ladder(
     job, candidate = await _interviewing_candidate(repo)
     interview = await schedule_interview(service, candidate.id)
 
-    # HR with management standing but not the assignee: 403.
     with pytest.raises(RecruitmentDeniedError):
         await service.complete_interview(
             identity(role=Role.HR, employee_id=OTHER_EMPLOYEE),
@@ -306,7 +283,6 @@ async def test_complete_permission_ladder(
             InterviewFeedback(rating=4),
             NOW,
         )
-    # A peer manager who is not the assignee: 404 (existence is not leaked).
     with pytest.raises(InterviewNotFoundError):
         await service.complete_interview(
             _manager(OTHER_EMPLOYEE),
@@ -314,8 +290,6 @@ async def test_complete_permission_ladder(
             InterviewFeedback(rating=4),
             NOW,
         )
-    # Roles with no recruitment standing are refused even if they own an
-    # assignment (the security matrix's "Run recruitment" row).
     for role in (Role.EMPLOYEE, Role.FINANCE):
         with pytest.raises(RecruitmentDeniedError):
             await service.complete_interview(
@@ -336,7 +310,6 @@ async def test_complete_permission_ladder(
 async def test_complete_detects_a_concurrent_reassignment(
     service: RecruitmentService, repo: FakeRecruitmentRepo
 ) -> None:
-    """The guarded update includes the assignment, not just the state."""
     job, candidate = await _interviewing_candidate(repo)
     interview = await schedule_interview(service, candidate.id)
 
@@ -353,8 +326,6 @@ async def test_complete_detects_a_concurrent_reassignment(
         InterviewStatus.SCHEDULED
     )
 
-    # A management caller who was reassigned away gets the denied code, not a
-    # blanket wrong-state conflict.
     second = seed_interview(repo, candidate_id=candidate.id, job_id=job.id)
     repo.reassign_next_complete_to = OTHER_EMPLOYEE
     with pytest.raises(RecruitmentDeniedError):
@@ -408,17 +379,14 @@ async def test_update_reschedules_reassigns_and_audits(
     }
     assert changes["notes"] == "changed"
     assert "Moved to room 4" not in str(changes)
-    # The catalog has no `interview.updated` event: the audit is the trail.
     assert len(outbox.envelopes) == event_count
 
-    # An empty update is a no-op (no audit, no repository write).
     before = len(audit.entries)
     assert (
         await service.update_interview(identity(), interview.id, InterviewUpdate(), NOW)
     ).id == interview.id
     assert len(audit.entries) == before
 
-    # Re-assigning a terminated employee is refused.
     repo.interviewers[(TENANT_A, OTHER_EMPLOYEE)] = False
     with pytest.raises(InterviewerNotActiveError):
         await service.update_interview(
@@ -429,8 +397,6 @@ async def test_update_reschedules_reassigns_and_audits(
         )
     repo.interviewers[(TENANT_A, OTHER_EMPLOYEE)] = True
 
-    # A concurrent completion/cancellation turns the conditional update into
-    # the pinned wrong-state error.
     repo.lose_next_interview_transition = True
     with pytest.raises(InterviewNotScheduledError):
         await service.update_interview(
@@ -624,8 +590,6 @@ async def test_list_interviews_scope_filters_and_foreign_ids(
     )
     assert [item.id for item in on_day.items] == [first.id]
 
-    # Managers are always forced to their own assignments and may not pass the
-    # interviewer filter at all.
     own = await service.list_interviews(
         _manager(),
         candidate_id=None,
@@ -651,7 +615,6 @@ async def test_list_interviews_scope_filters_and_foreign_ids(
             page=page,
         )
 
-    # An account without an employee link has no "mine" slice (empty, not 403).
     no_link = await service.list_interviews(
         identity(role=Role.HR, employee_id=None),
         candidate_id=None,
@@ -666,7 +629,6 @@ async def test_list_interviews_scope_filters_and_foreign_ids(
     assert no_link.items == []
     assert no_link.page.total_items == 0
 
-    # Foreign/unknown filter ids are 404 with the entity's code.
     with pytest.raises(CandidateNotFoundError):
         await service.list_interviews(
             identity(),
@@ -752,7 +714,5 @@ async def test_candidate_detail_interviews_are_scoped(
     scoped = await service.get_candidate(_manager(), candidate.id)
     assert [item.id for item in scoped.interviews] == [own.id]
 
-    # A manager with no interview on this candidate is out of scope. Use an
-    # employee with no assignment (OTHER_EMPLOYEE is assigned `peer`).
     with pytest.raises(CandidateNotFoundError):
         await service.get_candidate(_manager(UNASSIGNED_EMPLOYEE), candidate.id)

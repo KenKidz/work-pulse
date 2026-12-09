@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * Create/edit dialog for a review — RHF + zod against the pinned
- * `ReviewCreate`/`ReviewUpdate` shapes. Create picks the subject and nominates
- * peers; edit adds the evaluative fields (rating 1–5, strengths, improvements)
- * and churns the nomination set while the review is still a draft. A failed
- * save keeps the dialog and the user's input, with the mapped server sentence
- * on the field that caused it. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -67,7 +58,6 @@ const NO_RATING_VALUE = "none";
 type ReviewFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `null` = create mode; a draft review = edit. */
   review: Review | null;
 };
 
@@ -118,8 +108,6 @@ export function ReviewFormDialog({ open, onOpenChange, review }: ReviewFormDialo
           fallbacks("employee", { id: review.employee_id.slice(-4) }),
         );
 
-  // Active, in-scope choices; a nomination that dropped out of the directory
-  // stays visible (with the localized id fallback) so the author can remove it.
   const activeProviderChoices = directory.pickerEmployees
     .filter(
       (employee) =>
@@ -229,7 +217,6 @@ export function ReviewFormDialog({ open, onOpenChange, review }: ReviewFormDialo
                     <Select
                       value={field.value}
                       onValueChange={(value) => {
-                        // The subject can never be their own peer provider.
                         field.onChange(value);
                         form.setValue(
                           "feedback_provider_ids",

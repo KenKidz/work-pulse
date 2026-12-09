@@ -65,8 +65,9 @@
 - `components/ui/` = shared shadcn primitives (generated into the repo, then
   owned); `hooks/` = cross-feature hooks; `lib/` = app utilities
   (`lib/datetime.ts` for dayjs).
-- All HTTP goes through the generated `@workpulse/api-client` — its mutator
-  owns the base URL and `ApiError`; never ad-hoc `fetch`/axios in components.
+- All HTTP goes through the generated `@workpulse/api-client/<tag>` modules
+  (with schemas from `@workpulse/api-client/index.schemas`) — its mutator owns
+  the base URL and `ApiError`; never ad-hoc `fetch`/axios in components.
 - Server data lives only in the TanStack Query cache, keyed
   `[feature, ...scope, params]`; mutations invalidate by key. No shadow copies
   in component state or stores.
@@ -102,68 +103,7 @@
 
 ### Presentation rules
 
-- **Card chrome by role:** data panels (a table, count board, activity feed,
-  check-in panel or shifts panel inside a bordered container) use
-  `rounded-md border-border shadow-none`; elevated cards (destination/link
-  cards, landing cards and reading cards) keep the `card.tsx` default
-  `rounded-xl shadow-sm`.
-- **List tables:** always pass `containerLabel` to `components/ui/table.tsx` and
-  render the `sm:hidden` “Swipe sideways to see every … field.” hint above it
-  (exemplar: `AttendanceRecordsTable.tsx:162-167`). Surfaces with a stacked
-  mobile row rendering instead of an overflow table drop the hint
-  (exemplar: `realtime/components/PresenceTable.tsx`).
-- **Bounded live lists:** an uncapped live board (command-center presence rows,
-  activity rail) bounds its scroll area — `max-h-[min(60dvh,36rem)]
-  overflow-y-auto` — instead of growing the page one row per employee. The
-  scroll region stays keyboard-reachable (`role="region"` + `aria-label` +
-  `tabIndex={0}` + focus outline; built into `table.tsx` through
-  `containerLabel`, replicated on custom rails). A bounded table passes
-  `containerClassName="max-h-… overflow-y-auto"` and `sticky` on `TableHeader`
-  (exemplar: `realtime/components/PresenceTable.tsx`).
-- **Row actions:** table actions use `className="min-h-11 sm:min-h-7"` on
-  `size="xs"` buttons (exemplar: `ShiftsPanel.tsx:157-158`).
-- **Filter controls:** use `w-full sm:w-…` so controls stack below `sm`
-  (exemplar: `AttendanceRecordsTable.tsx:63,71`).
-- **Dialog field pairs:** use `grid-cols-1 items-start gap-… sm:grid-cols-2`.
-  `items-start` is mandatory: a description or error message on only one field
-  makes that `FormItem` taller, and without it the sibling item stretches and
-  its label/control stack shifts down out of line.
-- **Field hints are tooltips:** explanatory copy about one field is passed to
-  `FormLabel` as `hint` and opens in a tooltip from a 24×24 info trigger beside
-  the label; never render it as an always-visible `FormDescription` line.
-  `FormMessage` errors stay inline below the control. Keep the hint text in the
-  DOM as the control's `aria-describedby` description, keep the trigger a real
-  button with an accessible name and no submit behaviour, and keep the label
-  row height unchanged (the trigger uses negative vertical margins). Dialog
-  intros stay in `DialogDescription`; guidance covering several fields stays
-  visible at group level. Exemplar: `JobFormDialog.tsx` (`Openings`, `Description`).
-- **Mono data labels:** employee codes and timezones use `font-mono`, which
-  resolves to Fira Code.
-- **One control language (Button / Input / Select / Textarea):** every
-  interactive control comes from `components/ui/` and keeps the shared spec —
-  `h-9` height, `rounded-md`, `text-sm`, `border-input shadow-xs` fields, one
-  focus ring (`ring-[3px] ring-ring/50`), `aria-invalid:border-destructive`,
-  `disabled:opacity-50`. Never raw `<button>/<input>/<select>/<textarea>`, and
-  never a feature-local copy of these metrics.
-- **Call-site `className` is layout-only:** choose `variant` + `size`;
-  `className` may add width, spacing or alignment (`w-full sm:w-48`, `ml-auto`,
-  `tabular-nums`) — never control metrics: no `h-*`, `size-*`, `rounded-*`,
-  `text-*`, `border-*`, shadow or ring classes (exemplar:
-  `DepartmentFormDialog.tsx:133,151`).
-- **Touch targets use the `11` unit (44px) — the one allowed metric
-  override:** `min-h-11` on wide controls (row actions `min-h-11 sm:min-h-7`,
-  see Row actions), `size="icon"` + `size-11` on icon buttons (exemplar:
-  `features/shell/nav-group.tsx`, `components/ui/sidebar.tsx`). Never a fixed
-  `h-…`/`size-…` fighting the `size` prop, and never a `rounded-*` override.
-- **Scrollbars:** the global thin treatment in `apps/web/app/globals.css`
-  (8px band, 4px `--input` pill thumb, transparent track) is the only one —
-  never per-surface `::-webkit-scrollbar` or `scrollbar-*` overrides. On
-  hover-capable pointers the thumb stays hidden at rest and
-  `components/scrollbar-hover.tsx` marks the scroller under the pointer or
-  holding focus with `data-scrollbar-active` to reveal it (Chromium does not
-  repaint a thumb from the scroller's own `:hover`). The reveal fades through
-  the registered `--scrollbar-thumb` property (200ms ease-out) because
-  scrollbar pseudo-elements do not animate their own background.
+Single source of truth: `.kilo/skills/workpulse-ui/SKILL.md` (loaded on-demand via `.agents/skills.json` for both Antigravity and Kilo Code). Do not duplicate control metrics, table/scrollbar rules, or card chrome here.
 
 - shadcn/ui: load the `shadcn` skill when adding, updating or debugging
   components in `components/ui/` or composing shadcn primitives.
@@ -248,6 +188,25 @@ Authoritative rules: `.ai/security.md`. The conventions that affect code:
 - Sensitive mutations write an audit entry via `app/shared/audit`.
 - Secrets only via environment variables — `.env` is gitignored, keep
   `.env.example` current.
+
+## Comments & documentation
+
+- `.ai/` (specs, ADRs, conventions, security) is the **single source of truth**
+  for domain rules, architecture, and product decisions — do not duplicate
+  documentation inside source files.
+- **Forbidden in code:** file/module header banners, class/function/method
+  docstrings and JSDoc blocks (`"""..."""`, `/** ... */`), multi-line (`>= 2`
+  lines) `#`/`//`/`/* */` comment blocks, decorative section dividers (`# ---`,
+  `// ---`), references to ADRs/specs/phases/ACs (`ADR 00xx`, `Decision #`,
+  `AC\d+`, `Phase \d`, `.ai/...`), and comments narrating what code does.
+- **Allowed:** tooling/runtime directives (`noqa`, `type: ignore`, `pyright:`,
+  `ruff:`, `pragma: no cover`, `fmt:`, `isort:`, `mypy:`, `pylint:`,
+  `eslint-disable`, `eslint-enable`, `@ts-*`, `/// <reference`,
+  `@vitest-environment`, `prettier-ignore`, `v8 ignore`, `istanbul ignore`,
+  `c8 ignore`, `#!`, `coding[:=]`, `Makefile` `##` help targets) and rare
+  single-line `why` comments for subtle non-obvious technical invariants.
+- Enforced automatically by `.agents/hooks/post-tool-lint.mjs` and
+  `.agents/hooks/stop-verify-gate.mjs`.
 
 ## Change hygiene
 

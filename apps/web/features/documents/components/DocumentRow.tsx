@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * One row in the Documents table: title and original filename, category,
- * expiry (with an expired badge), upload time and the row actions. Expiry is
- * display-only in v1 — a past date never blocks anything. Client leaf.
- */
-
 import { Download, Pencil, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 

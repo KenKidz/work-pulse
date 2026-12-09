@@ -1,11 +1,3 @@
-"""Outbox ORM model — the relay's entire world (ADR 0012).
-
-Append-only like `audit_entries`: producers only insert; the relay only marks
-`published_at` and its bookkeeping (`attempts`, `last_error`). Published rows
-are kept as the record of what went on the bus — pruning is a separate ops
-decision.
-"""
-
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -21,7 +13,6 @@ from app.infrastructure.postgres.base import Base
 class EventOutboxRow(Base):
     __tablename__ = "event_outbox"
     __table_args__ = (
-        # Relay poll: unpublished rows only, in UUIDv7 (insertion) order.
         Index(
             "ix_event_outbox_unpublished",
             "id",

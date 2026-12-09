@@ -1,27 +1,3 @@
-"""Postgres repository for the Performance domain (T4).
-
-Every statement carries `WHERE tenant_id = :tenant` first — tenant scoping
-lives here and nowhere else (`.ai/security.md`). Reads/writes expose the pinned
-wire shape (`schemas.py`); ORM rows never leave this module.
-
-Goal, review and provider transitions are conditional updates on the observed
-source state and return `None`/`False` when zero rows matched, so a concurrent
-editor's win surfaces as the pinned wrong-state error in the service. Feedback
-submission and provider replacement lock the review row (`FOR UPDATE`) so a
-`complete` and a late comment/churn serialize instead of interleaving. Unique
-constraint races map to the pinned `409`s inside this adapter — the service
-never pre-checks a race it cannot win.
-
-Skill archive/restore returns `changed=False` for the ADR 0007 no-op (already in
-the target state), so the service can return `200` without writing an audit
-entry. The catalog uniqueness spans archived rows, so restore never conflicts;
-renaming a skill in use is allowed (the documented divergence from the
-department rule).
-
-`_review` always attaches the nomination list; the subject-facing/provider
-shell serialization is the service's job (T6), not the repository's.
-"""
-
 from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Any
@@ -75,26 +51,18 @@ _EMPLOYEE_SKILL_COLUMNS = (
 
 
 def _goal(row: orm.Goal) -> Goal:
-    """ORM row → the pinned wire shape."""
     return Goal.model_validate(row)
 
 
 def _skill(row: orm.Skill) -> Skill:
-    """ORM row → the pinned wire shape."""
     return Skill.model_validate(row)
 
 
 def _feedback(row: orm.ReviewFeedback) -> ReviewFeedback:
-    """ORM row → the pinned wire shape."""
     return ReviewFeedback.model_validate(row)
 
 
 def _review(row: orm.Review, provider_ids: Sequence[UUID]) -> Review:
-    """ORM row + nominations → the pinned wire shape.
-
-    `feedback_provider_ids` is always a list here; the service sets it to
-    `None` for the subject-facing/provider shell serialization.
-    """
     return Review(
         id=row.id,
         employee_id=row.employee_id,
@@ -111,7 +79,6 @@ def _review(row: orm.Review, provider_ids: Sequence[UUID]) -> Review:
 
 
 def _employee_skill(row: Any) -> EmployeeSkill:
-    """A joined employee-skill row → the pinned wire shape."""
     return EmployeeSkill(
         skill_id=row.skill_id,
         skill_name=row.skill_name,
@@ -123,7 +90,6 @@ def _employee_skill(row: Any) -> EmployeeSkill:
 
 
 def _employee_skill_from_orm(row: orm.EmployeeSkill, skill_name: str) -> EmployeeSkill:
-    """An ORM employee-skill row plus its catalog name → the wire shape."""
     return EmployeeSkill(
         skill_id=row.skill_id,
         skill_name=skill_name,
@@ -135,12 +101,6 @@ def _employee_skill_from_orm(row: orm.EmployeeSkill, skill_name: str) -> Employe
 
 
 def _map_unique_violation(exc: IntegrityError) -> WorkPulseError | None:
-    """Map a performance unique-constraint race to the pinned domain error.
-
-    Asyncpg exposes the violated constraint/index name; the message fallback
-    keeps the mapping working for wrapped drivers. Anything else is not ours to
-    reinterpret — the caller re-raises it unchanged.
-    """
     haystack = getattr(exc.orig, "constraint_name", None) or str(exc.orig)
     if "uq_performance_skills_tenant_name" in haystack:
         return SkillNameTakenError()
@@ -156,7 +116,6 @@ class PostgresPerformanceRepository:
         self._session = session
 
     async def _flush_or_map_unique(self) -> None:
-        """Flush pending rows, mapping performance unique races to 409s."""
         try:
             await self._session.flush()
         except IntegrityError as exc:
@@ -164,8 +123,6 @@ class PostgresPerformanceRepository:
             if error is not None:
                 raise error from exc
             raise
-
-    # --- employee reads ------------------------------------------------------
 
     async def employee_facts(
         self, tenant_id: UUID, employee_id: UUID
@@ -216,8 +173,6 @@ class PostgresPerformanceRepository:
             identity_orm.User.id == user_id,
         )
         return (await self._session.execute(stmt)).scalar_one_or_none()
-
-    # --- goals ---------------------------------------------------------------
 
     async def create_goal(
         self,
@@ -376,12 +331,9 @@ class PostgresPerformanceRepository:
             return None
         return await self.get_goal(tenant_id, goal_id)
 
-    # --- reviews -------------------------------------------------------------
-
     async def _provider_map(
         self, tenant_id: UUID, review_ids: Sequence[UUID]
     ) -> dict[UUID, list[UUID]]:
-        """Nomination ids per review, keyed for response serialization."""
         if not review_ids:
             return {}
         stmt = (
@@ -489,8 +441,6 @@ class PostgresPerformanceRepository:
                         orm.Review.employee_id.in_(filters.visible_employee_ids)
                     )
             if filters.completed_only_employee_ids:
-                # The manager's own rows: completed only, so a draft review
-                # about the manager never reaches their surface.
                 grants.append(
                     and_(
                         orm.Review.employee_id.in_(filters.completed_only_employee_ids),
@@ -509,8 +459,6 @@ class PostgresPerformanceRepository:
                 conditions.append(or_(*grants))
 
         if filters.hidden_non_completed_employee_ids:
-            # Draft/terminal invisibility for every role, including a
-            # management-role subject whose list is otherwise unscoped.
             conditions.append(
                 ~and_(
                     orm.Review.employee_id.in_(
@@ -600,9 +548,6 @@ class PostgresPerformanceRepository:
         )
         removed = current - wanted_set
         if removed:
-            # Re-check under the row lock: a comment that committed after the
-            # service's pre-read still stands, so its provider cannot be
-            # removed (pinned `409 feedback_already_submitted`).
             filed = set(
                 (
                     await self._session.execute(
@@ -700,8 +645,6 @@ class PostgresPerformanceRepository:
             return None
         return await self.get_review(tenant_id, review_id)
 
-    # --- feedback ------------------------------------------------------------
-
     async def create_feedback(
         self,
         tenant_id: UUID,
@@ -726,8 +669,6 @@ class PostgresPerformanceRepository:
         if locked.employee_id == author_id:
             raise PerformanceDeniedError()
 
-        # Re-check the nomination under the same lock: a concurrent provider
-        # replacement must not leave a removed employee able to submit.
         nomination = (
             await self._session.execute(
                 select(orm.ReviewProvider.employee_id).where(
@@ -776,8 +717,6 @@ class PostgresPerformanceRepository:
         )
         rows = (await self._session.execute(stmt)).scalars()
         return [_feedback(row) for row in rows]
-
-    # --- skill catalog -------------------------------------------------------
 
     async def skill_name_taken(
         self, tenant_id: UUID, name: str, *, exclude_id: UUID | None = None
@@ -910,8 +849,6 @@ class PostgresPerformanceRepository:
         self, tenant_id: UUID, skill_id: UUID, *, now: datetime
     ) -> SkillArchiveResult | None:
         return await self._set_archived(tenant_id, skill_id, archived=False, now=now)
-
-    # --- employee skills -----------------------------------------------------
 
     async def record_employee_skill(
         self,

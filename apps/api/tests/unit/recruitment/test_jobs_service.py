@@ -1,17 +1,3 @@
-"""Unit tests for the Recruitment job use cases (T2).
-
-No I/O: the service runs against `FakeRecruitmentRepo`, a recording audit writer
-and the recording outbox. Covered:
-
-- create → `draft` + audit, no event (the first catalog job event is opened);
-- org-ref validation through the Organizations readers (their 404s propagate);
-- `draft → open → closed` with stamps, events and audit;
-- pinned wrong-state conflicts, including a lost conditional-update race;
-- edits only while `draft`/`open`; absent fields stay unchanged;
-- read visibility: management, interview-scoped managers, no-standing roles;
-- list filters (`status`, `q`, `department_id`) and clamped pagination.
-"""
-
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -65,7 +51,6 @@ async def test_create_job_is_draft_with_audit_and_no_event(
     assert job.closed_at is None
     assert repo.jobs[(TENANT_A, job.id)] == job
 
-    # Job creation is not a catalog event (the first job fact is `job.opened`).
     assert outbox.envelopes == []
     assert [entry.action for entry in audit.entries] == ["job.created"]
     changes = audit.entries[0].changes or {}
@@ -264,7 +249,6 @@ async def test_update_job_revalidates_supplied_refs_only(
     job = await create_job(service)
     departments.ids.clear()
 
-    # A title-only edit does not re-check references it did not touch.
     updated = await service.update_job(
         identity(), job.id, JobUpdate(title="Staff Engineer"), NOW
     )
@@ -290,12 +274,10 @@ async def test_get_job_scopes_by_role_and_assignment(
         with pytest.raises(RecruitmentDeniedError):
             await service.get_job(identity(role=role), job.id)
 
-    # A manager sees nothing without an interview assignment…
     manager = identity(role=Role.MANAGER)
     with pytest.raises(JobNotFoundError):
         await service.get_job(manager, job.id)
 
-    # …and exactly the assigned jobs once interviews exist.
     repo.visible_jobs[(TENANT_A, EMPLOYEE)] = {job.id}
     assert await service.get_job(manager, job.id) == job
 
@@ -342,7 +324,6 @@ async def test_list_jobs_filters_and_visibility(
     )
     assert [job.id for job in by_q.items] == [second.id]
 
-    # Manager with no assignment sees an empty page, not a denial.
     manager = identity(role=Role.MANAGER)
     empty = await service.list_jobs(
         manager, status=None, q=None, department_id=None, page=page

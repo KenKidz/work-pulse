@@ -1,10 +1,3 @@
-"""AC11 — no name, email or phone value appears in any log line of these flows.
-
-These flows log almost nothing, so this can pass trivially — it still fails the
-moment someone logs a value (spec Risk 6). The request middleware's log lines
-(`method`, `path`, `status_code`, correlation ids) are covered too.
-"""
-
 import json
 
 import structlog
@@ -19,7 +12,6 @@ PII_VALUES = ["Zorblax", "Qqweird", "pii-unique@example.test", "+84-555-0100"]
 
 
 async def test_employee_flows_log_no_pii(client_factory: ClientFactory) -> None:
-    # Force lazy loggers to resolve the capture config (cache_logger_on_first_use).
     structlog.configure(cache_logger_on_first_use=False)
 
     async with client_factory() as client:
@@ -49,8 +41,6 @@ async def test_employee_flows_log_no_pii(client_factory: ClientFactory) -> None:
                 json={"effective_date": "2026-09-01", "reason": "offboarding"},
             )
 
-    # The capture must actually see the request log lines — otherwise the PII
-    # assertions below would pass trivially (spec Risk 6).
     assert logs, "expected the request middleware to log each call"
     dumped = json.dumps(logs, default=str)
     for value in PII_VALUES:

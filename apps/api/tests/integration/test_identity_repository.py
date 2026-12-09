@@ -1,7 +1,3 @@
-"""Repository integration tests (T2): tenant scoping, global email uniqueness,
-session lookup/revocation, and the EmployeeLinkPort over real Postgres.
-"""
-
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
@@ -69,7 +65,6 @@ async def _add_user(
 
 
 async def _add_employee(session: AsyncSession, tenant_id: UUID) -> UUID:
-    """One employee of the tenant; returns its id (for the link port tests)."""
     departments = PostgresDepartmentRepository(session)
     positions = PostgresPositionRepository(session)
     locations = PostgresLocationRepository(session)
@@ -105,10 +100,9 @@ async def test_user_scoping_both_directions(
     user_b = await _add_user(users, TENANT_B, email="b@workpulse.test")
 
     assert (await users.get(TENANT_A, user_a.id)) is not None
-    assert (await users.get(TENANT_B, user_a.id)) is None  # A invisible to B
+    assert (await users.get(TENANT_B, user_a.id)) is None
     assert (await users.get(TENANT_A, user_b.id)) is None
 
-    # The credential projection (session resolution) is tenant-scoped too.
     assert (await users.get_credentials(TENANT_A, user_a.id)) is not None
     assert (await users.get_credentials(TENANT_B, user_a.id)) is None
 
@@ -130,8 +124,6 @@ async def test_email_is_globally_unique_across_tenants(
     assert await users.email_taken("other@workpulse.test") is False
     assert await users.email_taken("same@workpulse.test", exclude_id=first.id) is False
 
-    # Login's lookup is global on purpose (the account resolves the tenant)
-    # and returns the credential projection: wire user + password hash.
     found = await users.get_by_email("  SAME@WorkPulse.Test ")
     assert (
         found is not None
@@ -141,7 +133,6 @@ async def test_email_is_globally_unique_across_tenants(
     )
     assert await users.get_by_email("missing@workpulse.test") is None
 
-    # Global uniqueness (decision 7): the other tenant cannot reuse the email.
     with pytest.raises(UserEmailTakenError):
         await _add_user(users, TENANT_B, email="SAME@workpulse.test")
     await session.rollback()
@@ -156,7 +147,6 @@ async def test_list_filters_ordering_and_paging(
         users, TENANT_A, email="alan@workpulse.test", role=Role.EMPLOYEE, active=False
     )
 
-    # Default order: email ascending.
     items, total = await users.list(TENANT_A, UserFilters(), PageParams())
     assert total == 3
     assert [item.email for item in items] == [
@@ -165,7 +155,6 @@ async def test_list_filters_ordering_and_paging(
         "grace@workpulse.test",
     ]
 
-    # q — case-insensitive substring of exactly the email.
     by_q, total_q = await users.list(TENANT_A, UserFilters(q="GRACE"), PageParams())
     assert total_q == 1 and by_q[0] is not None
     assert by_q[0].email == "grace@workpulse.test"
@@ -233,11 +222,9 @@ async def test_employee_link_taken_and_port(
 
     link = PostgresEmployeeLink(session)
     assert await link.exists(TENANT_A, employee_id) is True
-    assert await link.exists(TENANT_B, employee_id) is False  # cross-tenant 404
+    assert await link.exists(TENANT_B, employee_id) is False
     assert await link.exists(TENANT_A, uuid7()) is False
 
-    # DB partial unique index backstop (`uq_users_tenant_employee`) rejects a
-    # concurrent second link to the same employee in the same tenant.
     with pytest.raises(EmployeeLinkTakenError):
         await _add_user(
             users,
@@ -283,23 +270,18 @@ async def test_session_lookup_expiry_revocation_and_tenant_scope(
         expires_at=NOW + TTL,
     )
 
-    # Lookup by the secret-derived key; expired and unknown rows are rejected.
     found = await sessions.get_by_token_hash("hash-valid", NOW)
     assert found is not None and found.id == valid.id and found.tenant_id == TENANT_A
     assert await sessions.get_by_token_hash("hash-expired", NOW) is None
     assert await sessions.get_by_token_hash("hash-unknown", NOW) is None
-    # An expired row is only rejected relative to `now` — never ambiguous.
     assert await sessions.get_by_token_hash("hash-expired", NOW - timedelta(days=1))
 
-    # Logout deletes by token hash and is idempotent.
     await sessions.delete("hash-valid")
     await sessions.delete("hash-valid")
     assert await sessions.get_by_token_hash("hash-valid", NOW) is None
 
-    # Revocation is tenant-scoped: all of A's user's remaining sessions go,
-    # B's survive.
     deleted = await sessions.delete_for_user(TENANT_A, user_a.id)
-    assert deleted == 2  # `hash-other` + `hash-expired`
+    assert deleted == 2
     assert await sessions.get_by_token_hash("hash-other", NOW) is None
     assert (
         await sessions.get_by_token_hash("hash-expired", NOW - timedelta(days=1))

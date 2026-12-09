@@ -1,5 +1,3 @@
-"""Unit tests for the uniform error shape (no I/O beyond an in-process app)."""
-
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request, Response
@@ -66,7 +64,6 @@ def test_malformed_json_body_returns_uniform_validation_error() -> None:
     body = response.json()
     assert set(body) == {"error"}
     assert body["error"]["code"] == "validation_error"
-    # Messages never echo field values.
     assert "not json" not in body["error"]["message"]
 
 
@@ -129,7 +126,6 @@ def test_circuit_open_error_maps_to_dependency_unavailable() -> None:
 
 
 def test_middleware_can_render_the_rate_limited_response() -> None:
-    """User middleware runs outside `ExceptionMiddleware` (T7 seam)."""
     app = FastAPI()
     register_error_handlers(app)
 

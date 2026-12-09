@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * ⌘K command palette trigger. The trigger and shortcut stay in the shell
- * chunk; the dialog body (and `cmdk`) loads on first open. The shortcut is
- * ignored while a text control owns the keystroke and during IME composition.
- */
-
 import { SearchIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
@@ -16,7 +10,6 @@ import { useHotkey } from "@/hooks/use-hotkey";
 
 const OPEN_COMMAND_PALETTE_EVENT = "workpulse:open-command-palette";
 
-/** Open the shell's command palette from another chrome control (e.g. mobile sheet). */
 export function requestOpenCommandPalette(): void {
   window.dispatchEvent(new CustomEvent(OPEN_COMMAND_PALETTE_EVENT));
 }

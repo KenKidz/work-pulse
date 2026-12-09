@@ -1,21 +1,3 @@
-"""CDC pipeline health probes for the sink's Prometheus target (T8, ADR 0024).
-
-The sink exposes operational gauges next to its throughput counters:
-
-- `workpulse_cdc_connector_state` — the Debezium connector/task state read from
-  the Kafka Connect REST API (one-hot over a closed state vocabulary);
-- `workpulse_cdc_slot_lag_bytes` — WAL retained by the PostgreSQL replication
-  slot (`pg_replication_slots`), the source-side backlog;
-- `workpulse_cdc_consumer_lag` — uncommitted offset lag per captured topic, the
-  sink-side backlog.
-
-Probes are independent and best-effort: a Connect REST/PG/Kafka hiccup is
-logged by category and never stops the sink (a metrics scrape is optional, the
-projection is not — ADR 0023 business rule 6). Labels are bounded identifiers
-(`connector`, `slot`, `topic`) and a closed state set; tenant/employee ids are
-never labels (feature rule 12 / ADR 0023 business rule 5).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -38,8 +20,6 @@ from app.shared.telemetry import (
 
 _log = get_logger("cdc_sink.health")
 
-#: The connector/task states Kafka Connect reports. Anything else — including
-#: an unreachable REST API — collapses to `UNKNOWN` so the label set is closed.
 CONNECTOR_STATES: tuple[str, ...] = (
     "UNASSIGNED",
     "RUNNING",
@@ -50,8 +30,6 @@ CONNECTOR_STATES: tuple[str, ...] = (
     "UNKNOWN",
 )
 
-#: Precedence when the connector and its tasks disagree: the most actionable
-#: failure state wins, then transitional states.
 _STATE_PRECEDENCE: tuple[str, ...] = (
     "FAILED",
     "RESTARTING",
@@ -66,13 +44,6 @@ _CONNECT_TIMEOUT_SECONDS = 5.0
 
 
 def connector_state_from_status(payload: Mapping[str, Any]) -> str:
-    """Collapse a Connect `/status` payload into one bounded state label.
-
-    A failed task makes the whole connector `FAILED` (the connector object can
-    still report `RUNNING` after a task crash). Transitional/stopped states are
-    surfaced when no failure is present; a well-formed all-running connector is
-    `RUNNING`.
-    """
     connector = payload.get("connector")
     connector_state = connector.get("state") if isinstance(connector, Mapping) else None
     task_states: list[Any] = []
@@ -98,7 +69,6 @@ def connector_state_from_status(payload: Mapping[str, Any]) -> str:
 def _fetch_connector_status(
     connect_url: str, connector_name: str, timeout: float
 ) -> Mapping[str, Any] | None:
-    """Read one connector status synchronously (called in a worker thread)."""
     url = f"{connect_url.rstrip('/')}/connectors/{connector_name}/status"
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:
@@ -114,7 +84,6 @@ async def fetch_connector_state(
     *,
     timeout: float = _CONNECT_TIMEOUT_SECONDS,
 ) -> str:
-    """The current connector state, or `UNKNOWN` when Connect cannot answer."""
     payload = await asyncio.to_thread(
         _fetch_connector_status, connect_url, connector_name, timeout
     )
@@ -124,13 +93,6 @@ async def fetch_connector_state(
 
 
 async def fetch_slot_lag_bytes(slot_name: str) -> int | None:
-    """WAL bytes retained at `slot_name`, or `None` when the slot is absent.
-
-    `restart_lsn` is the oldest WAL the slot still requires; the difference to
-    the current LSN is the source backlog a stopped/failed pipeline is
-    accumulating. A missing slot is not an error (it can be re-created by the
-    connector's snapshot procedure).
-    """
     async with get_session_factory()() as session:
         result = await session.execute(
             text(
@@ -146,8 +108,6 @@ async def fetch_slot_lag_bytes(slot_name: str) -> int | None:
 
 
 class _LagConsumer(Protocol):
-    """The `AIOKafkaConsumer` admin slice the lag probe needs."""
-
     def assignment(self) -> set[TopicPartition]: ...
 
     async def end_offsets(
@@ -160,13 +120,6 @@ class _LagConsumer(Protocol):
 async def fetch_consumer_lag(
     source: _LagConsumer, topics: Sequence[str]
 ) -> dict[str, int]:
-    """Sum uncommitted offset lag per captured topic.
-
-    The group's assignment is used when it has joined; before the first fetch
-    the probe falls back to each topic's first partition (the pipeline creates
-    one partition per table). A group with no committed offset yet is measured
-    from zero, which is the true backlog on a first start.
-    """
     partitions = [
         partition for partition in source.assignment() if partition.topic in topics
     ]
@@ -186,8 +139,6 @@ async def fetch_consumer_lag(
 
 
 class CdcHealthPoller:
-    """Periodic, best-effort probe loop behind the sink's metrics listener."""
-
     def __init__(
         self,
         *,
@@ -211,11 +162,9 @@ class CdcHealthPoller:
         self._stopping = asyncio.Event()
 
     def stop(self) -> None:
-        """Ask the loop to stop (idempotent, signal-handler safe)."""
         self._stopping.set()
 
     async def run(self) -> None:
-        """Poll until stopped; probe failures never escape the loop."""
         while not self._stopping.is_set():
             await self.poll_once()
             try:
@@ -226,7 +175,6 @@ class CdcHealthPoller:
                 continue
 
     async def poll_once(self) -> None:
-        """Run every probe once and publish the bounded gauges."""
         state = "UNKNOWN"
         try:
             state = await self._fetch_connector_state()

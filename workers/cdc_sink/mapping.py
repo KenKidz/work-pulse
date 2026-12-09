@@ -1,23 +1,3 @@
-"""Pure Debezium change → projection-row mapping for the CDC sink (T4).
-
-The sink consumes `workpulse.cdc.<table>` (one topic per captured table,
-`contracts/cdc/`) and lands the five ADR 0019 projection tables. This module is
-the whole translation layer: strict envelope parsing, Debezium wire decoding
-(epoch-day dates, decimal strings) and the projection's status/reference rules.
-
-It never touches I/O and never re-implements a domain rule that the OLTP row
-does not already carry (`.ai/features/change-data-capture.md` rule 5): the
-fattest mapping here is the overtime status projection (D6) and the leave-type
-code lookup (D7). Rows carry identifiers, dates, counts and state only — no
-names, emails, phones, notes or reasons have a field to land in
-(`.ai/security.md`).
-
-Malformed envelopes raise `CdcMappingError`; the consumer turns that into an
-ids-only, committed skip (same contract as the reports consumer). An unresolvable
-leave-type reference raises `UnknownLeaveTypeError`, which the consumer retries
-head-of-line before using the bounded `unknown` fallback.
-"""
-
 from __future__ import annotations
 
 import json
@@ -36,7 +16,6 @@ from app.domains.reports.schemas import (
     OvertimeFact,
 )
 
-#: Feature rule 4 / D8 — exactly the captured tables.
 CAPTURED_TABLES: tuple[str, ...] = (
     "employees",
     "employments",
@@ -47,18 +26,12 @@ CAPTURED_TABLES: tuple[str, ...] = (
 )
 
 CDC_TOPIC_PREFIX = "workpulse.cdc"
-#: Debezium's heartbeat topic (SMTs do not rewrite it) — subscription listener
-#: and the empty-snapshot readiness signal (D5).
 HEARTBEAT_TOPIC = f"__debezium-heartbeat.{CDC_TOPIC_PREFIX}"
 DATA_TOPICS: tuple[str, ...] = tuple(
     f"{CDC_TOPIC_PREFIX}.{table}" for table in CAPTURED_TABLES
 )
 LEAVE_TYPE_TOPIC = f"{CDC_TOPIC_PREFIX}.leave_types"
 
-#: The projection's overtime vocabulary (folds/spec D6). `included_in_payroll`
-#: is an OLTP-only terminal state: payroll's inclusion flip emits no event, so
-#: the fold never moved past `hr_verified`; the CDC row projects it the same
-#: way and the reports filter on `hr_verified`.
 _OVERTIME_STATUS_MAP = {
     "requested": "requested",
     "manager_approved": "manager_approved",
@@ -73,30 +46,20 @@ UNKNOWN_LEAVE_TYPE_CODE = "unknown"
 
 _OPS = frozenset({"c", "u", "d", "r", "t"})
 _EPOCH_DAY = date(1970, 1, 1)
-#: Debezium epoch-millisecond ceiling: 9999-12-31T23:59:59.999Z. Anything
-#: outside the representable `datetime` range is a malformed message, not a
-#: reason to crash the worker.
 _MAX_EPOCH_MILLIS = 253402300799999
-#: `fact_leave.approved_day_count` is `UInt32` (database/clickhouse/schema.sql).
 _MAX_APPROVED_DAY_COUNT = 4_294_967_295
 
 
 class CdcMappingError(ValueError):
-    """A captured change that cannot be mapped.
-
-    The message names the missing/invalid field only — never its value
-    (`.ai/security.md`).
-    """
+    pass
 
 
 class UnknownLeaveTypeError(CdcMappingError):
-    """A `leave_requests` row references a type the sink has not seen yet."""
+    pass
 
 
 @dataclass(frozen=True, slots=True)
 class Change:
-    """One parsed Debezium change envelope."""
-
     op: str
     table: str
     commit_ts: datetime
@@ -106,40 +69,26 @@ class Change:
 
     @property
     def dropped(self) -> bool:
-        """Delete/truncate ops never remove a projection row (rule 8)."""
         return self.op in ("d", "t")
 
     @property
     def snapshot_done(self) -> bool:
-        """Snapshot-complete evidence for the readiness fence (D5)."""
         return self.snapshot in (None, "false", "last")
 
 
 @dataclass(frozen=True, slots=True)
 class Heartbeat:
-    """A Debezium heartbeat — no row, but snapshot-complete evidence (D5)."""
-
     commit_ts: datetime
 
 
 @dataclass(frozen=True, slots=True)
 class LeaveType:
-    """One captured `leave_types` reference row."""
-
     tenant_id: UUID
     leave_type_id: UUID
     code: str
 
 
 class LeaveTypeBook:
-    """In-memory leave-type dictionary, warmed by the capture stream (D7).
-
-    Keyed by `(tenant_id, leave_type_id)` so a reference lookup can never cross
-    tenants even if an id were duplicated. The consumer applies every
-    `leave_types` change; the sink's main process replays the topic on restart
-    so a fresh dictionary is warm before requests arrive.
-    """
-
     def __init__(self) -> None:
         self._codes: dict[tuple[UUID, UUID], str] = {}
 
@@ -153,16 +102,7 @@ class LeaveTypeBook:
         return self._codes.get((tenant_id, leave_type_id))
 
 
-# --- Envelope parsing -----------------------------------------------------
-
-
 def parse_message(value: bytes | None) -> Change | Heartbeat | None:
-    """Decode one topic message.
-
-    Returns `None` for anything that is not a Debezium change/heartbeat (the
-    consumer skips it, ids-only). A structurally valid change with a captured
-    table is decoded strictly; a bad field raises `CdcMappingError`.
-    """
     try:
         payload = json.loads(value or b"")
     except (json.JSONDecodeError, UnicodeDecodeError, RecursionError):
@@ -172,7 +112,6 @@ def parse_message(value: bytes | None) -> Change | Heartbeat | None:
 
     source = payload.get("source")
     if source is None:
-        # Heartbeat values are `{"ts_ms": ...}` with no source/op (Debezium).
         ts_ms = payload.get("ts_ms")
         if isinstance(ts_ms, int) and not isinstance(ts_ms, bool):
             return Heartbeat(commit_ts=_from_epoch_millis(ts_ms))
@@ -197,11 +136,6 @@ def parse_message(value: bytes | None) -> Change | Heartbeat | None:
     before = _row_image(payload.get("before"), "before")
     if op in ("c", "r") and after is None:
         raise CdcMappingError("after is missing")
-    # `u` and `d` need only the post-image for the sink's upsert; Debezium may
-    # emit a null `before` (or a placeholder-filled one) when `column.include`
-    # filtering removes the replica-identity columns. Delete/truncate are
-    # dropped before mapping, so requiring `before` would only misclassify a
-    # real change as malformed.
     if op == "u" and after is None:
         raise CdcMappingError("after is missing")
 
@@ -226,9 +160,6 @@ def _snapshot(value: object) -> str | None:
         "true",
         "false",
         "last",
-        # Debezium 3.x initial/incremental snapshot markers. `first` and
-        # `last_in_data_collection` are still snapshot rows and must not flip
-        # readiness; only `last`/streaming/heartbeat are completion evidence.
         "first",
         "first_in_data_collection",
         "last_in_data_collection",
@@ -254,9 +185,6 @@ def _from_epoch_millis(value: int) -> datetime:
         raise CdcMappingError("ts_ms is not a date") from exc
 
 
-# --- Row decoding ---------------------------------------------------------
-
-
 def decode_employee(after: Mapping[str, Any]) -> EmployeeRow:
     return EmployeeRow(
         tenant_id=_uuid(after, "tenant_id"),
@@ -279,8 +207,6 @@ def decode_assignment(after: Mapping[str, Any]) -> AssignmentRow:
 
 
 def decode_attendance(after: Mapping[str, Any]) -> AttendanceFact:
-    # Dimension stamps stay null on the CDC path: attribution is resolved at
-    # query time from captured `dim_assignment` intervals (D3).
     return AttendanceFact(
         tenant_id=_uuid(after, "tenant_id"),
         attendance_id=_uuid(after, "id"),
@@ -313,11 +239,6 @@ def decode_leave(
     *,
     allow_unknown_type: bool = False,
 ) -> LeaveFact | None:
-    """One `fact_leave` row for an approved request; `None` for other states.
-
-    `approved` is terminal, so a non-approved image is simply not a fact — it
-    is not a delete and never removes a previously projected row.
-    """
     if _text(after, "status") != APPROVED_LEAVE_STATUS:
         return None
     tenant_id = _uuid(after, "tenant_id")
@@ -346,9 +267,6 @@ def decode_leave_type(after: Mapping[str, Any]) -> LeaveType:
         leave_type_id=_uuid(after, "id"),
         code=_text(after, "code"),
     )
-
-
-# --- Wire decoding --------------------------------------------------------
 
 
 def _uuid(row: Mapping[str, Any], field: str) -> UUID:

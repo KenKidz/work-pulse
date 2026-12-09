@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Create/edit dialog for a candidate — HR-entered intake on an open job, or
- * a contact-field edit. RHF + zod mirror the pinned `CandidateCreate` /
- * `CandidateUpdate` bounds; the server stays the authority and its codes map
- * back to the field that caused them. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -54,15 +47,10 @@ import type { Candidate, Job } from "../types";
 type CandidateFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `null` = intake (create) mode; a candidate = contact edit. */
   candidate: Candidate | null;
-  /** Jobs eligible for intake (`open`) — create mode only. */
   openJobs: Job[];
-  /** The job currently filtered in the pipeline, preselected when open. */
   initialJobId?: string;
-  /** Human job title for the read-only line in edit mode. */
   jobTitle?: string;
-  /** The job directory is still loading (create mode). */
   jobsPending?: boolean;
 };
 
@@ -93,9 +81,6 @@ export function CandidateFormDialog({
         ? openJobs[0]?.id
         : "";
 
-  // One schema for both modes: edit keeps the candidate's existing job id in
-  // the hidden form state (it is a valid uuid and never submitted), so the
-  // shared intake shape validates without a resolver cast.
   const form = useForm<CandidateCreateValues>({
     resolver: zodResolver(candidateCreateSchema((key) => validation(key))),
     defaultValues: {
@@ -109,9 +94,6 @@ export function CandidateFormDialog({
     },
   });
 
-  // The directory can finish loading after the dialog opened; once exactly one
-  // open job is known, preselect it instead of leaving intake blocked on a
-  // select the user has no real choice about.
   useEffect(() => {
     if (isEdit || openJobs.length !== 1) return;
     const jobId = openJobs[0]?.id;

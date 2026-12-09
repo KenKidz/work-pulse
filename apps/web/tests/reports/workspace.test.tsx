@@ -1,22 +1,18 @@
-/**
- * ReportsWorkspace — the four states, tab switching and filter → query-param
- * mapping. The generated api-client is mocked; the hooks, pivot and components
- * are the real thing (overtime/leave test pattern).
- */
-
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  useListDepartments,
+  useListLocations,
+  useListPositions,
+} from "@workpulse/api-client/organizations";
+import {
   useGetAttendanceReport,
   useGetHeadcountReport,
   useGetLeaveReport,
   useGetOvertimeReport,
-  useListDepartments,
-  useListLocations,
-  useListPositions,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/reports";
 
 import { ReportsWorkspace } from "@/features/reports/components/ReportsWorkspace";
 import type {
@@ -29,17 +25,20 @@ import type {
 
 import { apiError, renderWithClient, wireQuery } from "../leave/helpers";
 
-vi.mock("@workpulse/api-client", () => ({
-  useGetOvertimeReport: vi.fn(),
-  useGetAttendanceReport: vi.fn(),
-  useGetLeaveReport: vi.fn(),
-  useGetHeadcountReport: vi.fn(),
+vi.mock("@workpulse/api-client/organizations", () => ({
   useListDepartments: vi.fn(),
   useListPositions: vi.fn(),
   useListLocations: vi.fn(),
   getListDepartmentsQueryOptions: vi.fn(),
   getListPositionsQueryOptions: vi.fn(),
   getListLocationsQueryOptions: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/reports", () => ({
+  useGetOvertimeReport: vi.fn(),
+  useGetAttendanceReport: vi.fn(),
+  useGetLeaveReport: vi.fn(),
+  useGetHeadcountReport: vi.fn(),
 }));
 
 function queryState(payload: ReportPayload | null, overrides: Record<string, unknown> = {}) {

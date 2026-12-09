@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * Submit an overtime claim — one work date, decimal hours and an optional
- * reason (PII: visible only to the requester and deciders). Server errors map
- * back to the field that caused them (`409 overtime_work_date_in_future` /
- * `overtime_overlaps` → work date) and the dialog stays open so the claim can
- * be corrected. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -63,8 +55,6 @@ export function OvertimeRequestDialog({ open, onOpenChange }: OvertimeRequestDia
   const createRequest = useCreateOvertimeAction();
   const [rootError, setRootError] = useState<string | null>(null);
 
-  // The caller mounts the dialog fresh for every claim, so the empty defaults
-  // are the initial state.
   const form = useForm<OvertimeRequestFormValues>({
     resolver: zodResolver(overtimeRequestFormSchema((key) => validation(key))),
     defaultValues: EMPTY_VALUES,

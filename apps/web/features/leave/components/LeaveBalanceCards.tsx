@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * The actor's own leave balances — one cell per `(leave type, year)`.
- * Balances are lazily created by the first request for that year, so an
- * empty card invites the first request instead of pretending a default.
- * Client leaf.
- */
-
 import { CircleAlert, Wallet } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
@@ -44,12 +37,11 @@ export function LeaveBalanceCards() {
   const nameById = useMemo(() => new Map(types.map((type) => [type.id, type.name])), [types]);
 
   const rows = useMemo(() => {
-    const typeName = (balance: LeaveBalance) => nameById.get(balance.leave_type_id) ?? t("types.fallback");
+    const typeName = (balance: LeaveBalance) =>
+      nameById.get(balance.leave_type_id) ?? t("types.fallback");
     return [...balances].sort((a, b) => b.year - a.year || typeName(a).localeCompare(typeName(b)));
   }, [balances, nameById, t]);
 
-  // Accounts without an employee link cannot request leave, so a personal
-  // balance section would be noise (HR/admin inboxes still render below).
   if (employeeId === null) return null;
 
   return (
@@ -86,10 +78,7 @@ export function LeaveBalanceCards() {
       ) : rows.length === 0 ? (
         <Card className="gap-0 rounded-md border-border py-0 shadow-none">
           <div className="p-4">
-            <EmptyState
-              icon={Wallet}
-              message={t("balances.empty")}
-            />
+            <EmptyState icon={Wallet} message={t("balances.empty")} />
           </div>
         </Card>
       ) : (
@@ -103,10 +92,15 @@ export function LeaveBalanceCards() {
                 </dt>
                 <dd className="mt-1.5 text-3xl leading-none font-semibold tabular-nums">
                   {balance.remaining_days}
-                  <span className="ml-1 text-sm font-normal text-muted-foreground">{t("balances.daysLeft")}</span>
+                  <span className="ml-1 text-sm font-normal text-muted-foreground">
+                    {t("balances.daysLeft")}
+                  </span>
                 </dd>
                 <p className="mt-2 text-xs text-muted-foreground tabular-nums">
-                  {t("balances.usedOf", { used: balance.used_days, entitlement: balance.entitlement_days })}
+                  {t("balances.usedOf", {
+                    used: balance.used_days,
+                    entitlement: balance.entitlement_days,
+                  })}
                 </p>
               </div>
             ))}

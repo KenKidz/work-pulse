@@ -4,10 +4,13 @@ description: Run the verification gate and report what passed
 
 Verify the current change:
 
-1. Run `make check` (API pytest gate + web typecheck gate) and report the exact
-   result. If a gate fails, show the failing output and fix the cause — not the
-   test — unless the test itself is wrong, in which case say why in one
-   sentence. To isolate a single surface: `make check-api` / `make check-web`.
+1. Use tiered verification: run targeted domain/feature tests while iterating;
+   run `make check-fast` before finishing local work (add `make check-api` when
+   touching repositories, DB queries, or migrations); run `make check` for full
+   PR/CI proof. Report the exact result. If a gate fails, show the failing
+   output and fix the cause — not the test — unless the test itself is wrong,
+   in which case say why in one sentence. To isolate a single surface:
+   `make check-api` / `make check-api-fast` / `make check-web`.
 2. Run `git status --short` and `git diff --stat` to confirm only intended files
    changed. Flag anything unrelated.
 3. Against the relevant spec's acceptance criteria, mark which ones now hold and

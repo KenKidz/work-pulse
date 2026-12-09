@@ -1,18 +1,3 @@
-"""T3 unit tests — the realtime consumer loop against stubs (no I/O).
-
-The real `RealtimeConsumer` runs with an in-memory source and a recording
-publisher (`.ai/testing.md`): each message is published then committed, in
-order and exactly once per message; filtered (`attendance.late`,
-`employee.*`) and malformed messages are skipped without killing the loop,
-and the offset still advances past them; a raising publisher is swallowed
-ids-only and the offset advances too (the transient contract, proven for the
-write path's best-effort publish before the ADR 0013 swap); `stop()` ends the
-loop between messages with the in-flight one finished; fetch failures back
-off exponentially and never kill the loop; and `started` fires only after the
-first completed fetch round — the readiness signal the gate's log line waits
-on (never a sleep).
-"""
-
 import json
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime
@@ -35,12 +20,10 @@ ATTENDANCE = UUID("00000000-0000-4000-8000-0000000000a1")
 LEAVE_REQUEST = UUID("00000000-0000-4000-8000-0000000000e1")
 NOW = datetime(2026, 10, 16, 8, 0, tzinfo=UTC)
 WORKDAY = date(2026, 10, 16)
-# A leak test value: it must never appear in a log line (ids-only contract).
 SENTINEL = "Zorblax Qqweird pii-unique@example.test"
 
 
 def _envelope_bytes(employee_id: UUID = EMPLOYEE_A, *, late: bool = False) -> bytes:
-    """A real builder envelope on the wire (the producer's exact shape)."""
     envelope = attendance_checked_in(
         tenant_id=TENANT,
         actor_id=ACTOR,
@@ -56,20 +39,11 @@ def _envelope_bytes(employee_id: UUID = EMPLOYEE_A, *, late: bool = False) -> by
 
 
 class StubMessage:
-    """The fetched-record shape the loop reads (`message.value`)."""
-
     def __init__(self, value: bytes | None) -> None:
         self.value = value
 
 
 class StubSource:
-    """Scripted source: `getmany` hands out one queued batch per call.
-
-    `on_drained` fires when the queue is empty — tests wire `consumer.stop`
-    there so the loop terminates; `failures` makes the first fetches raise
-    (a broker outage); `commit_failures` makes that many commits raise.
-    """
-
     def __init__(
         self,
         batches: Sequence[Sequence[bytes]] = (),
@@ -83,7 +57,7 @@ class StubSource:
         self.journal: list[Any] = []
         self.on_drained: Callable[[], None] | None = None
         self.fetches = 0
-        self.commits = 0  # successful commits only
+        self.commits = 0
 
     async def getmany(self, *, timeout_ms: int) -> Mapping[Any, Sequence[StubMessage]]:
         self.fetches += 1
@@ -105,8 +79,6 @@ class StubSource:
 
 
 class RecordingPublisher:
-    """Records published facts; optional error and per-attempt hook."""
-
     def __init__(
         self,
         error: BaseException | None = None,
@@ -149,7 +121,6 @@ def _consumer(
 def _record_pauses(
     monkeypatch: pytest.MonkeyPatch, consumer: RealtimeConsumer, *, stop_after: int
 ) -> list[float]:
-    """Replace the loop's sleep with a recorder; the Nth pause stops the loop."""
     pauses: list[float] = []
 
     async def fake_pause(seconds: float) -> None:
@@ -170,7 +141,6 @@ async def test_each_message_is_published_then_committed_in_order() -> None:
     await consumer.run()
 
     assert [fact.employee_id for fact in publisher.facts] == [EMPLOYEE_A, EMPLOYEE_B]
-    # The offset advances only after the publish attempt, one message at a time.
     assert source.journal == [
         ("publish", str(EMPLOYEE_A)),
         "commit",
@@ -193,8 +163,6 @@ async def test_stop_finishes_the_in_flight_message_then_exits() -> None:
 
     await consumer.run()
 
-    # The in-flight message finished (published + committed); the third never
-    # started and stays unconsumed.
     assert [fact.employee_id for fact in publisher.facts] == [EMPLOYEE_A, EMPLOYEE_B]
     assert source.commits == 2
     assert source.fetches == 1
@@ -206,10 +174,10 @@ async def test_a_raising_publisher_is_swallowed_and_the_offset_advances() -> Non
     consumer = _consumer(source, publisher)
     source.on_drained = consumer.stop
 
-    await consumer.run()  # must not raise — the transient contract
+    await consumer.run()
 
-    assert len(publisher.facts) == 2  # both attempts happened
-    assert source.commits == 2  # and both offsets advanced anyway
+    assert len(publisher.facts) == 2
+    assert source.commits == 2
     assert consumer.started.is_set()
 
 
@@ -227,7 +195,7 @@ async def test_a_commit_failure_never_kills_the_loop() -> None:
     assert [fact.employee_id for fact in publisher.facts] == [EMPLOYEE_A, EMPLOYEE_B]
     assert source.journal == [
         ("publish", str(EMPLOYEE_A)),
-        "commit",  # failed — the offset stayed put and the message may redeliver
+        "commit",
         ("publish", str(EMPLOYEE_B)),
         "commit",
     ]
@@ -266,7 +234,7 @@ async def test_malformed_and_foreign_messages_are_skipped_and_the_loop_continues
     await consumer.run()
 
     assert [fact.employee_id for fact in publisher.facts] == [EMPLOYEE_B]
-    assert source.commits == 5  # every message was handled — skips advance too
+    assert source.commits == 5
 
 
 async def test_filtered_events_produce_no_facts_and_no_skip_logs() -> None:
@@ -294,15 +262,15 @@ async def test_filtered_events_produce_no_facts_and_no_skip_logs() -> None:
 
     assert publisher.facts == []
     skipped = [entry for entry in logs if entry["event"] == "consumer_message_skipped"]
-    assert skipped == []  # filtered is silent — not a skip
+    assert skipped == []
     assert source.commits == 2
 
 
 async def test_skip_logs_never_echo_payload_contents() -> None:
     structlog.configure(cache_logger_on_first_use=False)
     envelope = json.loads(_envelope_bytes(EMPLOYEE_A))
-    del envelope["data"]["employee_id"]  # ours, but not fact-shaped
-    envelope["data"]["note"] = SENTINEL  # hostile extra content, not a contract field
+    del envelope["data"]["employee_id"]
+    envelope["data"]["note"] = SENTINEL
     source = StubSource([[json.dumps(envelope).encode("utf-8")]])
     publisher = RecordingPublisher()
     consumer = _consumer(source, publisher)
@@ -311,12 +279,12 @@ async def test_skip_logs_never_echo_payload_contents() -> None:
     with structlog.testing.capture_logs() as logs:
         await consumer.run()
 
-    assert publisher.facts == []  # never a partial fact
+    assert publisher.facts == []
     skipped = [entry for entry in logs if entry["event"] == "consumer_message_skipped"]
     assert len(skipped) == 1
     dumped = json.dumps(logs, default=str)
     assert SENTINEL not in dumped
-    assert str(envelope["event_id"]) in dumped  # the event id names the skip
+    assert str(envelope["event_id"]) in dumped
 
 
 async def test_fetch_failures_back_off_and_never_kill_the_loop(
@@ -330,7 +298,7 @@ async def test_fetch_failures_back_off_and_never_kill_the_loop(
 
     await consumer.run()
 
-    assert pauses == [0.5, 1.0]  # two failures: base, then double
+    assert pauses == [0.5, 1.0]
     assert [fact.employee_id for fact in publisher.facts] == [EMPLOYEE_A]
 
 
@@ -346,7 +314,7 @@ async def test_started_fires_only_after_the_first_completed_fetch_round(
 
     await consumer.run()
 
-    assert pauses == [0.5, 1.0]  # failed rounds never signalled readiness
+    assert pauses == [0.5, 1.0]
     assert consumer.started.is_set()
 
 
@@ -368,7 +336,7 @@ def test_backoff_caps_at_the_maximum() -> None:
     )
 
     assert [consumer._backoff_seconds(n) for n in range(1, 5)] == [1.0, 2.0, 4.0, 5.0]
-    assert consumer._backoff_seconds(5000) == 5.0  # bounded exponent, no overflow
+    assert consumer._backoff_seconds(5000) == 5.0
 
 
 def test_non_positive_poll_seconds_is_rejected() -> None:
@@ -379,9 +347,6 @@ def test_non_positive_poll_seconds_is_rejected() -> None:
 def test_invalid_backoff_configuration_is_rejected() -> None:
     with pytest.raises(ValueError):
         _consumer(StubSource(), RecordingPublisher(), backoff_base=2.0, backoff_max=1.0)
-
-
-# --- leave window -------------------------------------------------------------
 
 
 def _leave_bytes(*, start: date, end: date) -> bytes:
@@ -418,4 +383,4 @@ async def test_leave_window_uses_the_injected_consume_date() -> None:
     assert fact.reason == "leave_approved"
     assert fact.workday == WORKDAY
     assert fact.attendance_id is None and fact.since is None
-    assert source.commits == 3  # filtered messages still advance the offset
+    assert source.commits == 3

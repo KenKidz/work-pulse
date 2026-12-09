@@ -1,13 +1,3 @@
-/**
- * Reports math and presentation helpers — pure functions only (unit-tested in
- * `tests/reports/utils.test.ts`).
- *
- * The API returns one row per bucket × group with metric values already
- * rounded (ADR 0017/0019). The web keeps those values exact as numbers for the
- * chart and formats them only at render time, so the chart and the table always
- * read the same row: `normalizeReport` is the single pivot both consume.
- */
-
 import { dayjs } from "@/lib/datetime";
 
 import {
@@ -26,14 +16,10 @@ import {
   type ReportPayload,
 } from "./types";
 
-// --- Filters ---------------------------------------------------------------
-
-/** The server's UTC date as the `YYYY-MM-DD` string the API expects. */
 export function todayISO(): string {
   return dayjs.utc().format("YYYY-MM-DD");
 }
 
-/** The workspace's initial window: the last six calendar months to today. */
 export function defaultReportFilters(): ReportFiltersState {
   const today = dayjs.utc();
   return {
@@ -44,26 +30,18 @@ export function defaultReportFilters(): ReportFiltersState {
   };
 }
 
-/** Filter lookups page at the API maximum; these bound the extra requests. */
 export const REPORT_FILTER_OPTION_PAGE_SIZE = 100;
 export const REPORT_FILTER_OPTION_MAX_PAGES = 20;
 
-/**
- * The page numbers to fetch after page 1. The API clamps every list to 100
- * rows, so the filter selects must page or silently drop real dimensions.
- * `totalPages` is capped so a pathological org list cannot fan out unbounded.
- */
 export function filterOptionPageNumbers(totalPages: number): number[] {
   const capped = Math.min(Math.max(totalPages, 1), REPORT_FILTER_OPTION_MAX_PAGES);
   return Array.from({ length: capped - 1 }, (_, index) => index + 2);
 }
 
-/** The dimensions a report kind accepts (`leave_type` is leave-only). */
 export function reportKindDimensions(kind: ReportKind): readonly ReportDimension[] {
   return kind === "leave" ? LEAVE_REPORT_DIMENSIONS : REPORT_DIMENSIONS;
 }
 
-/** Keep only dimensions this report accepts; never return an empty list. */
 export function effectiveGroupBy(
   kind: ReportKind,
   groupBy: readonly ReportDimension[],
@@ -74,7 +52,6 @@ export function effectiveGroupBy(
   return filtered.slice(0, 3);
 }
 
-/** The exact wire params a tab sends (empty filter ids are omitted). */
 export function toReportParams(filters: ReportFiltersState, kind: ReportKind): ReportParams {
   return {
     from: filters.from,
@@ -87,11 +64,6 @@ export function toReportParams(filters: ReportFiltersState, kind: ReportKind): R
   };
 }
 
-/**
- * Add or remove a grouping dimension, preserving selection order. One
- * dimension stays selected at all times, and at most three are allowed (the
- * API's pinned limit), so the controls cannot build an invalid query.
- */
 export function toggleGroupDimension(
   current: readonly ReportDimension[],
   dimension: ReportDimension,
@@ -114,7 +86,6 @@ const DEFAULT_DIMENSION_LABELS: Record<ReportDimension, string> = {
   leave_type: "Leave type",
 };
 
-/** `Department · Location` — the table's group column header. */
 export function groupByLabel(
   dimensions: readonly ReportDimension[],
   labels: (key: string) => string = (key) => {
@@ -125,12 +96,9 @@ export function groupByLabel(
   return dimensions.map((dimension) => labels(`dimensions.${dimension}`)).join(" · ");
 }
 
-/** The visible group path for one row (`Backend · Ho Chi Minh Office`). */
 export function groupPath(groups: readonly ReportGroup[]): string {
   return groups.map((group) => group.label || group.key).join(" · ");
 }
-
-// --- Metrics ---------------------------------------------------------------
 
 export type MetricFormat = "hours" | "count" | "minutes" | "rate" | "decimal1" | "decimal2";
 
@@ -142,25 +110,75 @@ export type ReportMetric = {
 };
 
 const OVERTIME_METRICS: readonly ReportMetric[] = [
-  { key: "verified_hours", label: "Verified hours", labelKey: "metrics.verified_hours", format: "hours" },
-  { key: "verified_request_count", label: "Requests", labelKey: "metrics.verified_request_count", format: "count" },
-  { key: "verified_day_count", label: "Verified days", labelKey: "metrics.verified_day_count", format: "count" },
-  { key: "active_employee_count", label: "Active employees", labelKey: "metrics.active_employee_count", format: "count" },
-  { key: "hours_per_employee", label: "Hours per employee", labelKey: "metrics.hours_per_employee", format: "decimal2" },
+  {
+    key: "verified_hours",
+    label: "Verified hours",
+    labelKey: "metrics.verified_hours",
+    format: "hours",
+  },
+  {
+    key: "verified_request_count",
+    label: "Requests",
+    labelKey: "metrics.verified_request_count",
+    format: "count",
+  },
+  {
+    key: "verified_day_count",
+    label: "Verified days",
+    labelKey: "metrics.verified_day_count",
+    format: "count",
+  },
+  {
+    key: "active_employee_count",
+    label: "Active employees",
+    labelKey: "metrics.active_employee_count",
+    format: "count",
+  },
+  {
+    key: "hours_per_employee",
+    label: "Hours per employee",
+    labelKey: "metrics.hours_per_employee",
+    format: "decimal2",
+  },
 ];
 
 const ATTENDANCE_METRICS: readonly ReportMetric[] = [
   { key: "checkin_count", label: "Check-ins", labelKey: "metrics.checkin_count", format: "count" },
-  { key: "worked_day_count", label: "Worked days", labelKey: "metrics.worked_day_count", format: "count" },
-  { key: "worked_minutes", label: "Worked time", labelKey: "metrics.worked_minutes", format: "minutes" },
+  {
+    key: "worked_day_count",
+    label: "Worked days",
+    labelKey: "metrics.worked_day_count",
+    format: "count",
+  },
+  {
+    key: "worked_minutes",
+    label: "Worked time",
+    labelKey: "metrics.worked_minutes",
+    format: "minutes",
+  },
   { key: "late_count", label: "Late check-ins", labelKey: "metrics.late_count", format: "count" },
   { key: "late_rate", label: "Late rate", labelKey: "metrics.late_rate", format: "rate" },
-  { key: "avg_minutes_late", label: "Avg minutes late", labelKey: "metrics.avg_minutes_late", format: "decimal1" },
+  {
+    key: "avg_minutes_late",
+    label: "Avg minutes late",
+    labelKey: "metrics.avg_minutes_late",
+    format: "decimal1",
+  },
 ];
 
 const LEAVE_METRICS: readonly ReportMetric[] = [
-  { key: "approved_day_count", label: "Approved days", labelKey: "metrics.approved_day_count", format: "count" },
-  { key: "approved_request_count", label: "Approved requests", labelKey: "metrics.approved_request_count", format: "count" },
+  {
+    key: "approved_day_count",
+    label: "Approved days",
+    labelKey: "metrics.approved_day_count",
+    format: "count",
+  },
+  {
+    key: "approved_request_count",
+    label: "Approved requests",
+    labelKey: "metrics.approved_request_count",
+    format: "count",
+  },
 ];
 
 const HEADCOUNT_METRICS: readonly ReportMetric[] = [
@@ -169,7 +187,6 @@ const HEADCOUNT_METRICS: readonly ReportMetric[] = [
   { key: "leavers", label: "Leavers", labelKey: "metrics.leavers", format: "count" },
 ];
 
-/** The one metric each chart plots (the table below carries the rest). */
 export const CHART_METRIC_KEYS: Record<ReportKind, string> = {
   overtime: "verified_hours",
   attendance: "worked_minutes",
@@ -197,15 +214,12 @@ function metricFor(kind: ReportKind, key: string): ReportMetric {
   );
 }
 
-// --- Normalization (chart + table read the same rows) ----------------------
-
 type AggregateRow = {
   bucket: string | null;
   groups: ReportGroup[];
 };
 
 export type ReportFormatOptions = {
-  /** Translates `dimensions.*`, `metrics.*`, `report.total`, `report.weekOf`. */
   t?: (key: string, values?: Record<string, string | number>) => string;
   locale?: string;
   hourShort?: string;
@@ -293,12 +307,7 @@ function buildNormalized<TRow extends AggregateRow>(
     let point = pointsByBucket.get(bucketKey);
     if (point === undefined) {
       point = {
-        label: formatBucketAxis(
-          row.bucket,
-          interval,
-          options.locale,
-          options.t?.("report.total"),
-        ),
+        label: formatBucketAxis(row.bucket, interval, options.locale, options.t?.("report.total")),
       };
       pointsByBucket.set(bucketKey, point);
     }
@@ -317,7 +326,6 @@ function buildNormalized<TRow extends AggregateRow>(
   };
 }
 
-/** Pivot one report envelope into the shared chart/table shape. */
 export function normalizeReport(
   kind: ReportKind,
   report: ReportPayload,
@@ -328,44 +336,70 @@ export function normalizeReport(
   switch (kind) {
     case "overtime": {
       const { rows, interval } = report as OvertimeReport;
-      return buildNormalized(kind, rows, interval, groupColumnLabel, (row) => ({
-        verified_hours: Number(row.verified_hours),
-        verified_request_count: row.verified_request_count,
-        verified_day_count: row.verified_day_count,
-        active_employee_count: row.active_employee_count,
-        hours_per_employee: Number(row.hours_per_employee),
-      }), options);
+      return buildNormalized(
+        kind,
+        rows,
+        interval,
+        groupColumnLabel,
+        (row) => ({
+          verified_hours: Number(row.verified_hours),
+          verified_request_count: row.verified_request_count,
+          verified_day_count: row.verified_day_count,
+          active_employee_count: row.active_employee_count,
+          hours_per_employee: Number(row.hours_per_employee),
+        }),
+        options,
+      );
     }
     case "attendance": {
       const { rows, interval } = report as AttendanceReport;
-      return buildNormalized(kind, rows, interval, groupColumnLabel, (row) => ({
-        checkin_count: row.checkin_count,
-        worked_day_count: row.worked_day_count,
-        worked_minutes: row.worked_minutes,
-        late_count: row.late_count,
-        late_rate: Number(row.late_rate),
-        avg_minutes_late: Number(row.avg_minutes_late),
-      }), options);
+      return buildNormalized(
+        kind,
+        rows,
+        interval,
+        groupColumnLabel,
+        (row) => ({
+          checkin_count: row.checkin_count,
+          worked_day_count: row.worked_day_count,
+          worked_minutes: row.worked_minutes,
+          late_count: row.late_count,
+          late_rate: Number(row.late_rate),
+          avg_minutes_late: Number(row.avg_minutes_late),
+        }),
+        options,
+      );
     }
     case "leave": {
       const { rows, interval } = report as LeaveReport;
-      return buildNormalized(kind, rows, interval, groupColumnLabel, (row) => ({
-        approved_day_count: row.approved_day_count,
-        approved_request_count: row.approved_request_count,
-      }), options);
+      return buildNormalized(
+        kind,
+        rows,
+        interval,
+        groupColumnLabel,
+        (row) => ({
+          approved_day_count: row.approved_day_count,
+          approved_request_count: row.approved_request_count,
+        }),
+        options,
+      );
     }
     case "headcount": {
       const { rows, interval } = report as HeadcountReport;
-      return buildNormalized(kind, rows, interval, groupColumnLabel, (row) => ({
-        headcount: row.headcount,
-        joiners: row.joiners,
-        leavers: row.leavers,
-      }), options);
+      return buildNormalized(
+        kind,
+        rows,
+        interval,
+        groupColumnLabel,
+        (row) => ({
+          headcount: row.headcount,
+          joiners: row.joiners,
+          leavers: row.leavers,
+        }),
+        options,
+      );
     }
   }
 }
-
-// --- Formatting ------------------------------------------------------------
 
 const numberFormatCache = new Map<string, Intl.NumberFormat>();
 
@@ -378,12 +412,7 @@ function numberFormatter(locale: string, options: Intl.NumberFormatOptions): Int
   return formatter;
 }
 
-/** `450` → `7h 30m`; whole hours drop the minute part. */
-export function formatMinutes(
-  value: number,
-  hourShort = "h",
-  minuteShort = "m",
-): string {
+export function formatMinutes(value: number, hourShort = "h", minuteShort = "m"): string {
   const total = Math.max(0, Math.round(value));
   const hours = Math.floor(total / 60);
   const minutes = total % 60;
@@ -392,7 +421,6 @@ export function formatMinutes(
   return `${hours}${hourShort} ${minutes}${minuteShort}`;
 }
 
-/** The table's metric text; the column header carries the unit. */
 export function formatMetricValue(
   value: number,
   format: MetricFormat,
@@ -425,7 +453,6 @@ export function formatMetricValue(
   }
 }
 
-/** A compact chart axis/tooltip label. */
 export function formatMetricAxis(
   value: number,
   format: MetricFormat,
@@ -459,7 +486,6 @@ function formatDay(value: string, locale: string, options: Intl.DateTimeFormatOp
   );
 }
 
-/** The table's period cell (`Mar 2026`, `Week of Mar 2, 2026`, `Total`). */
 export function formatBucket(
   bucket: string | null,
   interval: ReportInterval,
@@ -480,7 +506,6 @@ export function formatBucket(
   }
 }
 
-/** The chart's x-axis tick (`Mar 2026`, `Mar 2`, `Total`). */
 export function formatBucketAxis(
   bucket: string | null,
   interval: ReportInterval,
@@ -492,7 +517,6 @@ export function formatBucketAxis(
   return formatDay(bucket, locale, { month: "short", day: "numeric" });
 }
 
-/** `Mar 1, 2026 – Mar 31, 2026` (the filter summary). */
 export function formatRange(from: string, to: string, locale = "en-US"): string {
   const formatter = new Intl.DateTimeFormat(locale, {
     month: "short",

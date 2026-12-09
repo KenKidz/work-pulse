@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Admin password reset — a new password set without the current one; every
- * existing session of the user is revoked. The pinned 10-character minimum is
- * enforced client-side; the server stays the authority. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -39,7 +33,6 @@ import type { User } from "../types";
 type ResetPasswordDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The user being reset; `null` while the dialog is closed. */
   user: User | null;
 };
 
@@ -62,7 +55,6 @@ export function ResetPasswordDialog({ open, onOpenChange, user }: ResetPasswordD
       await reset.mutateAsync({ id: user.id, data: { new_password: values.new_password } });
       onOpenChange(false);
     } catch (error) {
-      // Root-level, per the pinned mapping — same treatment as deactivate.
       setRootError(userFieldErrors(error, errors).root ?? t("errors.generic"));
     }
   }

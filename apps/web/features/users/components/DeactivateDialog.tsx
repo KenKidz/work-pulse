@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Deactivation confirm dialog — deactivating a user blocks sign-in
- * immediately and stops their sessions from resolving. The pinned `last_admin`
- * 409 renders as a visible root error and the dialog stays open (AC12).
- * Client leaf.
- */
-
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -28,7 +21,6 @@ import type { User } from "../types";
 type DeactivateDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The user being deactivated; `null` while the dialog is closed. */
   user: User | null;
 };
 
@@ -46,7 +38,6 @@ export function DeactivateDialog({ open, onOpenChange, user }: DeactivateDialogP
       await deactivate.mutateAsync({ id: user.id });
       onOpenChange(false);
     } catch (error) {
-      // Deactivation errors are root-level: there is nothing to fix per-field.
       setRootError(userFieldErrors(error, errors).root ?? null);
     }
   }

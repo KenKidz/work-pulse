@@ -1,9 +1,3 @@
-/**
- * Re-exports of the generated performance wire types — feature code imports
- * from here, never from the generated schemas file directly (recruitment/leave
- * pattern).
- */
-
 export type {
   Employee,
   EmployeeSkill,

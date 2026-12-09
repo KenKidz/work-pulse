@@ -1,9 +1,3 @@
-/**
- * The employee's merged leave + overtime trail. The two scoped lists are mocked
- * at the feature-hook boundary; status labels, ordering and deep links are the
- * behaviour under test.
- */
-
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

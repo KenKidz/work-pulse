@@ -1,16 +1,3 @@
-"""Recruitment routes — jobs (T2), candidates (T3), interviews (T5).
-
-Thin by rule: identity → domain policy/service; `now` is taken at this edge only
-(`_now()` is the single wall-clock read, every service method takes it as its
-last parameter). operationIds are pinned by the feature spec and drive the
-orval-generated web hooks.
-
-Every route calls the service, which applies `ensure_can_manage` on mutations
-and the visibility matrix on reads (`403 recruitment_denied` for roles without
-standing, `404` for out-of-scope entities). The interview list keeps the pinned
-query names (`from`/`to` are aliased on the date parameters).
-"""
-
 from datetime import UTC, date, datetime
 from uuid import UUID
 
@@ -44,7 +31,6 @@ router = APIRouter()
 
 
 def _now() -> datetime:
-    """The single place wall-clock time is read (time is a parameter below)."""
     return datetime.now(UTC)
 
 
@@ -59,7 +45,6 @@ async def create_job(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> Job:
-    """Create a job in `draft`."""
     return await service.create_job(identity, payload, _now())
 
 
@@ -76,7 +61,6 @@ async def list_jobs(
     q: str | None = Query(default=None),
     department_id: UUID | None = Query(default=None),
 ) -> JobListPage:
-    """Jobs scoped to the caller's visibility (## Roles & access)."""
     return await service.list_jobs(
         identity,
         status=status,
@@ -96,7 +80,6 @@ async def get_job(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> Job:
-    """Job detail; unknown, cross-tenant and out-of-scope ids are `404`."""
     return await service.get_job(identity, job_id)
 
 
@@ -111,7 +94,6 @@ async def update_job(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> Job:
-    """Edit a `draft`/`open` job (`409 job_not_open` when closed)."""
     return await service.update_job(identity, job_id, payload, _now())
 
 
@@ -125,7 +107,6 @@ async def open_job(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> Job:
-    """Open a draft job: `draft → open` (`409 job_not_draft` otherwise)."""
     return await service.open_job(identity, job_id, _now())
 
 
@@ -139,11 +120,7 @@ async def close_job(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> Job:
-    """Close an open job: `open → closed`, terminal."""
     return await service.close_job(identity, job_id, _now())
-
-
-# --- candidates --------------------------------------------------------------
 
 
 @router.post(
@@ -158,7 +135,6 @@ async def create_candidate(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> Candidate:
-    """Add an application to an `open` job — always `applied`."""
     return await service.create_candidate(identity, job_id, payload, _now())
 
 
@@ -175,7 +151,6 @@ async def list_candidates(
     status: CandidateStatus | None = Query(default=None),
     q: str | None = Query(default=None),
 ) -> CandidateListPage:
-    """Candidates scoped to the caller's visibility (## Roles & access)."""
     return await service.list_candidates(
         identity,
         job_id=job_id,
@@ -195,7 +170,6 @@ async def get_candidate(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> CandidateDetail:
-    """Candidate detail; unknown, cross-tenant and out-of-scope ids are `404`."""
     return await service.get_candidate(identity, candidate_id)
 
 
@@ -210,7 +184,6 @@ async def update_candidate(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> Candidate:
-    """Edit contact fields; the job-scoped email uniqueness guard applies."""
     return await service.update_candidate(identity, candidate_id, payload, _now())
 
 
@@ -224,7 +197,6 @@ async def advance_candidate(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> Candidate:
-    """Step exactly one stage forward (`409 candidate_stage_conflict`)."""
     return await service.advance_candidate(identity, candidate_id, _now())
 
 
@@ -239,7 +211,6 @@ async def reject_candidate(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> Candidate:
-    """Terminal reject from any pre-hire stage."""
     return await service.reject_candidate(identity, candidate_id, payload, _now())
 
 
@@ -254,7 +225,6 @@ async def withdraw_candidate(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> Candidate:
-    """HR records a candidate withdrawal from any pre-hire stage."""
     return await service.withdraw_candidate(identity, candidate_id, payload, _now())
 
 
@@ -269,11 +239,7 @@ async def hire_candidate(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> CandidateDetail:
-    """Hire an `offered` candidate; creates the Employee through the seam."""
     return await service.hire_candidate(identity, candidate_id, payload, _now())
-
-
-# --- interviews --------------------------------------------------------------
 
 
 @router.post(
@@ -288,7 +254,6 @@ async def schedule_interview(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> Interview:
-    """Schedule an interview for an `interviewing` candidate."""
     return await service.schedule_interview(identity, candidate_id, payload, _now())
 
 
@@ -309,7 +274,6 @@ async def list_interviews(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
 ) -> InterviewListPage:
-    """Interviews scoped to the caller (`mine=1` for any caller)."""
     return await service.list_interviews(
         identity,
         candidate_id=candidate_id,
@@ -334,7 +298,6 @@ async def update_interview(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> Interview:
-    """Reschedule / re-assign / re-note while `scheduled` (management-only)."""
     return await service.update_interview(identity, interview_id, payload, _now())
 
 
@@ -349,7 +312,6 @@ async def complete_interview(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> Interview:
-    """The assigned interviewer files feedback: `scheduled → completed`."""
     return await service.complete_interview(identity, interview_id, payload, _now())
 
 
@@ -364,5 +326,4 @@ async def cancel_interview(
     identity: IdentityDep,
     service: RecruitmentServiceDep,
 ) -> Interview:
-    """Cancel a `scheduled` interview (management-only), terminal."""
     return await service.cancel_interview(identity, interview_id, payload, _now())

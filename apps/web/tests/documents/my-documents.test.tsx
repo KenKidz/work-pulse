@@ -1,15 +1,9 @@
-/**
- * "My documents" own-profile surface — the current employee resolves through
- * `/employees/me`, the list is scoped to that id, and the panel is read-only
- * for every role (an HR owner gets no write controls here). The generated
- * api-client is mocked wholesale; hooks and components are the real thing.
- */
-
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useGetCurrentEmployee, useListDocuments } from "@workpulse/api-client";
+import { useListDocuments } from "@workpulse/api-client/documents";
+import { useGetCurrentEmployee } from "@workpulse/api-client/employees";
 
 import { MyDocuments } from "@/features/documents/components/MyDocuments";
 import type { Document } from "@/features/documents/types";
@@ -38,9 +32,13 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", async () =>
+vi.mock("@workpulse/api-client/documents", async () =>
   (await import("./api-client-mock")).createDocumentsApiClientMock(),
 );
+
+vi.mock("@workpulse/api-client/employees", () => ({
+  useGetCurrentEmployee: vi.fn(),
+}));
 
 const EMPLOYEE_ID = "01900000-0000-7000-8000-0000000000a1";
 const UPLOADED_BY = "01900000-0000-7000-8000-0000000000b1";
@@ -68,7 +66,6 @@ beforeEach(() => {
 
 describe("MyDocuments", () => {
   it("lists the current employee's documents and never renders write controls", async () => {
-    // HR is a writer on other surfaces; the own-profile panel stays read-only.
     auth.user = { role: "hr", employee_id: EMPLOYEE_ID };
     renderWithClient(<MyDocuments />);
 

@@ -1,5 +1,3 @@
-"""AC6 — tenant isolation: B never sees or mutates A's rows (404, not 403)."""
-
 from tests.integration.conftest import (
     TENANT_A,
     TENANT_B,

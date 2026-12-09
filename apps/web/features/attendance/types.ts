@@ -1,8 +1,3 @@
-/**
- * Re-exports of the generated wire types — feature code imports from here,
- * never from the generated schemas file directly (employees feature pattern).
- */
-
 export type {
   AttendanceRecord,
   AttendanceRecordListPage,

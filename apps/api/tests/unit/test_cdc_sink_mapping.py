@@ -1,11 +1,3 @@
-"""T4 unit tests — Debezium change → projection-row mapping (no I/O).
-
-Pins the wire decoding the contracts declare (epoch-day dates, decimal
-strings), the D6 overtime status map, the approved-only leave rule and the D7
-leave-type dictionary. Malformed images raise `CdcMappingError` naming the
-field, never its value (`.ai/security.md`).
-"""
-
 from __future__ import annotations
 
 import json
@@ -152,9 +144,6 @@ def _leave_type_row() -> dict[str, Any]:
     return {"id": str(LEAVE_TYPE), "tenant_id": str(TENANT), "code": "annual"}
 
 
-# --- envelope --------------------------------------------------------------
-
-
 def test_topic_constants_match_the_pinned_capture_scope() -> None:
     assert CAPTURED_TABLES == (
         "employees",
@@ -170,12 +159,6 @@ def test_topic_constants_match_the_pinned_capture_scope() -> None:
 
 
 def test_sink_constants_match_the_cdc_contracts() -> None:
-    """The sink's copies of the capture scope and status map cannot drift.
-
-    The T3 gate pins connector ↔ contracts but does not import the worker; a
-    table/status added without updating these copies would otherwise be a
-    silent committed skip.
-    """
     root = Path(__file__).resolve().parents[4]
     envelope = json.loads((root / "contracts/cdc/change-envelope.v1.json").read_text())
     contract_tables = set(envelope["$defs"]["source"]["properties"]["table"]["enum"])
@@ -220,7 +203,6 @@ def test_parse_change_keeps_snapshot_in_progress_out_of_evidence() -> None:
 
 
 def test_parse_change_accepts_debezium_3x_snapshot_markers() -> None:
-    """`first`/`last_in_data_collection` are snapshot rows, not completion."""
     for marker in ("first", "first_in_data_collection", "last_in_data_collection"):
         change = parse_message(
             _wire(_envelope("employees", _employee_row(), op="r", snapshot=marker))
@@ -318,7 +300,6 @@ def test_parse_rejects_a_malformed_change_naming_the_field(
 
 
 def test_update_without_a_before_image_is_accepted() -> None:
-    """Real Debezium may omit `before` when column filtering removes the key."""
     change = parse_message(
         _wire(
             _envelope(
@@ -347,9 +328,6 @@ def test_delete_and_truncate_are_marked_dropped() -> None:
     assert truncated.dropped is True
 
 
-# --- row decoding ----------------------------------------------------------
-
-
 def test_decode_employee() -> None:
     row = decode_employee(_employee_row())
     assert row.tenant_id == TENANT
@@ -374,7 +352,6 @@ def test_decode_attendance_keeps_optional_values() -> None:
     assert fact.duration_minutes == 468
     assert fact.late is True
     assert fact.minutes_late == 12
-    # The CDC path never stamps dimensions (D3).
     assert fact.department_id is None
     assert fact.hired_at is None
 

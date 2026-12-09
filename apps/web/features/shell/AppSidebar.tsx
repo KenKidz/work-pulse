@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * The dashboard sidebar: brand, grouped navigation and the collapse rail.
- * The desktop rail collapses to icons (cookie-persisted by the primitive); on
- * mobile the primitive renders the same content in a focus-trapped sheet.
- * Destinations and their role gates come from `destinations.ts`; the active
- * route uses the shared longest-prefix rule so nested detail pages keep only
- * their own item marked.
- */
-
 import { Activity, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -46,10 +37,9 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon" mobileLabel={t("menu")} mobileDescription={t("menuDescription")}>
-      {/* Matches the 4rem app header so the brand cell's bottom border is the
-          same continuous rule as the header border in both sidebar states
-          (the collapsed rail's 32px button would otherwise leave a 48px cell). */}
-      <SidebarHeader className={cn("h-16 justify-center border-b border-border", isMobile && "pe-14")}>
+      <SidebarHeader
+        className={cn("h-16 justify-center border-b border-border", isMobile && "pe-14")}
+      >
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild tooltip={common("appName")}>

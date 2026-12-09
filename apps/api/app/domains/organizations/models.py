@@ -1,11 +1,3 @@
-"""SQLAlchemy models for the Organizations domain.
-
-UUIDv7 primary keys (`uuid_utils.compat` returns stdlib UUIDs), `timestamptz`
-columns with DB-default timestamps, and the pinned unique constraints:
-`(tenant_id, name)` / `(tenant_id, title)` across ALL rows — archived rows
-keep their name so restore can never conflict (spec Risk 2).
-"""
-
 from datetime import datetime
 from uuid import UUID
 

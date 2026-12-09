@@ -1,23 +1,3 @@
-"""T5 — Reports read API over real ClickHouse (`clickhouse-test`, :8124).
-
-Every test drives the real router, report service, ClickHouse repository and
-the two Postgres lookup ports. The projection is seeded through
-`ClickhouseCdcWriter` (the production CDC landing adapter: stamp-free fact rows
-and as-of dimension intervals); Postgres holds the Organizations/Employees
-reference rows so labels and manager scope resolve for real.
-
-Covered (`.ai/features/analytics-reports.md` → acceptance criteria):
-
-- exact per-group per-month overtime aggregates, the manager slice and the
-  Employee-role denial;
-- attendance/lateness, leave (incl. `group_by=leave_type`) and headcount
-  (`interval=total`, joiners/leavers, mid-range transfer split);
-- `422` validation, empty results for unknown/foreign filters and tenant B,
-  `503` when ClickHouse is down or the rebuild fence is set;
-- pre-extension rows: first-assignment hire anchor + `unknown` seniority;
-- the PII sweep (no names, emails or employee ids in any response).
-"""
-
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -74,8 +54,6 @@ TERMINATED = date(2026, 3, 15)
 
 @dataclass(frozen=True, slots=True)
 class Seed:
-    """The ids/labels the report assertions refer to."""
-
     manager_id: UUID
     manager2_id: UUID
     report_id: UUID
@@ -108,13 +86,6 @@ _stamp_sequence = 0
 
 
 def _next_stamp() -> datetime:
-    """A monotonically increasing write version for one test process.
-
-    `ReplacingMergeTree` resolves equal versions non-deterministically, and the
-    tests rewrite the same dimension/fact key (for example a backdated transfer
-    closing an interval). The source commit timestamp plays this role in
-    production; here each seed write is one microsecond newer than the last.
-    """
     global _stamp_sequence
     _stamp_sequence += 1
     return _BASE_STAMP + timedelta(microseconds=_stamp_sequence)
@@ -197,9 +168,6 @@ def _overtime(
     refs: tuple[str, str, str],
     hired_at: date | None = HIRED,
 ) -> None:
-    # `refs`/`hired_at` stay in the signature because callers describe the
-    # fixture's dimensions; the CDC writer leaves the stamps null and the read
-    # side resolves them as of `work_date` (ADR 0024 D3).
     del refs, hired_at
     writer.upsert_overtime(
         OvertimeFact(
@@ -275,9 +243,6 @@ async def seeded(
     clickhouse: Client,
     session: AsyncSession,
 ) -> AsyncIterator[Seed]:
-    """Create real reference rows + the projected facts every report reads."""
-    # Production provisions the seeded leave types on first use; reports resolve
-    # `leave_type_code` through the same reference table, so seed it here.
     await PostgresLeaveRepository(session).ensure_leave_types(TENANT_A)
 
     async with client_factory() as admin:
@@ -371,7 +336,6 @@ async def seeded(
             ),
         ),
     )
-    # The transferee's mid-range transfer splits their facts at 2026-03-01.
     _seed_dimension(
         writer,
         transferee_id,
@@ -432,8 +396,6 @@ async def seeded(
         writer,
         UUID("00000000-0000-4000-8000-0000000000c5"),
         transferee_id,
-        # Before the 2026-03-01 transfer: the as-of join resolves the old
-        # department (a post-transfer fact would resolve to B).
         work_date=date(2026, 2, 20),
         hours="2.00",
         status="hr_verified",
@@ -563,16 +525,11 @@ async def test_overtime_flagship_aggregates_and_manager_slice(
         feb_a = rows[("2026-02-01", "Engineering A")]
         assert feb_a["groups"][1]["label"] == "HQ A"
         assert feb_a["groups"][2]["label"] == "< 1 year"
-        # ADR 0019 decision 9: fixed-scale decimal strings, not JSON numbers.
-        # February A holds the manager, the report and the transferee's
-        # pre-transfer claim (2.50 + 3.00 + 2.00).
         assert feb_a["verified_hours"] == "7.50"
         assert feb_a["verified_request_count"] == 3
         assert feb_a["verified_day_count"] == 3
-        # The denominator is everyone employed in the group during the bucket:
-        # manager, report, the March leaver and the pre-transfer transferee.
         assert feb_a["active_employee_count"] == 4
-        assert feb_a["hours_per_employee"] == "1.88"  # 7.5 / 4, half-even 2dp
+        assert feb_a["hours_per_employee"] == "1.88"
 
         feb_b = rows[("2026-02-01", "Engineering B")]
         assert feb_b["verified_hours"] == "1.25"
@@ -580,20 +537,14 @@ async def test_overtime_flagship_aggregates_and_manager_slice(
         assert feb_b["active_employee_count"] == 1
         assert feb_b["hours_per_employee"] == "1.25"
 
-        # The unverified 5.00-hour request never reaches the aggregate.
         total_hours = sum(Decimal(row["verified_hours"]) for row in report["rows"])
         assert total_hours == Decimal("11.75")
 
-        # Mid-range transfer attribution: the pre-transfer fact is in the
-        # February A row (above) and the post-transfer fact is in June B; no
-        # fact is attributed to May in the old department.
         assert ("2026-05-01", "Engineering A") not in rows
         assert rows[("2026-06-01", "Engineering B")]["verified_hours"] == "3.00"
         assert rows[("2026-06-01", "Engineering B")]["active_employee_count"] == 2
         assert rows[("2026-06-01", "Engineering B")]["hours_per_employee"] == "1.50"
 
-        # A manager sees exactly self + direct reports (the transferee and the
-        # other team are out of scope).
         manager = identity(role=Role.MANAGER, employee_id=seeded.manager_id)
         async with client_factory(manager) as manager_client:
             scoped = await manager_client.get(
@@ -622,8 +573,6 @@ async def test_overtime_flagship_aggregates_and_manager_slice(
                 }
             ]
 
-        # The second manager sees only their own team — the two scoped reads
-        # never leak across manager boundaries.
         manager_two = identity(role=Role.MANAGER, employee_id=seeded.manager2_id)
         async with client_factory(manager_two) as manager_two_client:
             scoped_two = await manager_two_client.get(
@@ -652,7 +601,6 @@ async def test_overtime_flagship_aggregates_and_manager_slice(
                 }
             ]
 
-        # The Employee role is denied by policy, not by the UI.
         employee = identity(role=Role.EMPLOYEE, employee_id=seeded.report_id)
         async with client_factory(employee) as employee_client:
             denied = await employee_client.get(
@@ -690,7 +638,6 @@ async def test_day_week_and_total_buckets(
             (row["bucket"], row["groups"][0]["label"]): row
             for row in weekly.json()["rows"]
         }
-        # 2026-02-10 is a Tuesday; 2026-02-20 is the Friday of the next week.
         assert week_rows[("2026-02-09", "Engineering A")]["verified_hours"] == "5.50"
         assert week_rows[("2026-02-09", "Engineering B")]["verified_hours"] == "1.25"
         assert week_rows[("2026-02-16", "Engineering A")]["verified_hours"] == "2.00"
@@ -732,7 +679,6 @@ async def test_attendance_leave_and_headcount_metrics(
         assert rows["Engineering A"]["late_rate"] == "0.5000"
         assert rows["Engineering A"]["avg_minutes_late"] == "15.0"
 
-        # Checked in but never out: a check-in, no worked day, no minutes.
         assert rows["Engineering B"]["checkin_count"] == 1
         assert rows["Engineering B"]["worked_day_count"] == 0
         assert rows["Engineering B"]["worked_minutes"] == 0
@@ -783,9 +729,6 @@ async def test_attendance_leave_and_headcount_metrics(
         )
         assert total.status_code == 200, total.text
         total_rows = _rows_by_label(total.json())
-        # The transferee is grouped by their assignment at the as-of date, so
-        # their January join lands in B for a total-range report (headcount and
-        # joiners share the same group attribution).
         assert total_rows["Engineering A"] == {
             "bucket": None,
             "groups": total_rows["Engineering A"]["groups"],
@@ -823,14 +766,12 @@ async def test_validation_empty_results_and_tenant_isolation(
             assert response.status_code == 422, (params, response.text)
             assert response.json()["error"]["code"] == "validation_error"
 
-        # leave_type is leave-only.
         response = await client.get(
             "/api/v1/reports/attendance",
             params=_get_params(group_by="leave_type"),
         )
         assert response.status_code == 422
 
-        # Unknown and foreign filter ids are empty results, never an error.
         for params in (
             _get_params(department_id="00000000-0000-4000-8000-000000000999"),
             _get_params(position_id="00000000-0000-4000-8000-000000000999"),
@@ -840,8 +781,6 @@ async def test_validation_empty_results_and_tenant_isolation(
             assert response.status_code == 200
             assert response.json()["rows"] == []
 
-        # An unlinked manager's scope is the empty tuple: `200 rows: []`, never
-        # company-wide data.
         unlinked = identity(role=Role.MANAGER, employee_id=None)
         async with client_factory(unlinked) as unlinked_client:
             empty_scope = await unlinked_client.get(
@@ -850,7 +789,6 @@ async def test_validation_empty_results_and_tenant_isolation(
             assert empty_scope.status_code == 200
             assert empty_scope.json()["rows"] == []
 
-        # Tenant B sees nothing, even with a tenant-A dimension filter.
         tenant_b = identity(tenant=TENANT_B)
         async with client_factory(tenant_b) as tenant_b_client:
             empty = await tenant_b_client.get(
@@ -876,7 +814,6 @@ async def test_clickhouse_down_and_rebuild_fence_answer_503(
     def _unreachable() -> Any:
         raise RuntimeError("clickhouse down")
 
-    # Creation connects eagerly: a down store must still be a 503, not a 500.
     monkeypatch.setattr("app.dependencies.get_clickhouse_client", _unreachable)
     async with client_factory() as client:
         response = await client.get("/api/v1/reports/overtime", params=_get_params())
@@ -887,7 +824,6 @@ async def test_clickhouse_down_and_rebuild_fence_answer_503(
         def query(self, *_: Any, **__: Any) -> Any:
             raise RuntimeError("clickhouse down")
 
-    # A client that exists but fails its first query maps through the adapter.
     monkeypatch.setattr(
         "app.dependencies.get_clickhouse_client", lambda: _BrokenClient()
     )
@@ -947,10 +883,8 @@ async def test_pre_extension_employee_uses_first_assignment_anchor(
         )
         assert response.status_code == 200, response.text
         [row] = response.json()["rows"]
-        # The first assignment is the hire anchor: active and a January joiner.
         assert row["headcount"] == 1
         assert row["joiners"] == 1
-        # Tenure itself is unknown without `hired_at` (honest degradation).
         assert row["groups"][0]["key"] == "unknown"
         assert row["groups"][0]["label"] == "Unknown"
 
@@ -959,12 +893,6 @@ async def test_pre_extension_employee_uses_first_assignment_anchor(
 async def test_termination_on_bucket_start_keeps_the_denominator_group(
     client_factory: ClientFactory, clickhouse: Client
 ) -> None:
-    """A termination date is active even though the assignment is half-open.
-
-    Without the covering-assignment fallback the employee would be counted in
-    the denominator under `unknown` while their fact row is grouped by the
-    department, making `hours_per_employee` 0.00 for that day.
-    """
     writer = ClickhouseCdcWriter(clickhouse)
     employee_id = UUID("00000000-0000-4000-8000-0000000000f2")
     department_id = UUID("00000000-0000-4000-8000-0000000000d8")
@@ -1022,16 +950,6 @@ async def test_termination_on_bucket_start_keeps_the_denominator_group(
 async def test_backdated_transfer_corrects_attribution_without_restamp(
     client_factory: ClientFactory, clickhouse: Client
 ) -> None:
-    """Attribution reads captured interval history, not the fact's stamp.
-
-    The fact is projected before the transfer is known, so its stored
-    `department_id` still points at A. When the backdated `dim_assignment`
-    interval lands, the next query must attribute the fact to B — the CDC
-    path's replacement for the retired fold's re-stamp pass (rule 6 / D3).
-    Dimension
-    filters apply to the *resolved* assignment, never to a pre-filtered
-    interval set, so the same read filtered by A is empty.
-    """
     writer = ClickhouseCdcWriter(clickhouse)
     employee_id = UUID("00000000-0000-4000-8000-0000000000f4")
     department_a = UUID("00000000-0000-4000-8000-0000000000d4")
@@ -1088,8 +1006,6 @@ async def test_backdated_transfer_corrects_attribution_without_restamp(
 
     assert await hours_by_department() == {str(department_a): "2.50"}
 
-    # The transfer is backdated to before the already-projected fact: A closes
-    # and B opens at `transfer_date`, with no fact rewrite.
     _seed_dimension(
         writer,
         employee_id,
@@ -1125,12 +1041,6 @@ async def test_backdated_transfer_corrects_attribution_without_restamp(
 async def test_fact_without_dimension_history_groups_as_unknown(
     client_factory: ClientFactory, clickhouse: Client
 ) -> None:
-    """A fact whose employee has no captured intervals is never dropped.
-
-    The stream can start after the employee existed, so neither `dim_employee`
-    nor `dim_assignment` has a row; the fact still reports under `unknown`
-    dimensions (rule 6 / analytics-reports rule 3).
-    """
     writer = ClickhouseCdcWriter(clickhouse)
     employee_id = UUID("00000000-0000-4000-8000-0000000000f9")
     _overtime(
@@ -1162,8 +1072,6 @@ async def test_fact_without_dimension_history_groups_as_unknown(
         assert [group["key"] for group in row["groups"]] == ["unknown", "unknown"]
         assert row["verified_hours"] == "2.50"
         assert row["verified_request_count"] == 1
-        # No dimension history means no denominator employee, never a dropped
-        # fact row.
         assert row["active_employee_count"] == 0
 
 
@@ -1171,13 +1079,6 @@ async def test_fact_without_dimension_history_groups_as_unknown(
 async def test_seniority_sql_matches_python_attribution_at_boundaries(
     client_factory: ClientFactory, clickhouse: Client
 ) -> None:
-    """The ClickHouse band expression and `attribution.seniority_band` agree.
-
-    Covers the leap-day clamp (2020-02-29 + 5y = 2025-02-28) and both sides of
-    the 1y/3y/5y anniversaries, plus the no-tenure `unknown` band. Expected
-    keys are computed with the Python helper, so a threshold drift on either
-    side fails here.
-    """
     writer = ClickhouseCdcWriter(clickhouse)
     department_id = UUID("00000000-0000-4000-8000-0000000000d6")
     position_id = UUID("00000000-0000-4000-8000-0000000000e6")
@@ -1197,9 +1098,6 @@ async def test_seniority_sql_matches_python_attribution_at_boundaries(
         expected_by_date.setdefault(fact_date, set()).add(
             seniority_band(hired_at, fact_date)
         )
-        # Attribution is query-time from the dimension tables (CDC D3), so the
-        # employee needs the interval the retired fold writer would have
-        # produced.
         first_start = hired_at or fact_date
         _seed_dimension(
             writer,
@@ -1248,7 +1146,6 @@ async def test_seniority_sql_matches_python_attribution_at_boundaries(
 async def test_replacing_merge_tree_rows_are_deduplicated(
     client_factory: ClientFactory, clickhouse: Client
 ) -> None:
-    """The read side must use `FINAL`: a corrected row counts once, newest wins."""
     writer = ClickhouseCdcWriter(clickhouse)
     employee_id = UUID("00000000-0000-4000-8000-0000000000f3")
     department_id = UUID("00000000-0000-4000-8000-0000000000d7")
@@ -1281,7 +1178,6 @@ async def test_replacing_merge_tree_rows_are_deduplicated(
         status="hr_verified",
         refs=refs,
     )
-    # The monotonically increasing `updated_at` makes this the winning version.
     _overtime(
         writer,
         overtime_id,
@@ -1333,7 +1229,6 @@ async def test_reports_write_no_audit_entries_or_events(
             response = await client.get(path, params=_get_params())
             assert response.status_code == 200, response.text
 
-    # A report is a read: no audit entry, no event (spec rule 11).
     assert await written() == before
 
 

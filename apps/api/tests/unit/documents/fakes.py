@@ -1,22 +1,3 @@
-"""In-memory fakes for the Documents domain unit tests (T4).
-
-No I/O anywhere (`.ai/testing.md` — these tests pass with every container
-stopped). `FakeDocumentRepo` honors tenant/employee scope, the soft-delete
-visibility rule and the conditional update/delete shape of the Postgres
-adapter. `FakeDocumentStorage` mirrors the `DocumentStorage` port: presigned
-uploads pinned to the staging key, HEAD metadata, server-side copy, idempotent
-delete and a fresh presigned GET per call (`failure` hooks let a test abort any
-storage step).
-
-`FakeEmployeeScope` is both the manager scope (self + direct reports, one
-level, the `PostgresEmployeeScope` rule) and the in-tenant existence reader
-(`EmployeeReferenceReader`) so one directory backs both service dependencies.
-
-`journal` is an optional shared list: when the repo and storage receive the
-same list, a test can pin cross-port ordering (confirm copies before the row;
-delete purges before the soft-delete).
-"""
-
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -39,7 +20,7 @@ from app.shared.pagination import PageParams
 
 TENANT_A = UUID("00000000-0000-4000-8000-00000000000a")
 TENANT_B = UUID("00000000-0000-4000-8000-00000000000b")
-USER = UUID("00000000-0000-4000-8000-000000000031")  # the acting user id
+USER = UUID("00000000-0000-4000-8000-000000000031")
 SELF = UUID("00000000-0000-4000-8000-000000000002")
 REPORT = UUID("00000000-0000-4000-8000-000000000003")
 PEER = UUID("00000000-0000-4000-8000-000000000004")
@@ -48,7 +29,6 @@ UPLOAD_ID = UUID("00000000-0000-4000-8000-000000000006")
 DOCUMENT_ID = UUID("00000000-0000-4000-8000-000000000007")
 DOCUMENT_ID_2 = UUID("00000000-0000-4000-8000-000000000008")
 
-# NOW = 2026-10-26 12:00 UTC — the pinned clock for every mutation test.
 NOW = datetime(2026, 10, 26, 12, 0, tzinfo=UTC)
 
 
@@ -59,7 +39,6 @@ def identity(
     employee_id: UUID | None = SELF,
     actor_id: UUID = USER,
 ) -> Identity:
-    """The acting user (`actor_id`) plus its optional employee link."""
     return Identity(
         tenant_id=tenant_id,
         actor_id=actor_id,
@@ -69,10 +48,7 @@ def identity(
 
 
 class FakeDocumentRepo:
-    """Tenant/employee-scoped in-memory implementation of `DocumentRepository`."""
-
     def __init__(self, *, journal: list[str] | None = None) -> None:
-        # (tenant, employee, document) → wire row; the wire model has no tenant.
         self.rows: dict[tuple[UUID, UUID, UUID], Document] = {}
         self.deleted: set[tuple[UUID, UUID, UUID]] = set()
         self.writes: list[str] = []
@@ -182,8 +158,6 @@ class FakeDocumentRepo:
 
 
 class FakeDocumentStorage:
-    """In-memory `DocumentStorage` with failure hooks and a call journal."""
-
     def __init__(self, *, journal: list[str] | None = None) -> None:
         self.objects: dict[str, ObjectStat] = {}
         self.uploads: list[tuple[UUID, UUID, str, int]] = []
@@ -257,13 +231,6 @@ class FakeDocumentStorage:
 
 
 class FakeEmployeeScope:
-    """Manager scope and in-tenant existence over one employee directory.
-
-    Keys are `(tenant_id, employee_id)`, values the manager link (`None` for a
-    root employee). `visible_employee_ids` applies the shared one-level rule:
-    self OR `manager_id = manager`.
-    """
-
     def __init__(self) -> None:
         self.employees: dict[tuple[UUID, UUID], UUID | None] = {}
 
@@ -303,10 +270,6 @@ def staged_metadata(
     size_bytes: int = 1024,
     claimed_size: int | None = None,
 ) -> dict[str, str]:
-    """The protocol metadata a staged object carries (percent-encoded filename).
-
-    Tests that need a broken protocol build the mapping directly instead.
-    """
     return {
         "filename": quote(filename, safe=""),
         "claimed-size": str(size_bytes if claimed_size is None else claimed_size),
@@ -319,7 +282,6 @@ def object_stat(
     content_type: str = "application/pdf",
     metadata: Mapping[str, str] | None = None,
 ) -> ObjectStat:
-    """A staged-object HEAD result with the default protocol metadata."""
     return ObjectStat(
         size_bytes=size_bytes,
         content_type=content_type,

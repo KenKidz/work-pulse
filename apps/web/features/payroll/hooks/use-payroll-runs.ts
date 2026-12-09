@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Run lifecycle and read hooks. A queued or calculating run is polled until it
- * settles — the create endpoint returns `queued`, so the worker's progress is
- * observed through the cache, never a shadow copy in component state. Every
- * transition invalidates the run's own reads and the run list.
- */
-
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useCreatePayrollRun,
@@ -17,7 +10,7 @@ import {
   useListRunPayslips,
   useListRunTimesheets,
   useRecalculatePayrollRun,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/payroll";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
@@ -35,7 +28,6 @@ import type {
   ListRunTimesheetsParams,
 } from "../types";
 
-/** One poll cadence for the worker-driven surfaces. */
 export const PAYROLL_POLL_INTERVAL = 2500;
 
 export function usePayrollRuns(params?: ListPayrollRunsParams) {
@@ -111,8 +103,6 @@ export function usePayrollRunFinalize(runId: string) {
     mutation: {
       onSuccess: async (response) => {
         await invalidatePayrollRun(queryClient, runId);
-        // A correction run supersedes the prior finalized run: its detail and
-        // payslips changed too, even though they live under a different id.
         if (response.status === 200 && response.data.supersedes_run_id) {
           await invalidatePayrollRun(queryClient, response.data.supersedes_run_id);
         }
@@ -130,8 +120,6 @@ export function useRunBonusCreate(runId: string) {
   return useCreateRunBonus({
     mutation: {
       onSuccess: async () => {
-        // A bonus is an input: the payslip set and timesheets only change
-        // after an explicit recalculation.
         await invalidatePayrollRunSummary(queryClient, runId);
         toast.success(t("bonusAdded"));
       },

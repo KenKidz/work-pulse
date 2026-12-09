@@ -1,28 +1,20 @@
 "use client";
 
-/**
- * Reports data hooks — thin wrappers over the generated client hooks.
- *
- * Every query is keyed `[reports, kind, params]`, so changing a tab or any
- * filter produces a new query instead of an ad-hoc fetch. `enabled` lets the
- * workspace mount all four hooks but only fetch the visible tab. The
- * organization hooks feed the dimension filter selects (archived rows stay
- * selectable: they can still own historical facts).
- */
-
 import { useQueries } from "@tanstack/react-query";
 import {
   getListDepartmentsQueryOptions,
   getListLocationsQueryOptions,
   getListPositionsQueryOptions,
+  useListDepartments,
+  useListLocations,
+  useListPositions,
+} from "@workpulse/api-client/organizations";
+import {
   useGetAttendanceReport,
   useGetHeadcountReport,
   useGetLeaveReport,
   useGetOvertimeReport,
-  useListDepartments,
-  useListLocations,
-  useListPositions,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/reports";
 
 import { reportsQueryKey } from "../api";
 import type { ReportKind, ReportParams, ReportPayload } from "../types";
@@ -69,9 +61,6 @@ export function useHeadcountReport(
   });
 }
 
-// --- Query state -----------------------------------------------------------
-
-/** The one state shape the tab panel renders, whatever the report kind. */
 export type ReportState = {
   kind: ReportKind;
   report: ReportPayload | null;
@@ -89,11 +78,6 @@ type QueryLike = {
   refetch: () => unknown;
 };
 
-/**
- * Narrow one generated hook result to the shared state. Errors throw in the
- * transport (`ApiError`), so a settled response is either a 200 envelope or an
- * absent payload; the cast is local to this boundary.
- */
 export function toReportState(kind: ReportKind, query: QueryLike): ReportState {
   const data = query.data as { status: number; data: ReportPayload } | undefined;
   return {
@@ -107,8 +91,6 @@ export function toReportState(kind: ReportKind, query: QueryLike): ReportState {
     },
   };
 }
-
-// --- Filter options --------------------------------------------------------
 
 export type ReportFilterOption = { id: string; name: string };
 
@@ -145,11 +127,6 @@ function isTruncated(data: unknown): boolean {
   return total > REPORT_FILTER_OPTION_MAX_PAGES;
 }
 
-/**
- * Departments, positions and locations for the three filter selects. The API
- * clamps each page to 100 rows, so this follows `total_pages` (up to a bounded
- * page count) instead of silently dropping dimensions past the first page.
- */
 export function useReportFilterOptions(): {
   departments: ReportFilterOption[];
   positions: ReportFilterOption[];

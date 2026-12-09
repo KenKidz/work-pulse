@@ -1,11 +1,3 @@
-"""Redis presence-bus integration tests (`redis-test`, :6380).
-
-The bus is the cross-process fan-out for the realtime board: one pub/sub
-channel per tenant. Real Redis, no fakes — the adapter contract under test is
-the JSON round-trip, channel isolation, and best-effort publishing (a
-check-in must never fail because the bus is down).
-"""
-
 import asyncio
 import contextlib
 import json
@@ -47,12 +39,6 @@ def _fact(
 
 
 async def _wait_subscribed(channel: str) -> None:
-    """Wait until the SUBSCRIBE command has landed on the server.
-
-    An async generator's body (and so `pubsub.subscribe`) only runs at the
-    first `__anext__()`; polling `PUBSUB CHANNELS` removes the race between
-    "consumer started" and "message published" without a sleep guess.
-    """
     for _ in range(200):
         if channel.encode() in await get_redis().pubsub_channels():
             return
@@ -63,7 +49,6 @@ async def _wait_subscribed(channel: str) -> None:
 async def _shutdown(
     stream: AsyncGenerator[PresenceFact, None], pending: asyncio.Future[PresenceFact]
 ) -> None:
-    """Cancel a pending read (if any), then close the subscription generator."""
     if not pending.done():
         pending.cancel()
     with contextlib.suppress(asyncio.CancelledError):
@@ -85,7 +70,7 @@ async def test_publish_round_trips_to_the_tenant_subscriber() -> None:
     finally:
         await _shutdown(subscription, received_task)
 
-    assert received == fact  # JSON round-trip preserves every field
+    assert received == fact
 
 
 async def test_tenants_never_cross_channels() -> None:
@@ -105,7 +90,7 @@ async def test_tenants_never_cross_channels() -> None:
 
         assert (await asyncio.wait_for(received_a, timeout=5)).tenant_id == TENANT_A
         done, _ = await asyncio.wait({received_b}, timeout=0.3)
-        assert received_b not in done  # tenant B's channel stayed silent
+        assert received_b not in done
     finally:
         await _shutdown(subscription_a, received_a)
         await _shutdown(subscription_b, received_b)
@@ -119,7 +104,6 @@ async def test_publish_to_dead_redis_is_swallowed() -> None:
         retry_on_timeout=False,
     )
     try:
-        # Best-effort by contract: this must complete without raising.
         await RedisPresencePublisher(dead).publish(_fact())
     finally:
         with contextlib.suppress(Exception):
@@ -129,7 +113,6 @@ async def test_publish_to_dead_redis_is_swallowed() -> None:
 async def test_unknown_presence_fact_is_skipped_and_the_subscription_continues() -> (
     None
 ):
-    """A newer worker's reason must not tear down an older reader's socket."""
     publisher = RedisPresencePublisher(get_redis())
     stream = RedisPresenceStream(get_redis())
     subscription = stream.subscribe(TENANT_A)
@@ -137,7 +120,6 @@ async def test_unknown_presence_fact_is_skipped_and_the_subscription_continues()
     try:
         await _wait_subscribed(tenant_channel(TENANT_A))
 
-        # A fact shape/reason this reader does not know yet.
         future = _fact(status="on_leave", reason="leave_approved").model_dump(
             mode="json"
         )

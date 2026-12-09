@@ -1,9 +1,3 @@
-/**
- * Locale-aware formatting — the same value must render with Vietnamese month
- * names, separators and currency conventions when the active locale is `vi`,
- * while the English defaults stay unchanged for existing assertions.
- */
-
 import { describe, expect, it } from "vitest";
 
 import { formatPeriod, formatMoney, formatPayrollDate } from "@/features/payroll/format";

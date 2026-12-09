@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * The recruitment workspace — HR/Admin run Jobs, Candidates and Interviews;
- * an assigned interviewer (manager on the web) gets "My interviews" only.
- * Employees and Finance are redirected to the dashboard by the access guard.
- * Tabs are the surface's only local state (the Reports pattern). Client leaf.
- */
-
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 

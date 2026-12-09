@@ -1,5 +1,3 @@
-"""Shared fixtures: an EmployeeService wired to in-memory fakes (no DB)."""
-
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from uuid import UUID
@@ -32,8 +30,8 @@ from tests.unit.outbox.fakes import RecordingEventOutbox
 
 TENANT_A = UUID("00000000-0000-4000-8000-00000000000a")
 TENANT_B = UUID("00000000-0000-4000-8000-00000000000b")
-ACTOR = UUID("00000000-0000-4000-8000-000000000002")  # the acting user id
-EMPLOYEE_ID = UUID("00000000-0000-4000-8000-000000000021")  # its employee link
+ACTOR = UUID("00000000-0000-4000-8000-000000000002")
+EMPLOYEE_ID = UUID("00000000-0000-4000-8000-000000000021")
 NOW = datetime(2026, 9, 24, 12, 0, tzinfo=UTC)
 TODAY = date(2026, 9, 24)
 HIRED_AT = date(2025, 1, 1)
@@ -52,8 +50,6 @@ def identity(
 
 @dataclass
 class OrgWorld:
-    """Organizations domain (real services, fake repos) for reference checks."""
-
     department_repo: FakeDepartmentRepo
     position_repo: FakePositionRepo
     location_repo: FakeLocationRepo
@@ -128,11 +124,6 @@ def service(
 async def seed_actor_employee(
     repo: FakeEmployeeRepo, refs: tuple[UUID, UUID, UUID]
 ) -> Employee:
-    """Seed the employee the acting user is linked to (`EMPLOYEE_ID`).
-
-    The actor is a user id (`ACTOR`); the employee is a separate row — the
-    link between them is `identity(employee_id=EMPLOYEE_ID)`.
-    """
     department_id, position_id, location_id = refs
     return await repo.add(
         TENANT_A,

@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * Create/edit dialog for a hiring job — RHF + zod against the pinned
- * `JobCreate`/`JobUpdate` shapes. A job is always created as `draft`; opening
- * is a separate action. Archived organization references stay visible (and
- * disabled) when a job already uses one, so editing cannot silently drop a
- * reference. Server errors map back to the field that caused them. Client
- * leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -57,11 +48,9 @@ import type { Job } from "../types";
 type JobFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `null` = create mode; a job = edit (draft/open only). */
   job: Job | null;
 };
 
-/** Archived references stay readable but cannot be newly picked. */
 function isArchived(option: { archived_at?: string | null }): boolean {
   return option.archived_at !== null && option.archived_at !== undefined;
 }

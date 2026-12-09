@@ -1,5 +1,3 @@
-"""Unit tests for UserService — user management rules (T3, no DB)."""
-
 import json
 
 import pytest
@@ -52,7 +50,6 @@ def test_password_minimum_is_enforced_by_the_contract() -> None:
             current_password=DEFAULT_PASSWORD, new_password="ninechars"
         )
     with pytest.raises(ValidationError):
-        # Explicit null is not "unchanged" for required PATCH fields.
         UpdateUser(email=None)
 
     CreateUser(email="ok@workpulse.test", password="ten-chars!", role=Role.HR)
@@ -208,7 +205,6 @@ async def test_create_employee_link_rules(
     )
     assert linked.employee_id == employee_id
 
-    # The same employee cannot be linked twice.
     with pytest.raises(EmployeeLinkTakenError) as taken:
         await service.create(
             identity(),
@@ -222,7 +218,6 @@ async def test_create_employee_link_rules(
         )
     assert (taken.value.status_code, taken.value.code) == (409, "employee_link_taken")
 
-    # A missing employee and another tenant's employee answer identically.
     cross = uuid7()
     links.seed(TENANT_B, cross)
     for unknown in (uuid7(), cross):
@@ -253,7 +248,6 @@ async def test_update_patch_semantics(
     employee_id = uuid7()
     links.seed(TENANT_A, employee_id)
 
-    # Absent fields are unchanged and nothing is audited.
     unchanged = await service.update(identity(), user.id, UpdateUser(), NOW)
     assert unchanged.email == user.email and unchanged.role is Role.EMPLOYEE
     assert audit.entries == []
@@ -263,7 +257,6 @@ async def test_update_patch_semantics(
     )
     assert linked.employee_id == employee_id
 
-    # Explicit `"employee_id": null` unlinks.
     unlinked = await service.update(
         identity(), user.id, UpdateUser(employee_id=None), NOW
     )
@@ -278,7 +271,6 @@ async def test_update_patch_semantics(
     assert rebalanced.email == "ada2@workpulse.test" and rebalanced.role is Role.HR
 
     assert [entry.action for entry in audit.entries] == ["user.updated"] * 3
-    # PII rule: field names only, never values.
     assert audit.entries[0].changes == {"employee_id": "changed"}
     assert audit.entries[1].changes == {"employee_id": "changed"}
     assert audit.entries[2].changes == {"email": "changed", "role": "changed"}
@@ -295,7 +287,6 @@ async def test_update_email_change_rechecks_global_uniqueness(
             identity(), user.id, UpdateUser(email="grace@workpulse.test"), NOW
         )
 
-    # Keeping one's own email is not a conflict.
     updated = await service.update(
         identity(), user.id, UpdateUser(email="ada@workpulse.test"), NOW
     )
@@ -315,9 +306,6 @@ async def test_update_link_rules_and_separate_employment_lifecycle(
             identity(), user.id, UpdateUser(employee_id=employee_id), NOW
         )
 
-    # Linking a terminated employee is allowed: the port answers existence
-    # only, and accounts and employment are separate lifecycles (spec edge
-    # case — the employee must merely exist in the tenant).
     other_employee = uuid7()
     links.seed(TENANT_A, other_employee)
     linked = await service.update(
@@ -344,7 +332,7 @@ async def test_deactivate_and_activate_roundtrip_with_audit(
 
     entries = len(audit.entries)
     again = await service.deactivate(identity(), admin2.id, NOW)
-    assert again.active is False and len(audit.entries) == entries  # no-op
+    assert again.active is False and len(audit.entries) == entries
 
     activated = await service.activate(identity(), admin2.id, NOW)
     assert activated.active is True
@@ -353,7 +341,7 @@ async def test_deactivate_and_activate_roundtrip_with_audit(
 
     entries = len(audit.entries)
     assert (await service.activate(identity(), admin2.id, NOW)).active is True
-    assert len(audit.entries) == entries  # no-op
+    assert len(audit.entries) == entries
 
 
 async def test_deactivating_the_last_admin_is_rejected(
@@ -376,7 +364,6 @@ async def test_super_admin_is_protected_and_counts_are_tenant_scoped(
     super_admin = await seed_user(
         users, email="super@workpulse.test", role=Role.SUPER_ADMIN
     )
-    # An active admin of another tenant does not count for this tenant.
     await seed_user(
         users, tenant_id=TENANT_B, email="admin.b@workpulse.test", role=Role.ADMIN
     )
@@ -384,7 +371,6 @@ async def test_super_admin_is_protected_and_counts_are_tenant_scoped(
     with pytest.raises(LastAdminError):
         await service.deactivate(identity(), super_admin.id, NOW)
 
-    # A sole non-admin is not covered by the guard.
     employee = await seed_user(users, email="worker@workpulse.test", role=Role.EMPLOYEE)
     assert (await service.deactivate(identity(), employee.id, NOW)).active is False
 
@@ -478,7 +464,6 @@ async def test_demoting_the_last_active_admin_is_rejected(
     service: UserService, users: FakeUserRepo, audit: RecordingAuditWriter
 ) -> None:
     only_admin = await seed_user(users, email="only@workpulse.test", role=Role.ADMIN)
-    # An active admin in another tenant does not count for this tenant.
     await seed_user(
         users, tenant_id=TENANT_B, email="admin.b@workpulse.test", role=Role.ADMIN
     )
@@ -488,7 +473,6 @@ async def test_demoting_the_last_active_admin_is_rejected(
     assert (exc.value.status_code, exc.value.code) == (409, "last_admin")
     assert audit.entries == []
 
-    # Switching between admin and super_admin keeps an active admin.
     promoted = await service.update(
         identity(), only_admin.id, UpdateUser(role=Role.SUPER_ADMIN), NOW
     )
@@ -498,7 +482,6 @@ async def test_demoting_the_last_active_admin_is_rejected(
             identity(), only_admin.id, UpdateUser(role=Role.EMPLOYEE), NOW
         )
 
-    # An inactive admin does not affect the active-admin count.
     inactive_admin = await seed_user(
         users, email="inactive@workpulse.test", role=Role.ADMIN, active=False
     )
@@ -507,8 +490,6 @@ async def test_demoting_the_last_active_admin_is_rejected(
     )
     assert demoted_inactive.role is Role.EMPLOYEE
 
-    # With a second active admin, demoting the first succeeds; the survivor is
-    # then protected.
     second = await seed_user(users, email="second@workpulse.test", role=Role.ADMIN)
     assert (
         await service.update(identity(), only_admin.id, UpdateUser(role=Role.HR), NOW)

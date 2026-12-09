@@ -1,22 +1,3 @@
-"""T3 unit tests — the pure envelope → `PresenceFact` mapping (no I/O).
-
-Envelopes come from the real builders (`app.domains.attendance.events`), so
-these tests pin the producer/consumer seam itself: every field the fact needs
-round-trips the wire format, and the fact-shape assertions that used to live
-with the write path's presence publish re-home here (the ADR 0013 swap).
-
-The failure taxonomy: a missing or invalid fact-required field maps to `None`
-with `is_realtime_envelope` still `True` (the consumer's skip signal), a
-filtered event (`attendance.late`, `employee.*`, other versions, leave outside
-the consume date) maps to `None` with `is_realtime_envelope` `False` (silent),
-pre-extension payloads default `null`/`false`, and nothing ever raises.
-
-Leave (T7, ADR 0014): a v1 `leave.approved` maps to an `on_leave` fact only
-when its inclusive range covers the injected consume date. The fact has no
-attendance identity and no `since`; other `leave.*` events never reach the
-wall.
-"""
-
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -89,9 +70,7 @@ def test_checked_in_maps_to_one_present_fact() -> None:
     assert fact.attendance_id == ATTENDANCE
     assert fact.status == "present"
     assert fact.late is False
-    assert fact.minutes_late is None  # only set with `late` (wire rule)
-    # `since` = the envelope's `occurred_at` = the service's `now`, which the
-    # record stored as `checked_in_at` — the REST board row's `since` exactly.
+    assert fact.minutes_late is None
     assert fact.since == NOW
     assert fact.reason == "checked_in"
     assert fact.occurred_at == NOW
@@ -114,7 +93,6 @@ def test_late_check_in_carries_the_recorded_minutes() -> None:
 
 
 def test_a_late_check_in_pair_maps_exactly_one_fact() -> None:
-    """One transition emits `checked_in` then `late` — one wall frame (R8)."""
     late = attendance_late(
         tenant_id=TENANT,
         actor_id=ACTOR,
@@ -132,7 +110,7 @@ def test_a_late_check_in_pair_maps_exactly_one_fact() -> None:
     assert facts[0].reason == "checked_in"
     assert facts[0].minutes_late == 30
     assert facts[1] is None
-    assert not is_realtime_envelope(late)  # filtered, not skipped
+    assert not is_realtime_envelope(late)
 
 
 def test_checked_out_maps_to_the_closed_fact() -> None:
@@ -142,7 +120,7 @@ def test_checked_out_maps_to_the_closed_fact() -> None:
     assert fact.status == "checked_out"
     assert fact.reason == "checked_out"
     assert fact.late is True
-    assert fact.minutes_late == 30  # the closed record's recomputed minutes
+    assert fact.minutes_late == 30
     assert fact.since == NOW
     assert fact.occurred_at == NOW
 
@@ -192,8 +170,8 @@ def test_pre_extension_late_checked_in_defaults_minutes_to_null() -> None:
     fact = map_envelope(envelope)
 
     assert fact is not None
-    assert fact.late is True  # the flag predates the extension
-    assert fact.minutes_late is None  # the absent key defaults to null
+    assert fact.late is True
+    assert fact.minutes_late is None
 
 
 def test_pre_extension_checked_out_defaults_late_and_minutes() -> None:
@@ -217,7 +195,7 @@ def test_missing_fact_required_field_is_a_skipped_none(missing: str) -> None:
     del envelope["data"][missing]
 
     assert map_envelope(envelope) is None
-    assert is_realtime_envelope(envelope) is True  # ours — the consumer logs it
+    assert is_realtime_envelope(envelope) is True
 
 
 @pytest.mark.parametrize("missing", ["tenant_id", "occurred_at", "data"])
@@ -261,7 +239,7 @@ def test_invalid_minutes_late_is_skipped(value: Any) -> None:
 
 def test_non_boolean_late_on_check_out_is_skipped() -> None:
     envelope = _checked_out()
-    envelope["data"]["late"] = 1  # a number is not a boolean
+    envelope["data"]["late"] = 1
 
     assert map_envelope(envelope) is None
     assert is_realtime_envelope(envelope) is True
@@ -279,7 +257,7 @@ def test_mapping_never_raises_on_hostile_shapes() -> None:
     hostile: list[dict[str, Any]] = [
         {},
         {"event_type": None, "version": 1},
-        {"event_type": [], "version": 1},  # unhashable — must not raise
+        {"event_type": [], "version": 1},
         {"event_type": "attendance.checked_in", "version": 1},
         {"event_type": "attendance.checked_in", "version": 1, "data": {}},
         {"event_type": "attendance.checked_in", "version": 1, "data": []},
@@ -289,9 +267,6 @@ def test_mapping_never_raises_on_hostile_shapes() -> None:
 
     for envelope in hostile:
         assert map_envelope(envelope) is None
-
-
-# --- leave (ADR 0014) ---------------------------------------------------------
 
 
 def _leave(
@@ -320,7 +295,7 @@ def test_leave_approved_covering_today_maps_to_the_on_leave_fact() -> None:
 
     assert fact is not None
     assert fact.tenant_id == TENANT
-    assert fact.workday == WORKDAY  # the consume date, never the event date
+    assert fact.workday == WORKDAY
     assert fact.employee_id == EMPLOYEE
     assert fact.attendance_id is None
     assert fact.status == "on_leave"
@@ -345,8 +320,8 @@ def test_leave_window_is_inclusive_at_both_boundaries() -> None:
 @pytest.mark.parametrize(
     ("start_date", "end_date"),
     [
-        (date(2026, 10, 10), date(2026, 10, 15)),  # ended yesterday
-        (date(2026, 10, 17), date(2026, 10, 20)),  # starts tomorrow
+        (date(2026, 10, 10), date(2026, 10, 15)),
+        (date(2026, 10, 17), date(2026, 10, 20)),
     ],
 )
 def test_leave_outside_the_consume_date_is_silently_filtered(
@@ -355,7 +330,7 @@ def test_leave_outside_the_consume_date_is_silently_filtered(
     envelope = _leave(start_date=start_date, end_date=end_date)
 
     assert map_envelope(envelope, today=WORKDAY) is None
-    assert is_realtime_envelope(envelope, today=WORKDAY) is False  # no skip log
+    assert is_realtime_envelope(envelope, today=WORKDAY) is False
 
 
 @pytest.mark.parametrize("event_name", ["requested", "rejected", "withdrawn"])
@@ -421,7 +396,7 @@ def test_leave_with_an_invalid_occurred_at_is_a_skipped_none() -> None:
     envelope["occurred_at"] = "not-a-time"
 
     assert map_envelope(envelope, today=WORKDAY) is None
-    assert is_realtime_envelope(envelope, today=WORKDAY) is True  # ours — log
+    assert is_realtime_envelope(envelope, today=WORKDAY) is True
 
 
 @pytest.mark.parametrize("version", [2, "1", None])

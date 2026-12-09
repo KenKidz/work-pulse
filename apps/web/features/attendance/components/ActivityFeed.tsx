@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * Recent-activity feed — check-in/out entries for the visible day, newest
- * first. The board contract carries identifiers only, so names are joined
- * client-side from the employee directory when the caller has one; otherwise
- * the row falls back to the short id. Bounded on live surfaces so a check-in
- * burst cannot grow the page. Client leaf.
- */
-
 import { Activity } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "cn";
@@ -28,18 +20,13 @@ export function ActivityFeed({
   action,
 }: {
   activity: BoardActivity[];
-  /** When present, names replace the `Employee …id` fallback. */
   directory?: EmployeeDirectory;
-  /** Cap the visible rows; the API already caps the payload at 20. */
   limit?: number;
-  /** Optional footer action (the dashboard links to the command center). */
   action?: ReactNode;
 }) {
   const t = useTranslations("attendance.activity");
   const locale = useLocale();
   const entries = limit === undefined ? activity : activity.slice(0, limit);
-  // Uncapped feeds scroll inside the card instead of growing the page one
-  // check-in at a time (workpulse-ui §8); capped feeds are already short.
   const bounded = limit === undefined;
 
   return (

@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Create/edit dialog for a single location — name, address, timezone (IANA,
- * validated server-side; `invalid_timezone` maps to a timezone field error).
- * Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -45,7 +39,6 @@ import type { Location } from "../types";
 type LocationFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `null` = create mode; a location = edit mode. */
   location: Location | null;
 };
 

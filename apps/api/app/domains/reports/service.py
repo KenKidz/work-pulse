@@ -1,23 +1,3 @@
-"""Use cases for Analytics & Reports (T5) — read-only query orchestration.
-
-The service is the one place report semantics live:
-
-- policy (`ensure_can_read_reports`) then scope: a manager's query carries the
-  self + direct-reports employee set from the read-only port; `None` means
-  company-wide and an empty tuple means "no employees" (never company-wide).
-- derived metric math (hours per employee, late rate, average minutes late)
-  with ADR 0017's half-even rounding; the repository returns only raw counts,
-  hours and minutes, so every ratio is computed in exactly one place.
-- display labels: identifiers stay in ClickHouse; the port resolves names at
-  query time. Seniority bands are local labels (a closed vocabulary).
-- no wall-clock reads and no writes: reports are a projection read, never an
-  audited mutation.
-
-The ClickHouse repository is synchronous (`clickhouse-connect`'s client is),
-so every store call runs in a worker thread via `anyio.to_thread`; the event
-loop stays free while the aggregate runs (ADR 0019 decision 12).
-"""
-
 from collections.abc import Iterable, Mapping, Sequence
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Protocol
@@ -56,8 +36,6 @@ _ZERO = Decimal("0")
 
 
 class _AggregateRow(Protocol):
-    """The one field every aggregate row shares (label resolution needs it)."""
-
     @property
     def keys(self) -> tuple[str, ...]: ...
 
@@ -67,22 +45,18 @@ def _quantize(value: Decimal, quantum: Decimal) -> Decimal:
 
 
 def _ratio(numerator: int, denominator: int, quantum: Decimal) -> Decimal:
-    """A rounded ratio; a zero denominator is `0`, never a division error."""
     if denominator == 0:
         return _ZERO.quantize(quantum)
     return _quantize(Decimal(numerator) / Decimal(denominator), quantum)
 
 
 def _hours_per_employee(verified_hours: Decimal, active_employee_count: int) -> Decimal:
-    """Verified hours / active employees, 2dp half-even; `0.00` without people."""
     if active_employee_count == 0:
         return Decimal("0.00")
     return _quantize(verified_hours / Decimal(active_employee_count), _HUNDREDTH)
 
 
 class ReportsService:
-    """Read-only report queries over the analytics projection."""
-
     def __init__(
         self,
         *,
@@ -93,8 +67,6 @@ class ReportsService:
         self._repo = repo
         self._labels = labels
         self._scope = scope
-
-    # --- Overtime ------------------------------------------------------
 
     async def overtime(
         self, identity: Identity, params: ReportQueryParams
@@ -126,8 +98,6 @@ class ReportsService:
                 "rows": rows,
             }
         )
-
-    # --- Attendance ----------------------------------------------------
 
     async def attendance(
         self, identity: Identity, params: ReportQueryParams
@@ -163,8 +133,6 @@ class ReportsService:
             }
         )
 
-    # --- Leave ---------------------------------------------------------
-
     async def leave(self, identity: Identity, params: LeaveReportParams) -> LeaveReport:
         query = await self._prepare(identity, params)
         aggregates = await to_thread.run_sync(self._repo.leave_aggregates, query)
@@ -188,8 +156,6 @@ class ReportsService:
                 "rows": rows,
             }
         )
-
-    # --- Headcount -----------------------------------------------------
 
     async def headcount(
         self, identity: Identity, params: ReportQueryParams
@@ -218,12 +184,9 @@ class ReportsService:
             }
         )
 
-    # --- Shared query preparation -------------------------------------
-
     async def _prepare(
         self, identity: Identity, params: ReportQueryParams
     ) -> ReportQuery:
-        """Policy → manager scope → validated `ReportQuery` (no store call yet)."""
         ensure_can_read_reports(identity)
 
         employee_scope: tuple[UUID, ...] | None = None
@@ -244,12 +207,8 @@ class ReportsService:
             position_id=params.position_id,
             employee_scope=employee_scope,
         )
-        # The adapter's rebuild-fence read lives here, once per request, and
-        # keeps the fence check off the event loop (it is a store read).
         await to_thread.run_sync(self._repo.ensure_ready)
         return query
-
-    # --- Labels --------------------------------------------------------
 
     async def _labels_for(
         self,
@@ -257,7 +216,6 @@ class ReportsService:
         dimensions: Sequence[str],
         aggregates: Iterable[_AggregateRow],
     ) -> Mapping[tuple[str, str], str]:
-        """Resolve every non-seniority group key through the read-only port."""
         wanted: dict[str, set[str]] = {}
         for aggregate in aggregates:
             for dimension, key in zip(dimensions, aggregate.keys, strict=True):

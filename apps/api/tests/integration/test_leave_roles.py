@@ -1,11 +1,3 @@
-"""Leave role matrix at the HTTP edge (T6, `.ai/features/leave.md`).
-
-Requesting/viewing/withdrawing are own-only; deciding is manager (team),
-hr, admin, super_admin. An out-of-scope request is a `404` (existence is not
-leaked); a visible request with a forbidden transition is a `403`. Self-
-approval is always a `403`, whatever the decider's role.
-"""
-
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
@@ -136,7 +128,7 @@ async def test_employee_and_finance_have_no_decide_capability(
 
     async with client_factory(identity(role=Role.EMPLOYEE)) as employee:
         detail = await employee.get(f"/api/v1/leave/requests/{request_id}")
-    assert detail.json()["status"] == "pending"  # denied transitions changed nothing
+    assert detail.json()["status"] == "pending"
 
 
 @pytest.mark.parametrize("role", [Role.HR, Role.ADMIN, Role.SUPER_ADMIN])

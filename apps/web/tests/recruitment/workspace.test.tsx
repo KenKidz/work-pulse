@@ -1,10 +1,3 @@
-/**
- * Recruitment workspace guard — HR/Admin see every management tab, a Manager
- * sees only "My interviews", and Employees/Finance are redirected to the
- * dashboard. JobsTable is stubbed: this suite covers the shell and the access
- * rules only.
- */
-
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

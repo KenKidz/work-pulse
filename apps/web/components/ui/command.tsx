@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Command primitive (cmdk) ported from the shadcn/ui registry via the local
- * shadcn-admin reference and retuned to WorkPulse tokens. Composition follows
- * the registry: `Command*` inside `CommandDialog`; the palette itself lives in
- * `features/shell/CommandPalette.tsx`.
- */
-
 import * as React from "react";
 import { Command as CommandPrimitive } from "cmdk";
 import { SearchIcon } from "lucide-react";

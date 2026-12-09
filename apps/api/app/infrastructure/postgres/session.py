@@ -1,9 +1,3 @@
-"""Session-per-request dependency.
-
-Commits on success, rolls back on any exception, always closes. Services and
-repositories receive the session; routers never open one themselves.
-"""
-
 from collections.abc import AsyncIterator
 
 from sqlalchemy.ext.asyncio import AsyncSession

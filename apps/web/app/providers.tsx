@@ -8,11 +8,6 @@ import { ScrollbarHover } from "@/components/scrollbar-hover";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-/**
- * Client-side providers: theme (light/dark/system) + TanStack Query cache +
- * toast outlet. Kept as the single "use client" boundary mounted by the root
- * layout.
- */
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
     () =>

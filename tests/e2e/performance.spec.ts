@@ -1,30 +1,3 @@
-/**
- * Performance e2e — the cross-surface promise of the feature (T13):
- *
- * 1. The seeded manager starts an ad-hoc review for the seeded worker (their
- *    direct report) through `/performance`, nominating the deterministic peer
- *    that `reset_performance_fixtures.py` creates — the seeds link only Wendy
- *    and Morgan, so a third active employee with a login is required.
- * 2. While the review is a draft the worker's "My reviews" shows no trace of
- *    it, and the Employee surface renders without review creation, team
- *    filters or catalog management (the read-only own-data role).
- * 3. Completing the draft without a rating is refused with the pinned
- *    `409 review_incomplete` sentence; the manager then edits in the rating and
- *    evaluative text.
- * 4. The peer signs in, files one comment from "Feedback requested", and a
- *    second submission is refused with the pinned
- *    `409 feedback_already_submitted` copy while the typed comment stays. The
- *    manager (author) reads the feedback on the draft.
- * 5. The manager completes the review, which publishes it: the worker's
- *    "My reviews" now lists it with the rating and sections — and never the
- *    peer's feedback text.
- *
- * Performance rows and the skill catalog are mutable through the UI, so
- * `full-hop.sh` resets the seeded tenant's fixtures before Playwright starts,
- * and this spec repeats that reset so a Playwright retry starts clean against
- * the same dev database (`.ai/testing.md` rule 6 — synthetic data only).
- */
-
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
@@ -53,16 +26,10 @@ const API_DIR = join(process.cwd(), "apps/api");
 const RESET_SCRIPT = join(API_DIR, "scripts", "reset_performance_fixtures.py");
 const API_PYTHON = join(API_DIR, ".venv", "bin", "python");
 
-/** Port-agnostic path comparison for the API responses this spec waits on. */
 function apiPath(url: string): string {
   return new URL(url).pathname;
 }
 
-/**
- * A retry starts from a clean performance slate. `full-hop.sh` resets once
- * before Playwright, but a CI retry re-enters this test without rerunning the
- * hop.
- */
 function resetPerformanceFixtures(): void {
   execFileSync(API_PYTHON, [RESET_SCRIPT], {
     cwd: API_DIR,
@@ -71,7 +38,6 @@ function resetPerformanceFixtures(): void {
   });
 }
 
-/** Fresh context + real UI login — independent cookie jars per role. */
 async function loggedIn(
   browser: Browser,
   email: string,
@@ -82,7 +48,6 @@ async function loggedIn(
   return { context, page };
 }
 
-/** Radix selects render their options in a body portal once the trigger opens. */
 async function selectOption(page: Page, scope: Locator, label: string, option: string) {
   await scope.getByLabel(label).click();
   await page.getByRole("option", { name: option, exact: true }).click();
@@ -106,7 +71,6 @@ test.describe.serial("performance", () => {
     const worker = await loggedIn(browser, WORKER_EMAIL);
     const peer = await loggedIn(browser, PEER_EMAIL);
 
-    // --- Manager: start a draft review and nominate the peer --------------
     await openReviewsTab(manager.page);
     await expect(manager.page.getByRole("button", { name: "New review" })).toBeVisible();
 
@@ -141,7 +105,6 @@ test.describe.serial("performance", () => {
     await expect(managerRow.locator("[data-status='draft']")).toBeVisible();
     await expect(managerRow).toContainText(WORKER_NAME);
 
-    // --- The draft is invisible to the subject, whose surface is own-only -
     await openReviewsTab(worker.page);
     await expect(
       worker.page.getByRole("heading", { name: "My reviews" }),
@@ -160,7 +123,6 @@ test.describe.serial("performance", () => {
     await expect(worker.page.getByLabel("Search the skill catalog")).toBeVisible();
     await expect(worker.page.getByRole("button", { name: "New skill" })).toHaveCount(0);
 
-    // --- Failure path: completing a draft without a rating ----------------
     await managerRow
       .getByRole("button", { name: /^Complete the review for/ })
       .click();
@@ -183,7 +145,6 @@ test.describe.serial("performance", () => {
     await stateDialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(stateDialog).toBeHidden();
 
-    // --- Manager: add the rating and evaluative text ----------------------
     await managerRow.getByRole("button", { name: /^Edit the review for/ }).click();
     const editDialog = manager.page.getByRole("dialog");
     await expect(editDialog.getByRole("heading", { name: "Edit review" })).toBeVisible();
@@ -202,7 +163,6 @@ test.describe.serial("performance", () => {
     expect(updated.status(), await updated.text()).toBe(200);
     await expect(editDialog).toBeHidden();
 
-    // --- Peer: file feedback once, then see the pinned refusal -----------
     await openReviewsTab(peer.page);
     await expect(peer.page.getByText("Feedback requested")).toBeVisible();
     const giveFeedback = peer.page.getByRole("button", {
@@ -228,8 +188,6 @@ test.describe.serial("performance", () => {
     expect(submitted.status(), await submitted.text()).toBe(201);
     await expect(feedbackDialog).toBeHidden();
 
-    // The worklist keeps the row (the peer is still nominated while the
-    // review is a draft), so the one-shot rule is provable through the UI.
     await expect(giveFeedback).toBeVisible();
     await giveFeedback.click();
     feedbackDialog = peer.page.getByRole("dialog");
@@ -251,7 +209,6 @@ test.describe.serial("performance", () => {
     await feedbackDialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(feedbackDialog).toBeHidden();
 
-    // --- Manager: the author reads the peer's comment, then completes -----
     await openReviewsTab(manager.page);
     managerRow = manager.page.getByRole("row").filter({ hasText: PERIOD });
     await managerRow.getByRole("button", { name: /^View the review for/ }).click();
@@ -284,7 +241,6 @@ test.describe.serial("performance", () => {
     await expect(completeDialog).toBeHidden();
     await expect(managerRow.locator("[data-status='completed']")).toBeVisible();
 
-    // --- The subject now sees the completed review, never the feedback ----
     await openReviewsTab(worker.page);
     const myRow = worker.page.getByRole("row").filter({ hasText: PERIOD });
     await expect(myRow).toBeVisible();
@@ -303,12 +259,8 @@ test.describe.serial("performance", () => {
     await worker.page.keyboard.press("Escape");
     await expect(workerDetail).toBeHidden();
 
-    // The Employee role keeps no team or tenant controls: review creation
-    // stays absent (self-service goal creation is a separate, allowed surface).
     await expect(worker.page.getByRole("button", { name: "New review" })).toHaveCount(0);
 
-    // HR is not required for this ad-hoc flow, but the seeded account must
-    // still be able to open the performance workspace (the tenant scope).
     const hr = await loggedIn(browser, HR_EMAIL);
     await openReviewsTab(hr.page);
     await expect(hr.page.getByRole("button", { name: "New review" })).toBeVisible();

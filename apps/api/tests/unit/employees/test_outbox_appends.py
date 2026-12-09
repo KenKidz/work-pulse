@@ -1,11 +1,3 @@
-"""T5 unit — employee mutations append their envelopes to the outbox.
-
-The service hands each built envelope (the domain's `events.py` builder output)
-to the `EventOutbox` port once per transition, before the audit write — the
-Postgres adapter flushes it in the request's transaction, so the row, its audit
-entry and its event commit together (ADR 0012). No I/O: fakes only.
-"""
-
 import json
 from datetime import date
 
@@ -31,7 +23,7 @@ from tests.unit.employees.fakes import FakeEmployeeRepo, FakeEmploymentRepo
 from tests.unit.organizations.fakes import RecordingAuditWriter
 from tests.unit.outbox.fakes import RecordingEventOutbox
 
-LATER = date(2026, 1, 1)  # inside [hired_at, today] — a valid effective date
+LATER = date(2026, 1, 1)
 
 
 async def test_create_appends_the_created_envelope(
@@ -46,7 +38,7 @@ async def test_create_appends_the_created_envelope(
     assert envelope["version"] == 1
     assert envelope["tenant_id"] == str(TENANT_A)
     assert envelope["actor_id"] == str(ACTOR)
-    assert envelope["occurred_at"] == NOW.isoformat()  # the injected domain clock
+    assert envelope["occurred_at"] == NOW.isoformat()
     assert envelope["data"] == {
         "employee_id": str(created.id),
         "department_id": str(refs[0]),
@@ -77,7 +69,6 @@ async def test_update_appends_field_names_only(
         "employee_id": str(created.id),
         "changed_fields": ["first_name", "phone"],
     }
-    # Field names only, never the values (PII rule).
     assert "Augusta" not in json.dumps(envelope)
     assert "+84-000" not in json.dumps(envelope)
 
@@ -91,7 +82,7 @@ async def test_empty_update_appends_nothing(
 
     await service.update(identity(), created.id, UpdateEmployee(), NOW)
 
-    assert outbox.envelopes == []  # no transition → no event
+    assert outbox.envelopes == []
 
 
 async def test_transfer_appends_from_and_to_departments(
@@ -114,10 +105,9 @@ async def test_transfer_appends_from_and_to_departments(
     assert envelope["event_type"] == "employee.transferred"
     assert envelope["data"] == {
         "employee_id": str(created.id),
-        "from_department_id": str(refs[0]),  # the closed assignment
+        "from_department_id": str(refs[0]),
         "to_department_id": str(target_department),
         "effective_from": LATER.isoformat(),
-        # Unchanged in the transfer request — carried forward (ADR 0019).
         "to_position_id": str(refs[1]),
         "to_location_id": str(refs[2]),
     }
@@ -141,20 +131,18 @@ async def test_terminate_appends_one_envelope_managers_included(
         NOW,
     )
 
-    [envelope] = outbox.envelopes  # manager_cleared audit entries emit nothing
+    [envelope] = outbox.envelopes
     assert envelope["event_type"] == "employee.terminated"
     assert envelope["data"] == {
         "employee_id": str(manager.id),
         "effective_date": LATER.isoformat(),
     }
-    # The reason stays on the audit entry, never in the event.
     assert "resigned" not in json.dumps(envelope)
 
 
 async def test_rejected_mutation_appends_nothing(
     service: EmployeeService, outbox: RecordingEventOutbox
 ) -> None:
-    """A mutation that fails before its append leaves the outbox untouched."""
     with pytest.raises(EmployeeNotFoundError):
         await service.update(
             identity(), uuid7(), UpdateEmployee(first_name="Ghost"), NOW
@@ -169,13 +157,6 @@ async def test_outbox_failure_propagates_before_the_audit_write(
     orgs: OrgWorld,
     audit: RecordingAuditWriter,
 ) -> None:
-    """An append failure is never swallowed: the mutation fails loudly.
-
-    The service must not catch outbox errors (the real adapter's failure has to
-    roll the request transaction back), and the append must precede the audit
-    write — no audit entry may exist for a mutation whose event was never
-    stored.
-    """
     refs = await orgs.seed()
     failing = RecordingEventOutbox(error=RuntimeError("outbox unavailable"))
     service = EmployeeService(

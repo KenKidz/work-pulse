@@ -1,8 +1,3 @@
-/**
- * Payroll form schemas (T10) — mirror the pinned API contract so the server is
- * not the first line of defense for obvious input errors.
- */
-
 import { describe, expect, it } from "vitest";
 
 import {

@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   checkI18nCatalogParity,
+  checkRedundantComments,
   isWebNodeModulesReadableNatively,
   shellSingleQuote,
 } from './lib.mjs';
@@ -115,7 +116,8 @@ test('pre-tool-guard protects secret env files, generated files, and committed m
   );
 
   for (const genFile of [
-    'packages/api-client/src/index.ts',
+    'packages/api-client/src/users.ts',
+    'packages/api-client/src/attendance.ts',
     'packages/api-client/src/index.schemas.ts',
     'contracts/openapi/openapi.json',
   ]) {
@@ -362,6 +364,120 @@ test('shellSingleQuote and isWebNodeModulesReadableNatively behave safely', () =
     fs.mkdirSync(path.dirname(nextPkg), { recursive: true });
     fs.writeFileSync(nextPkg, '{"name":"next"}');
     assert.equal(isWebNodeModulesReadableNatively(tmpDir), true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('checkRedundantComments flags Python docstrings, multi-line # blocks, banners, and ADR refs', () => {
+  const badPy = [
+    '"""Module docstring."""',
+    'class Foo:',
+    '    """Class docstring."""',
+    '    pass',
+    'def bar(x: int) -> None:',
+    '    """Function docstring."""',
+    '    # --- section ---',
+    '    # line 1',
+    '    # line 2',
+    '    # See ADR 0019 for details',
+    '    return None',
+  ].join('\n');
+
+  const res = checkRedundantComments('apps/api/app/sample.py', badPy);
+  assert.equal(res.ok, false);
+  assert.ok(res.violations.some((v) => v.includes('module docstring')));
+  assert.ok(res.violations.some((v) => v.includes('class/function docstring')));
+  assert.ok(res.violations.some((v) => v.includes('section divider')));
+  assert.ok(res.violations.some((v) => v.includes('multi-line # comment block')));
+  assert.ok(res.violations.some((v) => v.includes('ADR/spec/AC reference')));
+});
+
+test('checkRedundantComments allows Python SQL triple-quoted strings, directives, and 1-line invariant', () => {
+  const goodPy = [
+    '#!/usr/bin/env python3',
+    'from app.main import app  # noqa: E402',
+    'def run_query(client) -> str:',
+    '    sql = """',
+    '    SELECT 1',
+    '    # not a comment',
+    '    """',
+    '    client.execute("""SELECT 2""")',
+    '    # Keep explicit cast for SQLite parity.',
+    '    if False:  # pragma: no cover',
+    '        return "# literal"',
+    '    return sql',
+  ].join('\n');
+
+  const res = checkRedundantComments('apps/api/app/sample.py', goodPy);
+  assert.deepEqual(res, { ok: true, violations: [] });
+});
+
+test('checkRedundantComments flags JS/TS JSDoc, block comments, // runs, banners, and ADR refs', () => {
+  const badTs = [
+    '/** JSDoc comment */',
+    'export function x() {',
+    '  /* multi',
+    '     line */',
+    '  // --- Helpers ---',
+    '  // first explanation line',
+    '  // second explanation line',
+    '  // Matches .ai/features/attendance.md AC3',
+    '  return "https://example.com";',
+    '}',
+  ].join('\n');
+
+  const res = checkRedundantComments('apps/web/features/sample.ts', badTs);
+  assert.equal(res.ok, false);
+  assert.ok(res.violations.some((v) => v.includes('JSDoc')));
+  assert.ok(res.violations.some((v) => v.includes('multi-line block comment')));
+  assert.ok(res.violations.some((v) => v.includes('section divider')));
+  assert.ok(res.violations.some((v) => v.includes('multi-line // comment block')));
+  assert.ok(res.violations.some((v) => v.includes('ADR/spec/AC reference')));
+});
+
+test('checkRedundantComments allows JS/TS directives, URLs, regexes, and single-line invariant', () => {
+  const goodTs = [
+    '/// <reference types="next" />',
+    '// eslint-disable-next-line no-console',
+    'export const url = "https://example.com//path";',
+    'export const re = /\\/\\/not-a-comment/;',
+    '// Guard against NaN when server omits duration.',
+    'export const n = 1;',
+  ].join('\n');
+
+  const res = checkRedundantComments('apps/web/features/sample.ts', goodTs);
+  assert.deepEqual(res, { ok: true, violations: [] });
+});
+
+test('post-tool-lint flags redundant comments and passes clean code files', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-comment-hook-'));
+  try {
+    const pyDir = path.join(tmpDir, 'apps', 'api', 'app');
+    fs.mkdirSync(pyDir, { recursive: true });
+    const badFile = path.join(pyDir, 'bad.py');
+    fs.writeFileSync(badFile, 'def f():\n    """redundant"""\n    pass\n');
+
+    const badOut = runHook('post-tool-lint.mjs', {
+      workspacePaths: [tmpDir],
+      cwd: tmpDir,
+      hookEventName: 'PostToolUse',
+      toolCall: { id: 't1', name: 'write_file', args: { Path: badFile } },
+    });
+    assert.ok(
+      typeof badOut.overwriteResult === 'string' &&
+        badOut.overwriteResult.includes('Redundant comments detected'),
+    );
+
+    const cleanFile = path.join(pyDir, 'clean.py');
+    fs.writeFileSync(cleanFile, 'def f() -> None:\n    return None\n');
+    const cleanOut = runHook('post-tool-lint.mjs', {
+      workspacePaths: [tmpDir],
+      cwd: tmpDir,
+      hookEventName: 'PostToolUse',
+      toolCall: { id: 't2', name: 'write_file', args: { Path: cleanFile } },
+    });
+    assert.deepEqual(cleanOut, {});
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

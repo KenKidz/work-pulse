@@ -1,11 +1,3 @@
-"""Unit tests for the WS wiring helpers — short-lived sessions, no held pool connection.
-
-WebSocket handlers keep their dependencies until the socket closes, so the
-production providers must never hand them a request-scoped session: a pinned
-PostgreSQL connection per viewer would exhaust the pool (review finding 1).
-These tests pin the open/close-per-read contract with a session-factory stub.
-"""
-
 from datetime import UTC, date, datetime
 from typing import Any, cast
 from uuid import UUID
@@ -31,8 +23,6 @@ def _identity() -> Identity:
 
 
 class _Session:
-    """A stand-in AsyncSession: records enter/close, no I/O."""
-
     def __init__(self) -> None:
         self.entered = False
         self.closed = False
@@ -46,8 +36,6 @@ class _Session:
 
 
 class _SessionFactory:
-    """A stand-in async_sessionmaker: tracks every session it hands out."""
-
     def __init__(self) -> None:
         self.sessions: list[_Session] = []
 
@@ -58,8 +46,6 @@ class _SessionFactory:
 
 
 class _StubAttendance:
-    """The board port's shape, counting calls (never touches a session)."""
-
     def __init__(self) -> None:
         self.board_calls = 0
         self.scope_calls = 0
@@ -112,7 +98,7 @@ async def test_board_reads_open_and_close_one_session_each(
     assert detail == ("detail", TODAY)
     assert scope == frozenset()
     assert (stub.board_calls, stub.scope_calls) == (1, 1)
-    assert len(factory.sessions) == 2  # one per read — never shared
+    assert len(factory.sessions) == 2
     assert all(session.entered and session.closed for session in factory.sessions)
 
 
@@ -130,7 +116,7 @@ async def test_socket_identity_resolves_on_a_closed_short_lived_session(
 
     assert resolved == _identity()
     assert len(factory.sessions) == 1
-    assert factory.sessions[0].closed  # never held past resolution
+    assert factory.sessions[0].closed
 
 
 async def test_socket_identity_denies_without_opening_a_session() -> None:

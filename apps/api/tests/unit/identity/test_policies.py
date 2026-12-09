@@ -1,5 +1,3 @@
-"""Unit tests for the Identity role policy (`.ai/security.md` matrix)."""
-
 import pytest
 
 from app.domains.identity.policies import ensure_can_manage_users

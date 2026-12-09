@@ -1,12 +1,3 @@
-/**
- * Vitest stand-in for `next-intl` (aliased in `vitest.config.ts`).
- *
- * It resolves the REAL English catalog through `use-intl`'s core runtime, so
- * component tests keep proving the shipped copy (and ICU/interpolation)
- * without wrapping every render in a provider. Locale is always `en` in
- * tests; Vietnamese copy is covered by the catalog parity test.
- */
-
 import { createFormatter, createTranslator } from "use-intl";
 import type { ReactNode } from "react";
 

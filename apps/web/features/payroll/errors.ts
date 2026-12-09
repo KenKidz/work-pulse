@@ -1,9 +1,3 @@
-/**
- * Stable payroll codes → localized sentences and field placements. One place
- * so every toast, dialog and inline error shares wording, and no `payroll_*`
- * code can leak into the interface.
- */
-
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 
 import { sharedApiErrorMessage, type SharedApiErrorTranslator } from "@/lib/api-errors";
@@ -37,7 +31,6 @@ export type PayrollErrorKey =
 
 export type PayrollErrorTranslator = (key: PayrollErrorKey) => string;
 
-/** A stable, user-facing sentence for a payroll failure (never a raw code). */
 export function payrollErrorMessage(error: unknown, t: PayrollErrorTranslator): string {
   const shared = sharedApiErrorMessage(error, t as unknown as SharedApiErrorTranslator);
   if (shared !== null) return shared;
@@ -89,7 +82,6 @@ type RunFieldTranslator = (
 export type RunFieldName = "period" | "root";
 export type RunFieldErrors = Partial<Record<RunFieldName, string>>;
 
-/** Create-run failures belong to the period field; the rest are lifecycle guards. */
 export function runFieldErrors(error: unknown, t: RunFieldTranslator): RunFieldErrors {
   if (error instanceof ApiError) {
     switch (error.code) {
@@ -141,7 +133,6 @@ type DeductionFieldTranslator = (
 export type DeductionFieldName = "code" | "name" | "value" | "root";
 export type DeductionFieldErrors = Partial<Record<DeductionFieldName, string>>;
 
-/** Map a stable deduction error code onto the field that caused it. */
 export function deductionFieldErrors(
   error: unknown,
   t: DeductionFieldTranslator,
@@ -170,7 +161,6 @@ type SalaryFieldTranslator = (
 export type SalaryFieldName = "employee_id" | "amount" | "effective_from" | "root";
 export type SalaryFieldErrors = Partial<Record<SalaryFieldName, string>>;
 
-/** Map a stable salary error code onto the field that caused it. */
 export function salaryFieldErrors(error: unknown, t: SalaryFieldTranslator): SalaryFieldErrors {
   if (error instanceof ApiError) {
     switch (error.code) {
@@ -187,7 +177,6 @@ export function salaryFieldErrors(error: unknown, t: SalaryFieldTranslator): Sal
   return { root: t("generic") };
 }
 
-/** A failed run's `failed_code` becomes a recovery sentence, never internals. */
 export function payrollRunFailureMessage(
   failedCode: string | null | undefined,
   t: (key: "failed" | "failedGeneric") => string,

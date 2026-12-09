@@ -1,24 +1,20 @@
 "use client";
 
-/**
- * Recruitment data hooks — thin wrappers over the generated client hooks.
- *
- * The workspace guard mirrors the domain policies (the API stays the
- * authority): Employees and Finance are redirected, a Manager reaches only
- * the assigned-interview view, and HR/Admin/Super Admin run every tab.
- * Mutations invalidate the URL-keyed list caches and toast the outcome;
- * `ApiError.code` maps back to the job form so the server stays the authority.
- */
-
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { useListEmployees } from "@workpulse/api-client/employees";
 import {
-  getListCandidatesQueryOptions,
   getListDepartmentsQueryOptions,
-  getListJobsQueryOptions,
   getListLocationsQueryOptions,
   getListPositionsQueryOptions,
+  useListDepartments,
+  useListLocations,
+  useListPositions,
+} from "@workpulse/api-client/organizations";
+import {
+  getListCandidatesQueryOptions,
+  getListJobsQueryOptions,
   useAdvanceCandidate,
   useCancelInterview,
   useCloseJob,
@@ -27,12 +23,8 @@ import {
   useCreateJob,
   useHireCandidate,
   useListCandidates,
-  useListDepartments,
-  useListEmployees,
   useListInterviews,
   useListJobs,
-  useListLocations,
-  useListPositions,
   useOpenJob,
   useRejectCandidate,
   useScheduleInterview,
@@ -40,7 +32,7 @@ import {
   useUpdateInterview,
   useUpdateJob,
   useWithdrawCandidate,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/recruitment";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -69,11 +61,6 @@ import type {
   Position,
 } from "../types";
 
-/**
- * The web-side recruitment gate. Employees and Finance are redirected to the
- * dashboard (they have no standing on this surface); everyone else gets a
- * view of their permitted tabs.
- */
 export function useRecruitmentAccess() {
   const { user } = useAuth();
   const router = useRouter();
@@ -89,15 +76,6 @@ export function useRecruitmentAccess() {
   return { user, canView, canManage };
 }
 
-/**
- * Organization references for job filters, pickers and row labels. Archived
- * rows stay in the maps so a job that outlived a department/position/location
- * still renders its real name; pickers disable them unless already selected.
- *
- * The API clamps each page to 100 rows, so the directory follows `total_pages`
- * (bounded, like the reports filter options) instead of silently dropping
- * references past the first page.
- */
 const DIRECTORY_PAGE_SIZE = 100;
 const DIRECTORY_MAX_PAGES = 20;
 
@@ -120,7 +98,6 @@ function readDirectoryPage(data: unknown): DirectoryPage | null {
   };
 }
 
-/** Page numbers after the first, bounded so a pathological list cannot fan out. */
 function directoryPageNumbers(data: unknown): number[] {
   const totalPages = readDirectoryPage(data)?.totalPages ?? 1;
   const capped = Math.min(Math.max(totalPages, 1), DIRECTORY_MAX_PAGES);
@@ -202,12 +179,6 @@ export function useRecruitmentDirectory() {
   };
 }
 
-/**
- * Job titles for the candidate pipeline — the filter picker, the `open` intake
- * choices and the row labels. Every status is included so a candidate on a
- * closed job still resolves its title; the directory follows `total_pages`
- * with the same bounded fan-out as the organization directory.
- */
 export function useRecruitmentJobDirectory() {
   const first = useListJobs({ page: 1, page_size: DIRECTORY_PAGE_SIZE });
   const rest = useQueries({
@@ -238,12 +209,6 @@ export function useInterviews(params?: ListInterviewsParams) {
   return useListInterviews(params);
 }
 
-/**
- * Candidate labels and the scheduling choices. The API scopes the list for a
- * non-management caller to the candidates they interview, so the same hook
- * serves HR's pipeline and an interviewer's "My interviews" without exposing
- * anyone else's rows. Follows `total_pages` with the bounded directory fan-out.
- */
 export function useRecruitmentCandidateDirectory() {
   const first = useListCandidates({ page: 1, page_size: DIRECTORY_PAGE_SIZE });
   const rest = useQueries({
@@ -263,11 +228,6 @@ export function useRecruitmentCandidateDirectory() {
   };
 }
 
-/**
- * The active employee directory behind the hire dialog's manager picker. The
- * server filters to active employees; the list is bounded to one page like the
- * employees form's picker.
- */
 export function useActiveEmployees(): EmployeeSummary[] {
   const query = useListEmployees({ status: "active", page_size: 100 });
   return query.data?.status === 200 ? query.data.data.items : [];
@@ -278,7 +238,6 @@ export type JobFieldName =
 
 export type JobFieldErrors = Partial<Record<JobFieldName, string>>;
 
-/** Map a pinned job error code to the field/dialog that renders it. */
 export function jobFieldErrors(
   error: unknown,
   t: (
@@ -366,7 +325,6 @@ export type CandidateFieldName =
 
 export type CandidateFieldErrors = Partial<Record<CandidateFieldName, string>>;
 
-/** Map a pinned intake/edit error code to the field that renders it. */
 export function candidateFieldErrors(
   error: unknown,
   t: Parameters<typeof recruitmentErrorMessage>[1],
@@ -399,11 +357,6 @@ export type HireFieldName =
 
 export type HireFieldErrors = Partial<Record<HireFieldName, string>>;
 
-/**
- * Map the hire seam's propagated codes back to the field that caused them.
- * The job's organization references are not editable here, so those failures
- * stay on the dialog root with the seam's sentence.
- */
 export function hireFieldErrors(
   error: unknown,
   t: Parameters<typeof recruitmentErrorMessage>[1],
@@ -508,7 +461,6 @@ export function useCandidateHire() {
   return useHireCandidate({
     mutation: {
       onSuccess: async () => {
-        // A hire also creates the Employee through the seam.
         await invalidateRecruitmentHire(queryClient);
         toast.success(t("candidateHired"));
       },
@@ -522,7 +474,6 @@ export type InterviewFieldName =
 
 export type InterviewFieldErrors = Partial<Record<InterviewFieldName, string>>;
 
-/** Map the pinned interview codes back to the field that caused them. */
 export function interviewFieldErrors(
   error: unknown,
   t: Parameters<typeof recruitmentErrorMessage>[1],
@@ -580,8 +531,6 @@ export function useInterviewComplete() {
   return useCompleteInterview({
     mutation: {
       onSuccess: async () => {
-        // Invalidation refetches the list, so the row flips to `completed`
-        // without a reload (the interviewer feedback AC).
         await invalidateInterviews(queryClient);
         toast.success(t("feedbackSubmitted"));
       },

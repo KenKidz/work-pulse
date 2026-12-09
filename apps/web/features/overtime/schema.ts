@@ -1,13 +1,5 @@
-/**
- * Form schemas for the overtime feature (react-hook-form + zod). The server is
- * the authority; these mirror the pinned input shapes: a real calendar
- * `YYYY-MM-DD` work date, hours `0 < hours ≤ 12` with at most two decimals,
- * and reason/decision notes of at most 500 characters.
- */
-
 import { z } from "zod";
 
-/** `YYYY-MM-DD` that is also a real calendar day (no month 13 rollover). */
 function isCalendarDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (match === null) return false;
@@ -35,7 +27,6 @@ type OvertimeRequestValidation = (
 export function overtimeRequestFormSchema(t: OvertimeRequestValidation) {
   const dateString = z.string().refine(isCalendarDate, t("dateInvalid"));
 
-  /** Hours stay a string in the form so the two-decimal rule is checked on input. */
   const hoursString = z
     .string()
     .min(1, t("hoursRequired"))
@@ -60,7 +51,4 @@ export function overtimeDecisionFormSchema(t: OvertimeDecisionValidation) {
   });
 }
 
-export type OvertimeDecisionFormValues = z.infer<
-  ReturnType<typeof overtimeDecisionFormSchema>
->;
-
+export type OvertimeDecisionFormValues = z.infer<ReturnType<typeof overtimeDecisionFormSchema>>;

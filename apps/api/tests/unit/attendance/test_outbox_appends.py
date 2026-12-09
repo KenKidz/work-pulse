@@ -1,11 +1,3 @@
-"""T4 unit — captures append their envelopes to the transactional outbox.
-
-The service hands every produced envelope to the `EventOutbox` port in builder
-order, inside the same call (the Postgres adapter flushes it in the request's
-transaction, ADR 0012), while `AttendanceMutation.events` stays the
-shape-identical tuple the router always saw. No I/O: fakes only.
-"""
-
 from datetime import UTC, datetime, time
 
 import pytest
@@ -24,8 +16,8 @@ from tests.unit.attendance.fakes import FakeAttendanceRepo, FakeShiftRepo
 from tests.unit.organizations.fakes import RecordingAuditWriter
 from tests.unit.outbox.fakes import RecordingEventOutbox
 
-EARLY = datetime(2026, 9, 24, 1, 0, tzinfo=UTC)  # 08:00 in Asia/Ho_Chi_Minh
-LATE_30 = datetime(2026, 9, 24, 2, 40, tzinfo=UTC)  # 30 minutes past start+grace
+EARLY = datetime(2026, 9, 24, 1, 0, tzinfo=UTC)
+LATE_30 = datetime(2026, 9, 24, 2, 40, tzinfo=UTC)
 EVENING = datetime(2026, 9, 24, 10, 0, tzinfo=UTC)
 
 
@@ -39,7 +31,7 @@ async def test_on_time_check_in_appends_only_checked_in(
     mutation = await check_in(service, now=EARLY)
 
     assert [env["event_type"] for env in outbox.envelopes] == ["attendance.checked_in"]
-    assert outbox.envelopes == list(mutation.events)  # same envelopes, same order
+    assert outbox.envelopes == list(mutation.events)
 
 
 async def test_late_check_in_appends_checked_in_then_late(
@@ -84,7 +76,6 @@ async def test_check_out_appends_checked_out(
 async def test_rejected_check_in_appends_nothing(
     service: AttendanceService, outbox: RecordingEventOutbox
 ) -> None:
-    """A mutation that fails before its append leaves the outbox untouched."""
     with pytest.raises(EmployeeNotFoundError):
         await check_in(service)
 
@@ -96,12 +87,6 @@ async def test_outbox_failure_propagates_before_audit(
     shift_repo: FakeShiftRepo,
     audit: RecordingAuditWriter,
 ) -> None:
-    """An append failure is never swallowed: the capture fails loudly.
-
-    The service must not catch outbox errors (the real adapter's failure has
-    to roll the request transaction back), and the append must precede the
-    audit write — it may not run for a capture whose event was never stored.
-    """
     seed_employee(attendance_repo)
     failing = RecordingEventOutbox(error=RuntimeError("outbox unavailable"))
     service = AttendanceService(

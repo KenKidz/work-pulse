@@ -4,9 +4,6 @@
  * WorkPulse API
  * OpenAPI spec version: 0.1.0
  */
-/**
- * Archive body — the reason is stored on the audit entry only.
- */
 export interface ArchiveRequest {
   reason?: string | null;
 }
@@ -34,9 +31,6 @@ export interface AttendanceRecord {
   created_at: string;
 }
 
-/**
- * Pagination metadata returned with every list response.
- */
 export interface Page {
   page: number;
   page_size: number;
@@ -49,9 +43,6 @@ export interface AttendanceRecordListPage {
   page: Page;
 }
 
-/**
- * Every `group_by` dimension the four reports accept.
- */
 export type ReportDimension =
   (typeof ReportDimension)[keyof typeof ReportDimension];
 
@@ -63,9 +54,6 @@ export const ReportDimension = {
   leave_type: "leave_type",
 } as const;
 
-/**
- * Time bucketing; `week` starts Monday, `total` has `bucket = null`.
- */
 export type ReportInterval =
   (typeof ReportInterval)[keyof typeof ReportInterval];
 
@@ -76,18 +64,12 @@ export const ReportInterval = {
   total: "total",
 } as const;
 
-/**
- * One group-by dimension value on a report row.
- */
 export interface ReportGroup {
   dimension: ReportDimension;
   key: string;
   label: string;
 }
 
-/**
- * Attendance/lateness metrics for one bucket × group.
- */
 export interface AttendanceReportRow {
   bucket: string | null;
   groups: ReportGroup[];
@@ -99,9 +81,6 @@ export interface AttendanceReportRow {
   avg_minutes_late: string;
 }
 
-/**
- * `GET /api/v1/reports/attendance` response.
- */
 export interface AttendanceReport {
   from: string;
   to: string;
@@ -110,9 +89,6 @@ export interface AttendanceReport {
   rows: AttendanceReportRow[];
 }
 
-/**
- * Independent counts — not a partition (a person can be present and late).
- */
 export interface BoardCounts {
   present: number;
   remote: number;
@@ -148,9 +124,6 @@ export interface BonusCreate {
   note?: string | null;
 }
 
-/**
- * How the candidate reached the pipeline (intake is HR-entered).
- */
 export type CandidateSource =
   (typeof CandidateSource)[keyof typeof CandidateSource];
 
@@ -161,9 +134,6 @@ export const CandidateSource = {
   other: "other",
 } as const;
 
-/**
- * Pinned candidate pipeline and its terminal side exits.
- */
 export type CandidateStatus =
   (typeof CandidateStatus)[keyof typeof CandidateStatus];
 
@@ -176,9 +146,6 @@ export const CandidateStatus = {
   withdrawn: "withdrawn",
 } as const;
 
-/**
- * The observed pre-rejection state recorded on rejected rows.
- */
 export type CandidateRejectedFrom =
   (typeof CandidateRejectedFrom)[keyof typeof CandidateRejectedFrom];
 
@@ -188,9 +155,6 @@ export const CandidateRejectedFrom = {
   offered: "offered",
 } as const;
 
-/**
- * One application and its pipeline state (pinned response shape).
- */
 export interface Candidate {
   id: string;
   tenant_id: string;
@@ -210,9 +174,6 @@ export interface Candidate {
   updated_at: string;
 }
 
-/**
- * HR-entered intake on an open job (no public application surface).
- */
 export interface CandidateCreate {
   /**
    * @minLength 1
@@ -234,16 +195,10 @@ export interface CandidateCreate {
   notes?: string | null;
 }
 
-/**
- * Optional reject/withdraw or cancel note — 1..500 characters (PII).
- */
 export interface CandidateDecision {
   note?: string | null;
 }
 
-/**
- * Pinned interview lifecycle (`scheduled → completed | cancelled`).
- */
 export type InterviewStatus =
   (typeof InterviewStatus)[keyof typeof InterviewStatus];
 
@@ -253,9 +208,6 @@ export const InterviewStatus = {
   cancelled: "cancelled",
 } as const;
 
-/**
- * One scheduled conversation (pinned response shape).
- */
 export interface Interview {
   id: string;
   tenant_id: string;
@@ -273,9 +225,6 @@ export interface Interview {
   updated_at: string;
 }
 
-/**
- * Candidate plus its interviews (management: all; interviewer: own).
- */
 export interface CandidateDetail {
   id: string;
   tenant_id: string;
@@ -301,9 +250,6 @@ export interface CandidateListPage {
   page: Page;
 }
 
-/**
- * Edit contact fields; absent fields are unchanged.
- */
 export interface CandidateUpdate {
   first_name?: string | null;
   last_name?: string | null;
@@ -368,9 +314,6 @@ export interface CreateEmployee {
   employee_code?: string | null;
 }
 
-/**
- * The six pinned Phase 1 roles (`.ai/security.md`).
- */
 export type Role = (typeof Role)[keyof typeof Role];
 
 export const Role = {
@@ -426,9 +369,6 @@ export interface DepartmentUpdate {
   parent_department_id?: string | null;
 }
 
-/**
- * Pinned document category (`contract|identification|certification|other`).
- */
 export type DocumentCategory =
   (typeof DocumentCategory)[keyof typeof DocumentCategory];
 
@@ -439,12 +379,6 @@ export const DocumentCategory = {
   other: "other",
 } as const;
 
-/**
- * One document's metadata (pinned response shape).
- *
- * Deleted rows never serialize: there is no `deleted_at` field, and the
- * service returns `404 document_not_found` instead.
- */
 export interface Document {
   id: string;
   employee_id: string;
@@ -465,9 +399,6 @@ export interface Document {
   updated_at: string;
 }
 
-/**
- * Step 3: confirm the staged object and create the metadata row.
- */
 export interface DocumentCreate {
   /** The staging upload id from `createDocumentUpload`; the object must still exist at `staging/{tenant_id}/{upload_id}`. */
   upload_id: string;
@@ -481,29 +412,17 @@ export interface DocumentCreate {
   expiry_date?: string | null;
 }
 
-/**
- * A fresh short-lived presigned GET URL (never cached or prefetched).
- */
 export interface DocumentDownload {
   /** Presigned GET target; a credential — never log or cache it. */
   url: string;
   expires_at: string;
 }
 
-/**
- * The pinned list envelope (`{"items": [...], "page": Page}`).
- */
 export interface DocumentListPage {
   items: Document[];
   page: Page;
 }
 
-/**
- * Edit `title`, `category` or `expiry_date`; absent fields are unchanged.
- *
- * At least one field is required. Explicit `null` clears `expiry_date` but is
- * rejected for `title`/`category`.
- */
 export interface DocumentUpdate {
   title?: string | null;
   category?: DocumentCategory | null;
@@ -515,9 +434,6 @@ export interface DocumentUpdate {
  */
 export type DocumentUploadFields = { [key: string]: string };
 
-/**
- * Step 1 response: a presigned POST pinned to the staging key.
- */
 export interface DocumentUpload {
   /** Opaque id of the staged upload; pass it back to confirm. */
   upload_id: string;
@@ -542,9 +458,6 @@ export const DocumentUploadCreateContentType = {
   "image/png": "image/png",
 } as const;
 
-/**
- * Step 1: the claimed MIME type and size for a presigned upload.
- */
 export interface DocumentUploadCreate {
   /**
    * Claimed MIME type; must be one of `application/pdf`, `image/png`, `image/jpeg` (the service returns `document_type_not_allowed` otherwise).
@@ -624,9 +537,6 @@ export interface EmployeeDetail {
   employments: Employment[];
 }
 
-/**
- * List rows — Employee minus tenant_id, phone, created_at, updated_at.
- */
 export interface EmployeeSummary {
   id: string;
   employee_code: string;
@@ -648,9 +558,6 @@ export interface EmployeeListPage {
   page: Page;
 }
 
-/**
- * One employee's proficiency in one catalog skill (pinned response).
- */
 export interface EmployeeSkill {
   skill_id: string;
   skill_name: string;
@@ -660,9 +567,6 @@ export interface EmployeeSkill {
   updated_at: string;
 }
 
-/**
- * Attach an active catalog skill to an employee.
- */
 export interface EmployeeSkillCreate {
   skill_id: string;
   /**
@@ -673,16 +577,10 @@ export interface EmployeeSkillCreate {
   note?: string | null;
 }
 
-/**
- * The pinned `GET …/employees/{employee_id}/skills` envelope.
- */
 export interface EmployeeSkillList {
   items: EmployeeSkill[];
 }
 
-/**
- * Replace the proficiency/note on an existing employee-skill row.
- */
 export interface EmployeeSkillUpdate {
   /**
    * @minimum 1
@@ -692,9 +590,6 @@ export interface EmployeeSkillUpdate {
   note?: string | null;
 }
 
-/**
- * Pinned goal lifecycle (`draft → active → completed | cancelled`).
- */
 export type GoalStatus = (typeof GoalStatus)[keyof typeof GoalStatus];
 
 export const GoalStatus = {
@@ -704,9 +599,6 @@ export const GoalStatus = {
   cancelled: "cancelled",
 } as const;
 
-/**
- * One goal and its state (pinned response shape).
- */
 export interface Goal {
   id: string;
   employee_id: string;
@@ -720,9 +612,6 @@ export interface Goal {
   completed_at?: string | null;
 }
 
-/**
- * Create a goal — always `draft`; the subject defaults to the actor.
- */
 export interface GoalCreate {
   employee_id?: string | null;
   /**
@@ -744,13 +633,6 @@ export interface GoalListPage {
   page: Page;
 }
 
-/**
- * Edit a `draft`/`active` goal; absent fields are unchanged.
- *
- * Progress is a field update, not a state transition. Explicit `null` clears
- * the optional `description`/`due_date` but is rejected for `title` and
- * `progress_pct`.
- */
 export interface GoalUpdate {
   title?: string | null;
   description?: string | null;
@@ -772,9 +654,6 @@ export interface HTTPValidationError {
   detail?: ValidationError[];
 }
 
-/**
- * Workforce metrics at the bucket's as-of date.
- */
 export interface HeadcountReportRow {
   bucket: string | null;
   groups: ReportGroup[];
@@ -783,9 +662,6 @@ export interface HeadcountReportRow {
   leavers: number;
 }
 
-/**
- * `GET /api/v1/reports/headcount` response.
- */
 export interface HeadcountReport {
   from: string;
   to: string;
@@ -794,12 +670,6 @@ export interface HeadcountReport {
   rows: HeadcountReportRow[];
 }
 
-/**
- * Hire terms; names/email/phone override the candidate's record.
- *
- * `hired_at` in the future is a service `422` (the validator cannot read the
- * injected clock — risk 6 in the spec).
- */
 export interface HireCandidate {
   employment_type: EmploymentType;
   hired_at: string;
@@ -811,9 +681,6 @@ export interface HireCandidate {
   phone?: string | null;
 }
 
-/**
- * The assigned interviewer's completion feedback — `interview.completed`.
- */
 export interface InterviewFeedback {
   /**
    * @minimum 1
@@ -828,27 +695,18 @@ export interface InterviewListPage {
   page: Page;
 }
 
-/**
- * Schedule on an `interviewing` candidate for an active employee.
- */
 export interface InterviewSchedule {
   interviewer_id: string;
   scheduled_at: string;
   notes?: string | null;
 }
 
-/**
- * Reschedule / re-assign / re-note while `scheduled`.
- */
 export interface InterviewUpdate {
   interviewer_id?: string | null;
   scheduled_at?: string | null;
   notes?: string | null;
 }
 
-/**
- * Pinned job lifecycle (`draft → open → closed`).
- */
 export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus];
 
 export const JobStatus = {
@@ -857,9 +715,6 @@ export const JobStatus = {
   closed: "closed",
 } as const;
 
-/**
- * One hiring opening (pinned response shape).
- */
 export interface Job {
   id: string;
   tenant_id: string;
@@ -877,9 +732,6 @@ export interface Job {
   updated_at: string;
 }
 
-/**
- * Create a job — always `draft` (opening is its own action).
- */
 export interface JobCreate {
   /**
    * @minLength 1
@@ -899,9 +751,6 @@ export interface JobListPage {
   page: Page;
 }
 
-/**
- * Edit a job while `draft`/`open`; absent fields are unchanged.
- */
 export interface JobUpdate {
   title?: string | null;
   description?: string | null;
@@ -918,20 +767,13 @@ export interface LeaveBalance {
   year: number;
   entitlement_days: number;
   used_days: number;
-  /** Entitlement minus usage — never negative (DB-checked). */
   readonly remaining_days: number;
 }
 
-/**
- * Optional decision note — 1..500 characters when provided (PII).
- */
 export interface LeaveDecision {
   decision_note?: string | null;
 }
 
-/**
- * Approved-leave metrics for one bucket × group.
- */
 export interface LeaveReportRow {
   bucket: string | null;
   groups: ReportGroup[];
@@ -939,9 +781,6 @@ export interface LeaveReportRow {
   approved_request_count: number;
 }
 
-/**
- * `GET /api/v1/reports/leave` response.
- */
 export interface LeaveReport {
   from: string;
   to: string;
@@ -986,9 +825,6 @@ export interface LeaveRequest {
   updated_at: string;
 }
 
-/**
- * Submit a request — always for the caller's linked employee.
- */
 export interface LeaveRequestCreate {
   leave_type_id: string;
   start_date: string;
@@ -1001,9 +837,6 @@ export interface LeaveRequestListPage {
   page: Page;
 }
 
-/**
- * Seeded leave type — the pinned wire shape (four fields, no defaults).
- */
 export interface LeaveType {
   id: string;
   code: LeaveTypeCode;
@@ -1054,9 +887,6 @@ export interface LoginRequest {
   password: string;
 }
 
-/**
- * The five v1 trigger kinds of the pinned trigger map (ADR 0015).
- */
 export type NotificationKind =
   (typeof NotificationKind)[keyof typeof NotificationKind];
 
@@ -1068,13 +898,6 @@ export const NotificationKind = {
   attendance_late: "attendance_late",
 } as const;
 
-/**
- * One inbox row — the stored message of record plus its read state.
- *
- * Built by explicit mapping from `Notification`; the worker's projection
- * fields `event_id`/`event_type` and the row's `recipient_*` snapshot are
- * deliberately absent, as is every delivery field (rule 6).
- */
 export interface NotificationItem {
   id: string;
   tenant_id: string;
@@ -1085,34 +908,19 @@ export interface NotificationItem {
   read_at?: string | null;
 }
 
-/**
- * Paged inbox response, newest first (house `Page` envelope).
- */
 export interface NotificationListPage {
   items: NotificationItem[];
   page: Page;
 }
 
-/**
- * The caller's own unread total — the header badge's only input.
- */
 export interface NotificationUnreadCount {
   unread_count: number;
 }
 
-/**
- * Optional decision note — 1..500 characters when provided (PII).
- *
- * The service routes it to `manager_note` on the manager step (`requested`)
- * and to `hr_note` on the HR step (`manager_approved`/`hr_verified`) (T1).
- */
 export interface OvertimeDecision {
   note?: string | null;
 }
 
-/**
- * The observed pre-rejection state, recorded on rejected rows.
- */
 export type OvertimeRejectedFrom =
   (typeof OvertimeRejectedFrom)[keyof typeof OvertimeRejectedFrom];
 
@@ -1122,9 +930,6 @@ export const OvertimeRejectedFrom = {
   hr_verified: "hr_verified",
 } as const;
 
-/**
- * Verified-overtime metrics for one bucket × group.
- */
 export interface OvertimeReportRow {
   bucket: string | null;
   groups: ReportGroup[];
@@ -1135,9 +940,6 @@ export interface OvertimeReportRow {
   hours_per_employee: string;
 }
 
-/**
- * `GET /api/v1/reports/overtime` response.
- */
 export interface OvertimeReport {
   from: string;
   to: string;
@@ -1146,9 +948,6 @@ export interface OvertimeReport {
   rows: OvertimeReportRow[];
 }
 
-/**
- * Pinned request lifecycle (`REQUESTED` → `MANAGER_APPROVED` → …).
- */
 export type OvertimeRequestStatus =
   (typeof OvertimeRequestStatus)[keyof typeof OvertimeRequestStatus];
 
@@ -1161,9 +960,6 @@ export const OvertimeRequestStatus = {
   withdrawn: "withdrawn",
 } as const;
 
-/**
- * One overtime claim and its decision trail (pinned response shape).
- */
 export interface OvertimeRequest {
   id: string;
   tenant_id: string;
@@ -1187,12 +983,6 @@ export interface OvertimeRequest {
   updated_at: string;
 }
 
-/**
- * Submit a claim — always for the caller's linked employee (PO Decision 1).
- *
- * Overtime is a claim for hours already worked: the service refuses a future
- * `work_date`; the bounds and precision here are schema `422`s.
- */
 export interface OvertimeRequestCreate {
   work_date: string;
   /**
@@ -1208,9 +998,6 @@ export interface OvertimeRequestListPage {
   page: Page;
 }
 
-/**
- * A per-run, per-employee bonus entry (amount and note are PII).
- */
 export interface PayrollBonus {
   id: string;
   run_id: string;
@@ -1221,9 +1008,6 @@ export interface PayrollBonus {
   created_at: string;
 }
 
-/**
- * One tenant payroll configuration (single currency).
- */
 export interface PayrollConfig {
   tenant_id: string;
   /** @pattern ^[A-Z]{3}$ */
@@ -1233,9 +1017,6 @@ export interface PayrollConfig {
   updated_at: string;
 }
 
-/**
- * Partial update; every field is optional and validated when present.
- */
 export interface PayrollConfigUpdate {
   currency?: string | null;
   standard_monthly_hours?: number | null;
@@ -1250,9 +1031,6 @@ export const PayrollDeductionKind = {
   fixed_amount: "fixed_amount",
 } as const;
 
-/**
- * One transparent tenant deduction rule.
- */
 export interface PayrollDeduction {
   id: string;
   code: string;
@@ -1281,9 +1059,6 @@ export interface PayrollDeductionCreate {
   active?: boolean;
 }
 
-/**
- * Partial update; `code` is immutable once created.
- */
 export interface PayrollDeductionUpdate {
   name?: string | null;
   kind?: PayrollDeductionKind | null;
@@ -1291,9 +1066,6 @@ export interface PayrollDeductionUpdate {
   active?: boolean | null;
 }
 
-/**
- * Pinned run lifecycle (`queued → calculating → calculated → finalized`).
- */
 export type PayrollRunStatus =
   (typeof PayrollRunStatus)[keyof typeof PayrollRunStatus];
 
@@ -1305,9 +1077,6 @@ export const PayrollRunStatus = {
   failed: "failed",
 } as const;
 
-/**
- * Stable run-summary skip reasons (v1 has exactly one).
- */
 export type PayrollRunSkipReason =
   (typeof PayrollRunSkipReason)[keyof typeof PayrollRunSkipReason];
 
@@ -1315,17 +1084,11 @@ export const PayrollRunSkipReason = {
   no_salary: "no_salary",
 } as const;
 
-/**
- * One employee omitted from a run, with the stable reason.
- */
 export interface PayrollRunSkip {
   employee_id: string;
   reason: PayrollRunSkipReason;
 }
 
-/**
- * Run totals, the sum of payslip lines rounded per line (ADR 0017).
- */
 export interface PayrollRunTotals {
   base: number;
   overtime_pay: number;
@@ -1334,9 +1097,6 @@ export interface PayrollRunTotals {
   net: number;
 }
 
-/**
- * A monthly run attempt and its PII-free summary.
- */
 export interface PayrollRun {
   id: string;
   /** @pattern ^[0-9]{4}-(0[1-9]|1[0-2])$ */
@@ -1374,9 +1134,6 @@ export const PayslipStatus = {
   superseded: "superseded",
 } as const;
 
-/**
- * One inspectable deduction line; `value` is the rule, `amount` the result.
- */
 export interface PayslipDeductionLine {
   code: string;
   name: string;
@@ -1385,9 +1142,6 @@ export interface PayslipDeductionLine {
   amount: number;
 }
 
-/**
- * One employee's calculated pay for a run; `net` may be negative.
- */
 export interface Payslip {
   id: string;
   run_id: string;
@@ -1448,13 +1202,6 @@ export const PresenceRowStatus = {
   on_leave: "on_leave",
 } as const;
 
-/**
- * One employee's presence for the workday — the full-row upsert shape.
- *
- * `minutes_late` is recomputed from the record's shift at read/publish time
- * (the stored `late` flag itself is immutable); `since` is `checked_in_at`
- * while open, `checked_out_at` once closed, `null` for absent/on_leave rows.
- */
 export interface PresenceRow {
   employee_id: string;
   status: PresenceRowStatus;
@@ -1472,20 +1219,12 @@ export const RealtimeActivityEntryAction = {
   checked_out: "checked_out",
 } as const;
 
-/**
- * One recent attendance transition for the activity rail.
- *
- * Names are joined web-side from the employee data the web already holds.
- */
 export interface RealtimeActivityEntry {
   occurred_at: string;
   employee_id: string;
   action: RealtimeActivityEntryAction;
 }
 
-/**
- * Independent counts — not a partition (a person can be present and late).
- */
 export interface RealtimeBoardCounts {
   present: number;
   remote: number;
@@ -1495,14 +1234,6 @@ export interface RealtimeBoardCounts {
   checked_out: number;
 }
 
-/**
- * The one board payload: REST `200` of `GET /realtime/board`.
- *
- * The `snapshot` frame is this body plus `type` (see
- * `RealtimeSnapshotFrame`), so the first WS frame and the REST body can
- * never drift. Rows are unordered (the client sorts); `presence` is
- * uncapped, `activity` is newest-first capped 20.
- */
 export interface RealtimeBoardSnapshot {
   date: string;
   counts: RealtimeBoardCounts;
@@ -1518,9 +1249,6 @@ export interface ResetPasswordRequest {
   new_password: string;
 }
 
-/**
- * Pinned review lifecycle (`draft → completed | cancelled`).
- */
 export type ReviewStatus = (typeof ReviewStatus)[keyof typeof ReviewStatus];
 
 export const ReviewStatus = {
@@ -1529,12 +1257,6 @@ export const ReviewStatus = {
   cancelled: "cancelled",
 } as const;
 
-/**
- * One review and its state (pinned response shape).
- *
- * The provider shell leaves every evaluative field `None`; the subject-facing
- * serialization omits `feedback_provider_ids` (T6).
- */
 export interface Review {
   id: string;
   employee_id: string;
@@ -1549,9 +1271,6 @@ export interface Review {
   completed_at?: string | null;
 }
 
-/**
- * Start a draft review for an active employee other than the actor.
- */
 export interface ReviewCreate {
   employee_id: string;
   period?: string | null;
@@ -1559,9 +1278,6 @@ export interface ReviewCreate {
   feedback_provider_ids?: string[];
 }
 
-/**
- * One immutable feedback comment (pinned response shape).
- */
 export interface ReviewFeedback {
   id: string;
   review_id: string;
@@ -1570,9 +1286,6 @@ export interface ReviewFeedback {
   created_at: string;
 }
 
-/**
- * A nominated provider's one feedback comment on a draft review.
- */
 export interface ReviewFeedbackCreate {
   /**
    * @minLength 1
@@ -1581,9 +1294,6 @@ export interface ReviewFeedbackCreate {
   comment: string;
 }
 
-/**
- * The pinned `GET …/reviews/{id}/feedback` envelope.
- */
 export interface ReviewFeedbackList {
   items: ReviewFeedback[];
 }
@@ -1593,12 +1303,6 @@ export interface ReviewListPage {
   page: Page;
 }
 
-/**
- * Edit a draft review; absent fields are unchanged.
- *
- * `feedback_provider_ids` may be cleared with `[]` but not `null` (omitting it
- * means unchanged).
- */
 export interface ReviewUpdate {
   period?: string | null;
   rating?: number | null;
@@ -1607,9 +1311,6 @@ export interface ReviewUpdate {
   feedback_provider_ids?: string[] | null;
 }
 
-/**
- * One append-only salary record (amount and currency are PII).
- */
 export interface Salary {
   id: string;
   employee_id: string;
@@ -1669,9 +1370,6 @@ export interface ShiftUpdate {
   location_id?: string | null;
 }
 
-/**
- * One catalog skill (pinned response shape).
- */
 export interface Skill {
   id: string;
   name: string;
@@ -1679,9 +1377,6 @@ export interface Skill {
   archived_at?: string | null;
 }
 
-/**
- * Add a skill to the tenant catalog.
- */
 export interface SkillCreate {
   /**
    * @minLength 1
@@ -1696,9 +1391,6 @@ export interface SkillListPage {
   page: Page;
 }
 
-/**
- * Rename or re-describe a catalog skill; absent fields are unchanged.
- */
 export interface SkillUpdate {
   name?: string | null;
   description?: string | null;
@@ -1713,9 +1405,6 @@ export interface TerminationRequest {
   reason: string;
 }
 
-/**
- * Informational time facts for one employee in one run (no proration).
- */
 export interface Timesheet {
   employee_id: string;
   /** @pattern ^[0-9]{4}-(0[1-9]|1[0-2])$ */

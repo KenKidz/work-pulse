@@ -1,9 +1,3 @@
-/**
- * "My interviews" — the assigned interviewer's scoped list, the empty state
- * and feedback completion (which refreshes the query key so the row becomes
- * `completed` without a reload). The generated api-client is mocked wholesale.
- */
-
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +7,7 @@ import {
   useListCandidates,
   useListInterviews,
   useListJobs,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/recruitment";
 import { toast } from "sonner";
 
 import { MyInterviewsPanel } from "@/features/recruitment/components/MyInterviewsPanel";
@@ -45,29 +39,32 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  // Query keys used by the feature invalidation helpers.
-  getListJobsQueryKey: () => ["/api/v1/recruitment/jobs"],
-  getListCandidatesQueryKey: () => ["/api/v1/recruitment/candidates"],
-  getListInterviewsQueryKey: () => ["/api/v1/recruitment/interviews"],
+vi.mock("@workpulse/api-client/employees", () => ({
   getListEmployeesQueryKey: () => ["/api/v1/employees"],
   getGetEmployeeQueryKey: (id: string) => ["/api/v1/employees", id],
   getListEmploymentsQueryKey: (id: string) => ["/api/v1/employees", id, "employments"],
-  // Directory paging (only invoked when a first page has more pages).
-  getListJobsQueryOptions: vi.fn(),
-  getListCandidatesQueryOptions: vi.fn(),
+  useListEmployees: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/organizations", () => ({
   getListDepartmentsQueryOptions: vi.fn(),
   getListPositionsQueryOptions: vi.fn(),
   getListLocationsQueryOptions: vi.fn(),
-  // Hooks used by this surface and the shared recruitment module.
+  useListDepartments: vi.fn(),
+  useListPositions: vi.fn(),
+  useListLocations: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/recruitment", () => ({
+  getListJobsQueryKey: () => ["/api/v1/recruitment/jobs"],
+  getListCandidatesQueryKey: () => ["/api/v1/recruitment/candidates"],
+  getListInterviewsQueryKey: () => ["/api/v1/recruitment/interviews"],
+  getListJobsQueryOptions: vi.fn(),
+  getListCandidatesQueryOptions: vi.fn(),
   useListInterviews: vi.fn(),
   useCompleteInterview: vi.fn(),
   useListCandidates: vi.fn(),
   useListJobs: vi.fn(),
-  useListEmployees: vi.fn(),
-  useListDepartments: vi.fn(),
-  useListPositions: vi.fn(),
-  useListLocations: vi.fn(),
   useCreateJob: vi.fn(),
   useUpdateJob: vi.fn(),
   useOpenJob: vi.fn(),
@@ -186,9 +183,7 @@ describe("MyInterviewsPanel", () => {
     const { queryClient } = renderWithClient(<MyInterviewsPanel />);
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 
-    await user.click(
-      await screen.findByRole("button", { name: "Submit feedback for Bao Nguyen" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Submit feedback for Bao Nguyen" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Submit feedback" })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("combobox", { name: "Rating" }));
@@ -219,9 +214,7 @@ describe("MyInterviewsPanel", () => {
     );
     renderWithClient(<MyInterviewsPanel />);
 
-    await user.click(
-      await screen.findByRole("button", { name: "Submit feedback for Bao Nguyen" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Submit feedback for Bao Nguyen" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("combobox", { name: "Rating" }));
     await user.click(await screen.findByRole("option", { name: "4 — Strong" }));

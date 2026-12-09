@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-#
-# Image smoke (deployment T4): prove both container images answer over HTTP
-# and that the API image's strict boot check fails loudly — naming the key,
-# never a value — when required configuration is absent.
-#
-# Run after `make images` (deployment targets stay outside `make check`):
-#   bash ops/deploy/image-smoke.sh
-#
-# Honors IMAGE_TAG / API_IMAGE / WEB_IMAGE overrides.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -59,11 +50,8 @@ wait_for_http() {
   echo "ok: $label"
 }
 
-# --- API: liveness answers without any dependency -------------------------
 api_ok="workpulse-api-smoke-ok-$$"
 containers+=("$api_ok")
-# `.env.example` is the tracked mirror of every configuration key; using it
-# keeps the smoke in step when `REQUIRED_BOOT_KEYS` grows.
 docker run -d --rm --name "$api_ok" -p 127.0.0.1::8000 \
   --env-file "$ROOT/.env.example" \
   -e ENVIRONMENT=production \
@@ -73,9 +61,6 @@ wait_for_http \
   "api /healthz" \
   "$api_ok"
 
-# --- API (failure): strict boot names the missing key, no values ----------
-# Supply every required key except DATABASE_URL, so the assertion is about the
-# missing key rather than its position in REQUIRED_BOOT_KEYS.
 missing_name="workpulse-api-smoke-missing-$$"
 missing_env="$(mktemp)"
 grep -v '^DATABASE_URL=' "$ROOT/.env.example" >"$missing_env"
@@ -103,7 +88,6 @@ if ! grep -Fq "missing configuration: DATABASE_URL" <<<"$missing_output"; then
 fi
 echo "ok: api strict boot names the missing key"
 
-# --- Web: the login route is served --------------------------------------
 web_ok="workpulse-web-smoke-$$"
 containers+=("$web_ok")
 docker run -d --rm --name "$web_ok" -p 127.0.0.1::3000 "$WEB_IMAGE" >/dev/null

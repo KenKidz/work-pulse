@@ -1,21 +1,13 @@
-/**
- * ManagerInbox — the manager-step queue: team claims with joined names, own
- * claims withheld from decision, approve/reject with an optional note, the
- * server's self-decision 403 rendered in place, and the role gate (leave
- * TeamApprovals pattern). The generated api-client is mocked.
- */
-
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useGetCurrentEmployee, useListEmployees } from "@workpulse/api-client/employees";
 import {
   useApproveOvertimeRequest,
-  useGetCurrentEmployee,
-  useListEmployees,
   useListOvertimeRequests,
   useRejectOvertimeRequest,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/overtime";
 import { toast } from "sonner";
 
 import { ManagerInbox } from "@/features/overtime/components/ManagerInbox";
@@ -56,11 +48,14 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  getListOvertimeRequestsQueryKey: () => ["/api/v1/overtime/requests"],
-  useListOvertimeRequests: vi.fn(),
+vi.mock("@workpulse/api-client/employees", () => ({
   useListEmployees: vi.fn(),
   useGetCurrentEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/overtime", () => ({
+  getListOvertimeRequestsQueryKey: () => ["/api/v1/overtime/requests"],
+  useListOvertimeRequests: vi.fn(),
   useCreateOvertimeRequest: vi.fn(),
   useApproveOvertimeRequest: vi.fn(),
   useVerifyOvertimeRequest: vi.fn(),

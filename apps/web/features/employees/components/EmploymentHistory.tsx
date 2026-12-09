@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Employment history — append-only periods, newest first, the open period
- * marked as current. Names are resolved by the caller so the component stays
- * presentational. Client leaf.
- */
-
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "cn";
 
@@ -29,9 +23,6 @@ export function EmploymentHistory({
 }: EmploymentHistoryProps) {
   const t = useTranslations("employees");
   const locale = useLocale();
-  // The API already returns newest first; sort defensively so a regression
-  // cannot show the wrong "current" period (same-day transfers tiebreak by
-  // open period first, then newest id).
   const periods = [...employments].sort((a, b) => {
     const dateDiff = b.effective_from.localeCompare(a.effective_from);
     if (dateDiff !== 0) return dateDiff;
@@ -70,7 +61,9 @@ export function EmploymentHistory({
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
               {formatDate(employment.effective_from, locale)} –{" "}
-              {employment.effective_to ? formatDate(employment.effective_to, locale) : t("detail.present")}
+              {employment.effective_to
+                ? formatDate(employment.effective_to, locale)
+                : t("detail.present")}
               {" · "}
               {t(`types.${employment.employment_type}`)}
             </p>

@@ -1,10 +1,3 @@
-"""Unit tests for `AttendanceService.board_detail` — the shared projection.
-
-Every call passes an explicit `now`; no test reads the wall clock. The rows
-mirror `GET /attendance/board` wire semantics (ADR 0009): one status plus the
-orthogonal `late` flag, `minutes_late` recomputed at read time.
-"""
-
 from datetime import UTC, datetime, time
 
 from app.domains.attendance.schemas import WorkMode
@@ -24,7 +17,7 @@ from tests.unit.attendance.conftest import (
 )
 from tests.unit.attendance.fakes import FakeAttendanceRepo, FakeShiftRepo
 
-LATE_30 = datetime(2026, 9, 24, 2, 40, tzinfo=UTC)  # 30 minutes past start+grace
+LATE_30 = datetime(2026, 9, 24, 2, 40, tzinfo=UTC)
 
 
 async def test_board_detail_projects_rows_counts_and_activity(
@@ -32,7 +25,7 @@ async def test_board_detail_projects_rows_counts_and_activity(
     attendance_repo: FakeAttendanceRepo,
     shift_repo: FakeShiftRepo,
 ) -> None:
-    seed_employee(attendance_repo)  # ACTOR
+    seed_employee(attendance_repo)
     seed_employee(attendance_repo, employee_id=REPORT)
     seed_employee(attendance_repo, employee_id=OTHER)
     shift = await seed_shift(shift_repo, start_time=time(9, 0), grace_minutes=10)
@@ -72,7 +65,7 @@ async def test_board_detail_projects_rows_counts_and_activity(
     actor_row = rows[ACTOR]
     assert actor_row.status == "present"
     assert actor_row.late is True
-    assert actor_row.minutes_late == 30  # recomputed from the record's shift
+    assert actor_row.minutes_late == 30
     assert actor_row.since == LATE_30
     assert actor_row.attendance_id == actor_record.id
 
@@ -110,7 +103,7 @@ async def test_board_detail_absent_rows_follow_the_injected_clock(
         identity(), TODAY, datetime(2026, 9, 24, 2, 11, tzinfo=UTC)
     )
     assert after.counts.absent == 1
-    assert len(after.rows) == 1  # absent == len(absent rows) by construction
+    assert len(after.rows) == 1
     row = after.rows[0]
     assert row.employee_id == ACTOR
     assert row.status == "absent"
@@ -126,7 +119,7 @@ async def test_board_detail_rows_follow_the_manager_scope(
 ) -> None:
     seed_employee(attendance_repo, employee_id=ACTOR)
     seed_employee(attendance_repo, employee_id=REPORT, manager_id=ACTOR)
-    seed_employee(attendance_repo, employee_id=OTHER)  # not the manager's report
+    seed_employee(attendance_repo, employee_id=OTHER)
     await seed_record(attendance_repo, employee_id=ACTOR)
     await seed_record(attendance_repo, employee_id=REPORT)
     await seed_record(attendance_repo, employee_id=OTHER)
@@ -142,8 +135,7 @@ async def test_board_detail_on_leave_row_overrides_a_same_day_record(
     attendance_repo: FakeAttendanceRepo,
     shift_repo: FakeShiftRepo,
 ) -> None:
-    """ADR 0014: `on_leave` wins — one row, no record-based counts, history stays."""
-    seed_employee(attendance_repo)  # ACTOR
+    seed_employee(attendance_repo)
     shift = await seed_shift(shift_repo, start_time=time(9, 0), grace_minutes=10)
     await seed_record(
         attendance_repo,
@@ -152,12 +144,12 @@ async def test_board_detail_on_leave_row_overrides_a_same_day_record(
         late=True,
         shift_id=shift.id,
     )
-    seed_leave_coverage(attendance_repo)  # covers TODAY
+    seed_leave_coverage(attendance_repo)
 
     detail = await service.board_detail(identity(), TODAY, NOW)
 
     rows = {row.employee_id: row for row in detail.rows}
-    assert set(rows) == {ACTOR}  # exactly one row — the leave row, not the record
+    assert set(rows) == {ACTOR}
     row = rows[ACTOR]
     assert row.status == "on_leave"
     assert row.late is False
@@ -165,7 +157,6 @@ async def test_board_detail_on_leave_row_overrides_a_same_day_record(
     assert row.since is None
     assert row.attendance_id is None
 
-    # The record contributes no count; `counts == recount(rows)` still holds.
     assert detail.counts.model_dump() == {
         "present": 0,
         "remote": 0,
@@ -174,7 +165,6 @@ async def test_board_detail_on_leave_row_overrides_a_same_day_record(
         "absent": 0,
         "checked_out": 0,
     }
-    # The record stays in the history: its transition is still in the feed.
     assert [entry.action.value for entry in detail.activity] == ["checked_in"]
 
 
@@ -183,13 +173,12 @@ async def test_board_detail_on_leave_excludes_absent_and_renders_recordless_rows
     attendance_repo: FakeAttendanceRepo,
     shift_repo: FakeShiftRepo,
 ) -> None:
-    """A covered employee without a record is `on_leave`, never `absent`."""
-    seed_employee(attendance_repo)  # ACTOR — covered, no record
-    seed_employee(attendance_repo, employee_id=REPORT)  # same shift, not covered
+    seed_employee(attendance_repo)
+    seed_employee(attendance_repo, employee_id=REPORT)
     await seed_shift(shift_repo, start_time=time(9, 0), grace_minutes=10)
-    seed_leave_coverage(attendance_repo)  # covers ACTOR on TODAY
+    seed_leave_coverage(attendance_repo)
 
-    after_grace = datetime(2026, 9, 24, 2, 11, tzinfo=UTC)  # 09:11 local
+    after_grace = datetime(2026, 9, 24, 2, 11, tzinfo=UTC)
     detail = await service.board_detail(identity(), TODAY, after_grace)
 
     rows = {row.employee_id: row for row in detail.rows}
@@ -198,7 +187,7 @@ async def test_board_detail_on_leave_excludes_absent_and_renders_recordless_rows
     assert covered.status == "on_leave"
     assert covered.since is None
     assert covered.attendance_id is None
-    assert rows[REPORT].status == "absent"  # the control case is still absent
+    assert rows[REPORT].status == "absent"
     assert detail.counts.absent == 1
     assert detail.counts.on_leave == 1
 
@@ -207,16 +196,16 @@ async def test_board_detail_on_leave_rows_follow_the_manager_scope(
     service: AttendanceService,
     attendance_repo: FakeAttendanceRepo,
 ) -> None:
-    seed_employee(attendance_repo, employee_id=ACTOR)  # the manager
+    seed_employee(attendance_repo, employee_id=ACTOR)
     seed_employee(attendance_repo, employee_id=REPORT, manager_id=ACTOR)
-    seed_employee(attendance_repo, employee_id=OTHER)  # not the manager's report
+    seed_employee(attendance_repo, employee_id=OTHER)
     seed_leave_coverage(attendance_repo, employee_id=REPORT)
     seed_leave_coverage(attendance_repo, employee_id=OTHER)
 
     detail = await service.board_detail(identity(role=Role.MANAGER), TODAY, NOW)
 
     rows = {row.employee_id: row for row in detail.rows}
-    assert set(rows) == {REPORT}  # OTHER is out of scope and never leaks
+    assert set(rows) == {REPORT}
     assert rows[REPORT].status == "on_leave"
     assert detail.counts.on_leave == 1
 
@@ -225,13 +214,7 @@ async def test_board_detail_counts_follow_the_current_record_per_employee(
     service: AttendanceService,
     attendance_repo: FakeAttendanceRepo,
 ) -> None:
-    """A re-check-in replaces its earlier record's contribution (recount rule).
-
-    Counts must equal a recount of the presence rows, or the live wall's first
-    delta would contradict its own snapshot and the board (realtime spec
-    finding 2).
-    """
-    seed_employee(attendance_repo)  # ACTOR
+    seed_employee(attendance_repo)
     await seed_record(
         attendance_repo,
         employee_id=ACTOR,
@@ -249,9 +232,8 @@ async def test_board_detail_counts_follow_the_current_record_per_employee(
     detail = await service.board_detail(identity(), TODAY, NOW)
 
     row = {row.employee_id: row for row in detail.rows}[ACTOR]
-    assert row.attendance_id == current.id  # newest record wins (pinned)
+    assert row.attendance_id == current.id
     assert row.late is False
-    # One contribution per employee: the superseded late record never counts.
     assert detail.counts.model_dump() == {
         "present": 1,
         "remote": 0,
@@ -260,7 +242,6 @@ async def test_board_detail_counts_follow_the_current_record_per_employee(
         "absent": 0,
         "checked_out": 0,
     }
-    # Both transitions still reach the activity feed — a re-check-in is a fact.
     actions = [entry.action.value for entry in detail.activity]
     assert actions.count("checked_in") == 2
     assert actions.count("checked_out") == 1

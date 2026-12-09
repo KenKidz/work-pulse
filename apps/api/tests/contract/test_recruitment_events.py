@@ -1,17 +1,3 @@
-"""Contract tests — recruitment event builders vs. the v1 JSON schemas.
-
-Guards the invariants the T2–T5 producers and later consumers depend on:
-
-1. The pure builders in `app.domains.recruitment.events` produce payloads that
-   validate against `contracts/events/recruitment/*.v1.json` and wrap in an
-   envelope that validates against `contracts/events/common/event-envelope.v1.json`.
-2. No PII-shaped key — names, email, phone, notes, ratings, reasons — can appear
-   in any payload (`.ai/features/recruitment.md` → PII; `.ai/security.md`).
-3. The ten schemas stay exactly as the spec's Events table pins them, including
-   the actor/employee distinction and the pinned Kafka key fallback (ADR 0012
-   amendment, 2026-10-23).
-"""
-
 import json
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -29,7 +15,6 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 SCHEMAS_DIR = REPO_ROOT / "contracts" / "events" / "recruitment"
 ENVELOPE_PATH = REPO_ROOT / "contracts" / "events" / "common" / "event-envelope.v1.json"
 
-# Deterministic synthetic fixtures (.ai/testing.md rule 6) — no real people.
 TENANT_ID = UUID("00000000-0000-4000-8000-000000000001")
 ACTOR_ID = UUID("00000000-0000-4000-8000-000000000002")
 JOB_ID = UUID("00000000-0000-4000-8000-000000000003")
@@ -177,7 +162,6 @@ BUILDER_CASES: list[tuple[str, Callable[[], dict[str, Any]]]] = [
     ),
 ]
 
-# The pinned Events table, key for key (`.ai/features/recruitment.md` → Events).
 EXPECTED_PAYLOAD_KEYS: dict[str, set[str]] = {
     "job-opened.v1.json": {
         "job_id",
@@ -227,7 +211,6 @@ EXPECTED_PAYLOAD_KEYS: dict[str, set[str]] = {
     },
 }
 
-# The first present field of the ADR 0012 fallback order for each builder.
 EXPECTED_MESSAGE_KEYS: dict[str, str] = {
     "job-opened.v1.json": str(JOB_ID),
     "job-closed.v1.json": str(JOB_ID),
@@ -248,13 +231,11 @@ def _load(path: Path) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def envelope_schema() -> dict[str, Any]:
-    """The shared v1 envelope every event must validate against."""
     return _load(ENVELOPE_PATH)
 
 
 @pytest.fixture(scope="module")
 def validators() -> dict[str, Draft202012Validator]:
-    """One checked Draft 2020-12 validator per recruitment event schema."""
     by_schema: dict[str, Draft202012Validator] = {}
     for schema_path in sorted(SCHEMAS_DIR.glob("*.v1.json")):
         schema = _load(schema_path)
@@ -264,7 +245,6 @@ def validators() -> dict[str, Draft202012Validator]:
 
 
 def _pii_keys(obj: Any) -> list[str]:
-    """Return keys in the payload tree whose names look PII-shaped."""
     found: list[str] = []
     if isinstance(obj, dict):
         for key, value in obj.items():
@@ -280,7 +260,6 @@ def _pii_keys(obj: Any) -> list[str]:
 def test_schema_files_match_builder_cases(
     validators: dict[str, Draft202012Validator],
 ) -> None:
-    """Every `contracts/events/recruitment/*.v1.json` schema has a builder case."""
     assert set(validators) == {schema_file for schema_file, _ in BUILDER_CASES}
 
 
@@ -291,7 +270,6 @@ def test_builder_output_validates_contract(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """The whole event validates against the envelope and its own schema."""
     event = build()
 
     Draft202012Validator(envelope_schema).validate(event)
@@ -303,7 +281,6 @@ def test_builder_output_carries_no_pii(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """No PII-shaped key (`first_name`, `email`, `notes`, `rating`, …) appears."""
     event = build()
 
     pii = _pii_keys(event)
@@ -329,7 +306,6 @@ def test_schema_rejects_pii_keys(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """`additionalProperties: false` rejects free text smuggled into a payload."""
     for pii_key in _PII_KEYS:
         tampered = {**build()["data"], pii_key: "sensitive text"}
         with pytest.raises(ValidationError):
@@ -342,7 +318,6 @@ def test_schema_requires_every_pinned_field(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """Every pinned payload key is `required` — dropping one fails validation."""
     data = build()["data"]
     for field in data:
         missing = {key: value for key, value in data.items() if key != field}
@@ -351,11 +326,6 @@ def test_schema_requires_every_pinned_field(
 
 
 def test_builder_event_type_matches_schema_file() -> None:
-    """`event_type` = `<prefix>.<event>` mirrors the schema filename.
-
-    `candidate-advanced.v1.json` → `candidate.advanced` (the hyphen inside the
-    event name becomes an underscore).
-    """
     for schema_file, build in BUILDER_CASES:
         event = build()
         base, version = schema_file.removesuffix(".json").rsplit(".v", 1)
@@ -365,7 +335,6 @@ def test_builder_event_type_matches_schema_file() -> None:
 
 
 def test_payload_keys_match_the_pinned_events_table() -> None:
-    """The spec's Events table, key for key (`.ai/features/recruitment.md`)."""
     for schema_file, build in BUILDER_CASES:
         assert set(build()["data"]) == EXPECTED_PAYLOAD_KEYS[schema_file]
         schema = _load(SCHEMAS_DIR / schema_file)
@@ -373,7 +342,6 @@ def test_payload_keys_match_the_pinned_events_table() -> None:
 
 
 def test_builders_pass_the_outbox_write_gate() -> None:
-    """The producer's write gate accepts every builder unchanged (ADR 0012)."""
     for _, build in BUILDER_CASES:
         EventEnvelope.model_validate(build())
 
@@ -383,12 +351,10 @@ def test_message_keys_follow_the_pinned_fallback_order(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """Recruitment keys resolve through the 2026-10-23 fallback order."""
     assert kafka_message_key(build()) == EXPECTED_MESSAGE_KEYS[schema_file]
 
 
 def test_candidate_hired_prefers_employee_id_over_candidate_id() -> None:
-    """The hire lands on the new employee's partition, like other employee facts."""
     event = dict(BUILDER_CASES)["candidate-hired.v1.json"]()
     assert event["data"]["employee_id"] == str(HIRED_EMPLOYEE_ID)
     assert event["data"]["candidate_id"] == str(CANDIDATE_ID)
@@ -396,7 +362,6 @@ def test_candidate_hired_prefers_employee_id_over_candidate_id() -> None:
 
 
 def test_interview_events_order_with_their_candidate_not_the_interviewer() -> None:
-    """`candidate_id` precedes `job_id`/`interview_id` in the fallback order."""
     for schema_file in (
         "interview-scheduled.v1.json",
         "interview-completed.v1.json",
@@ -410,7 +375,6 @@ def test_interview_events_order_with_their_candidate_not_the_interviewer() -> No
 
 
 def test_actor_ids_are_user_ids_and_interviewer_is_an_employee_id() -> None:
-    """ADR 0010 — `*_by` fields are actor users; `interviewer_id` is a person."""
     completed = dict(BUILDER_CASES)["interview-completed.v1.json"]()
     assert completed["data"]["completed_by"] == str(DECIDER_ID)
     assert completed["data"]["interviewer_id"] == str(INTERVIEWER_ID)
@@ -466,7 +430,6 @@ def test_schemas_reject_invalid_values(
     schema_file: str,
     tampering: dict[str, Any],
 ) -> None:
-    """The opening bound, source enum and stage enums are enforced."""
     build = dict(BUILDER_CASES)[schema_file]
     tampered = {**build()["data"], **tampering}
 
@@ -475,7 +438,6 @@ def test_schemas_reject_invalid_values(
 
 
 def test_openings_is_a_json_integer() -> None:
-    """`openings` is a whole count, never a formatted string."""
     data = dict(BUILDER_CASES)["job-opened.v1.json"]()["data"]
     assert isinstance(data["openings"], int)
     assert data["openings"] == OPENINGS

@@ -1,9 +1,3 @@
-/**
- * Status tones, stable-code mapping and label helpers for performance.
- * Human-facing labels live in the `performance` message namespace; wire values
- * never reach the DOM (workpulse-ui §6).
- */
-
 import type { ComponentProps } from "react";
 
 import type { Badge } from "@/components/ui/badge";
@@ -51,7 +45,6 @@ export type PerformanceErrorKey =
   | "notFound"
   | "generic";
 
-/** A stable, user-facing sentence for a performance failure (never a raw code). */
 export function performanceErrorMessage(
   error: unknown,
   t: (key: PerformanceErrorKey) => string,
@@ -107,7 +100,6 @@ export function performanceErrorMessage(
   return t("generic");
 }
 
-/** Shared role-denied classification for read and mutation surfaces. */
 export function isForbiddenError(error: unknown): boolean {
   return (
     error instanceof ApiError &&
@@ -117,10 +109,6 @@ export function isForbiddenError(error: unknown): boolean {
   );
 }
 
-/**
- * A joined employee name from the directory, else the caller's localized
- * id-tail fallback (`Employee …a1b2`).
- */
 export function employeeLabel(
   names: ReadonlyMap<string, string>,
   id: string,

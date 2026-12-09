@@ -1,9 +1,3 @@
-/**
- * Performance workspace shell — every role with an own record or a team scope
- * gets Goals · Reviews · Skills; a role with neither gets the denied state.
- * The panels are stubbed: this suite covers the shell and its access rules.
- */
-
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";

@@ -1,23 +1,3 @@
-"""T4 real-broker + real-store proofs — the CDC sink end to end (ADR 0024).
-
-Every part except the assertion helpers is real: a dedicated `kafka-test` topic
-carries Debezium-shaped envelopes, the actual `CdcSinkConsumer` runs with a
-throwaway group, and `ClickhouseCdcWriter` lands the rows in the canonical test
-database (`workpulse_test`, selected by the DSN) of the throwaway ClickHouse.
-Each test uses its own topic and fixed ids, so the shared broker and projection
-cannot leak between tests; the fixture drops/recreates the projection tables
-around every test.
-
-Covered: the five projection tables land exact rows (AC 1 shape); a redelivered
-change with the same commit timestamp converges (AC 7); delete/truncate ops
-remove nothing (AC 6); the readiness fence holds through snapshot rows and flips
-on the `last` row (AC 5 mechanics); pending leave writes no fact and an
-`included_in_payroll` overtime row projects as `hr_verified` (D6).
-
-Readiness is deterministic: producer writes are awaited and committed state is
-polled with a bounded wait — no fixed sleeps (`.ai/testing.md`).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -62,13 +42,8 @@ COMMIT_TS = datetime(2026, 10, 29, 12, 0, tzinfo=UTC)
 COMMIT_MS = int(COMMIT_TS.timestamp() * 1000)
 
 
-# --- fixtures -----------------------------------------------------------------
-
-
 @pytest.fixture
 def writer() -> Iterator[ClickhouseCdcWriter]:
-    # Cutover (T9): the sink writes the canonical test database by default
-    # (an empty `cdc_projection_database` means the `CLICKHOUSE_URL` database).
     sink = ClickhouseCdcWriter.connect(get_settings().cdc_projection_database)
     _drop_tables(sink._client)
     sink.apply_schema()
@@ -86,7 +61,6 @@ def _drop_tables(client: Client) -> None:
 
 @asynccontextmanager
 async def _topic() -> AsyncIterator[str]:
-    """A dedicated single-partition topic so tests never share history."""
     name = f"workpulse-cdc-test-{uuid4().hex}"
     admin = AIOKafkaAdminClient(bootstrap_servers=KAFKA_BOOTSTRAP)
     await admin.start()
@@ -162,7 +136,6 @@ async def _eventually[T](
     description: str,
     timeout: float = 20.0,
 ) -> T:
-    """Poll committed store state under one bounded wait (no fixed sleeps)."""
 
     async def poll() -> T:
         while True:
@@ -185,9 +158,6 @@ def _row(client: Client, sql: str, **parameters: Any) -> tuple[Any, ...] | None:
 def _ready(writer: ClickhouseCdcWriter) -> int | None:
     state = writer.readiness()
     return state[0] if state is not None else None
-
-
-# --- envelope builders --------------------------------------------------------
 
 
 def _epoch_days(value: date) -> int:
@@ -280,9 +250,6 @@ def _leave_type() -> dict[str, Any]:
     return {"id": str(LEAVE_TYPE), "tenant_id": str(TENANT), "code": "annual"}
 
 
-# --- tests --------------------------------------------------------------------
-
-
 async def test_snapshot_lands_every_projection_row_and_flips_readiness(
     writer: ClickhouseCdcWriter,
 ) -> None:
@@ -311,7 +278,6 @@ async def test_snapshot_lands_every_projection_row_and_flips_readiness(
                 description="the employee dimension row",
             )
             assert employee == (EMPLOYEE, HIRED_AT)
-            # Snapshot rows are still landing: the fence must hold.
             assert _ready(writer) == 0
 
             assignment = await _eventually(
@@ -358,7 +324,6 @@ async def test_snapshot_lands_every_projection_row_and_flips_readiness(
             )
             assert leave == ("annual", 2)
 
-            # The final snapshot row is the completion signal.
             await _publish(
                 producer,
                 topic,
@@ -386,8 +351,6 @@ async def test_redelivery_with_the_same_commit_timestamp_converges(
                 topic,
                 _envelope("overtime_requests", _overtime()),
                 _envelope("overtime_requests", _overtime()),
-                # Ordered marker: the duplicate has been handled once the next
-                # row (a later commit timestamp) is visible.
                 _envelope("employees", _employee(EMPLOYEE_B), ts_ms=COMMIT_MS + 1000),
             )
             await _eventually(
@@ -461,11 +424,7 @@ async def test_pending_leave_writes_no_fact_and_approval_updates_it(
 ) -> None:
     async with _topic() as topic, _producer() as producer:
         async with _sink(topic, writer, fresh_group=True) as consumer:
-            consumer._leave_types.apply(
-                # The warm-up replay in production does this; tests seed the
-                # book directly so the reference is present on the first row.
-                decode_leave_type(_leave_type())
-            )
+            consumer._leave_types.apply(decode_leave_type(_leave_type()))
             await _publish(
                 producer,
                 topic,

@@ -1,22 +1,3 @@
-"""Integration tests for the payroll calculation job (T7).
-
-The API creates the run; the application service (the worker's eventual call
-site) drives `QUEUED → CALCULATING → CALCULATED | FAILED` over the real
-Postgres repository. The attendance/overtime/leave inputs come from the
-deterministic seam fakes (ADR 0018 decision 7).
-
-Pinned behavior (`.ai/features/payroll.md` → AC1/AC3/AC6/AC10):
-
-- the formula and line-level rounding produce cent-exact payslips;
-- run totals equal the sum of payslip lines;
-- timesheets carry the assembled worked/overtime/leave facts;
-- recalculation replaces the provisional set and unchanged inputs reproduce
-  the same payslip lines (determinism);
-- `no_salary` employees are skipped without blocking finalize;
-- a failed job persists a stable code and recovers through recalculate;
-- a duplicate job pass never creates a second payslip set.
-"""
-
 import json
 import uuid
 from datetime import UTC, date, datetime
@@ -183,7 +164,6 @@ async def _deduction_lines(
 
 
 async def _snapshot(session: AsyncSession, run_id: uuid.UUID) -> list[dict]:
-    """The deterministic part of a payslip set: amounts and ordered lines."""
     payslips = await _payslips(session, run_id)
     lines = await _deduction_lines(session, [row.id for row in payslips])
     by_payslip: dict[uuid.UUID, list[dict]] = {row.id: [] for row in payslips}
@@ -210,9 +190,6 @@ async def _snapshot(session: AsyncSession, run_id: uuid.UUID) -> list[dict]:
         }
         for row in payslips
     ]
-
-
-# --- AC1 / AC3 / AC10 -----------------------------------------------------
 
 
 async def test_calculation_is_deterministic_and_totals_match_the_lines(
@@ -251,9 +228,9 @@ async def test_calculation_is_deterministic_and_totals_match_the_lines(
     assert len(payslips) == 1
     payslip = payslips[0]
     assert payslip.base == Decimal("1000.00")
-    assert payslip.overtime_pay == Decimal("46.88")  # 5 × (1000/160) × 1.50
+    assert payslip.overtime_pay == Decimal("46.88")
     assert payslip.bonuses == Decimal("0.00")
-    assert payslip.net == Decimal("921.38")  # 1000 + 46.88 − 100 − 25.50
+    assert payslip.net == Decimal("921.38")
 
     lines = await _deduction_lines(session, [payslip.id])
     assert [(line.code, line.amount) for line in lines] == [
@@ -280,8 +257,6 @@ async def test_calculation_is_deterministic_and_totals_match_the_lines(
     assert timesheet.leave_days == 2
     assert timesheet.attendance_days == 10
 
-    # AC3: replacing the provisional set with unchanged inputs is byte-
-    # identical on the deterministic fields; only persistence ids differ.
     before = await _snapshot(session, uuid.UUID(run["id"]))
     queued = await payroll_service.recalculate_run(
         identity(), uuid.UUID(run["id"]), NOW
@@ -300,16 +275,11 @@ async def test_calculation_is_deterministic_and_totals_match_the_lines(
             )
         ).scalars()
     )
-    # Recalculation replaces the provisional set but emits no second
-    # run-level event (`.ai/features/payroll.md` → Events).
     assert len(event_rows) == 1
     schema = json.loads((SCHEMAS_DIR / "payroll-calculated.v1.json").read_text())
     for row in event_rows:
         Draft202012Validator(schema).validate(row.payload["data"])
         assert row.payload["data"]["employee_count"] == 1
-
-
-# --- AC6 ------------------------------------------------------------------
 
 
 async def test_no_salary_employee_is_skipped_and_does_not_block_finalize(
@@ -336,8 +306,6 @@ async def test_no_salary_employee_is_skipped_and_does_not_block_finalize(
     payslips = await _payslips(session, uuid.UUID(run["id"]))
     assert [row.employee_id for row in payslips] == [ACTOR]
 
-    # Informational timesheets cover the whole scope, including the skip; the
-    # skip's overtime handles stay empty so finalize cannot include its hours.
     timesheets = list(
         (
             await session.execute(
@@ -354,9 +322,6 @@ async def test_no_salary_employee_is_skipped_and_does_not_block_finalize(
         identity(), uuid.UUID(run["id"]), NOW
     )
     assert finalized.status is PayrollRunStatus.FINALIZED
-
-
-# --- failure and idempotency ---------------------------------------------
 
 
 async def test_failed_job_persists_a_stable_code_and_recovers(
@@ -437,9 +402,6 @@ async def test_result_replacement_is_rejected_after_the_run_moves_on(
     assert len(await _payslips(session, uuid.UUID(run["id"]))) == 1
 
 
-# --- bonuses and rule inputs ---------------------------------------------
-
-
 async def test_bonuses_are_summed_on_recalculation(
     client_factory: ClientFactory,
     session: AsyncSession,
@@ -476,7 +438,6 @@ async def test_latest_effective_salary_wins_and_inactive_rules_are_absent(
     async with client_factory() as admin:
         await _create_salary(admin, amount="1000.00", effective_from="2026-01-01")
         await _create_salary(admin, amount="1200.00", effective_from="2026-09-15")
-        # A record effective after the closed month never participates.
         await _create_salary(admin, amount="5000.00", effective_from="2026-10-01")
         await _create_deduction(admin, code="union", value="10.00")
         await _create_deduction(admin, code="parking", value="20.00", active=False)

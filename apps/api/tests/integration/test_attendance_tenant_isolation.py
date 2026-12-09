@@ -1,5 +1,3 @@
-"""AC7 — tenant isolation: B never sees or touches A's attendance data."""
-
 from datetime import date
 from uuid import UUID
 
@@ -84,7 +82,7 @@ async def test_tenant_b_stays_isolated_from_tenant_a_attendance(
                 "start_time": "09:00",
                 "end_time": "18:00",
                 "grace_minutes": 0,
-                "location_id": refs[2],  # tenant A's location
+                "location_id": refs[2],
             },
         )
         foreign_check_in = await tenant_b.post(
@@ -101,7 +99,7 @@ async def test_tenant_b_stays_isolated_from_tenant_a_attendance(
         )
         foreign_update = await tenant_b.patch(
             f"/api/v1/shifts/{own_shift.json()['id']}",
-            json={"location_id": refs[2]},  # tenant A's location
+            json={"location_id": refs[2]},
         )
         after_foreign_update = await tenant_b.get("/api/v1/shifts")
 
@@ -118,15 +116,13 @@ async def test_tenant_b_stays_isolated_from_tenant_a_attendance(
     assert listed.json()["page"]["total_items"] == 0
     assert checkout.status_code == 404
     assert checkout.json()["error"]["code"] == "attendance_record_not_found"
-    assert shifts.json() == []  # B sees only its own (empty) shifts
+    assert shifts.json() == []
     assert foreign_shift.status_code == 404
     assert foreign_shift.json()["error"]["code"] == "shift_not_found"
     assert foreign_location.status_code == 404
     assert foreign_location.json()["error"]["code"] == "location_not_found"
     assert foreign_update.status_code == 404
     assert foreign_update.json()["error"]["code"] == "location_not_found"
-    # The rejected patch never mutated B's shift.
     assert after_foreign_update.json()[0]["location_id"] is None
-    # B's actor has no employee row in B — A's employee is never resolved.
     assert foreign_check_in.status_code == 404
     assert foreign_check_in.json()["error"]["code"] == "employee_not_found"

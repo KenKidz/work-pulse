@@ -1,22 +1,3 @@
-"""HTTP integration tests for the recruitment hire seam (T4, ADR 0020).
-
-Every test drives the real router, service, PostgreSQL adapters and the real
-`PostgresEmployeeHirePort` through the shared session. The router clock is
-injected (`recruitment_api._now`), so hire stamps never depend on wall time.
-
-Covered here (`.ai/features/recruitment.md` → T4):
-
-- `offered → hired` creates the Employee + first employment period through the
-  Employees service, emits both `employee.created` and `candidate.hired` in the
-  same outbox, and audits the hire without PII;
-- hire overrides and `employee_code` reach the Employee record;
-- seam failures propagate unchanged and leave the candidate `OFFERED` with no
-  employee row, no `candidate.hired` and no hire audit;
-- `openings` capacity (`job_openings_filled`), closed jobs (`job_not_open`),
-  wrong candidate stage (`candidate_stage_conflict`) and future dates (`422`);
-- role gate (`403 recruitment_denied`) and tenant isolation (`404`).
-"""
-
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
 from typing import Any, cast
@@ -240,7 +221,6 @@ async def test_hire_creates_employee_events_and_audit_without_pii(
         "hired_at": {"old": None, "new": CLOCK.isoformat()},
     }
 
-    # PII never reaches the bus or audit values (ids/state/dates only).
     rendered = " ".join(str(row.payload) for row in outbox)
     rendered += " ".join(str(row.changes) for row in audit)
     for pii in ("Ada", "Lovelace", "ada@example.test", "7946", "Grace"):
@@ -296,8 +276,6 @@ async def test_hire_applies_overrides_and_employee_code(
     assert employee["employment_type"] == "contract"
     assert employee["hired_at"] == "2026-09-15"
 
-    # The original candidate PII is not on the bus even though it was the
-    # default before the override.
     outbox = await _outbox_rows(session)
     rendered = " ".join(str(row.payload) for row in outbox)
     assert "Ada" not in rendered
@@ -381,21 +359,12 @@ async def test_post_write_seam_failure_rolls_back_the_employee(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The seam writes the Employee, then fails: the transaction leaves nothing.
-
-    The email/code/manager failures above happen before any Employee write.
-    This test exercises the ADR 0020 same-session guarantee itself: the real
-    port creates the Employee on the request session, a post-write failure
-    forces the request-session rollback, and a fresh session sees no employee,
-    no `employee.created` and no hire audit.
-    """
     monkeypatch.setattr(recruitment_api, "_now", lambda: CLOCK)
 
     async with client_factory() as admin:
         refs = await create_org_refs(admin)
     async with client_factory(_hr()) as hr:
         _, candidate = await _offered_candidate(hr, refs)
-    # The setup must be committed before the production rollback path runs.
     await session.commit()
 
     original = PostgresEmployeeHirePort.create_employee
@@ -412,8 +381,6 @@ async def test_post_write_seam_failure_rolls_back_the_employee(
 
     monkeypatch.setattr(PostgresEmployeeHirePort, "create_employee", create_then_fail)
 
-    # `get_session` is torn down with `athrow` on a failing request, which is
-    # the production rollback path (the same pattern as the outbox tests).
     lifecycle = cast(AsyncGenerator[AsyncSession, None], get_session())
     hire_session = await anext(lifecycle)
     service = get_recruitment_service(hire_session)

@@ -1,11 +1,3 @@
-"""`GET /readyz` over HTTP against the real throwaway PostgreSQL (deployment T1).
-
-Success runs `SELECT 1` on the real `postgres-test` engine; the failure cases
-swap `app.main.get_engine` for an unreachable engine and for a hung one, proving
-the house 503 and the `READYZ_TIMEOUT_SECONDS` bound without touching the shared
-test engine/session.
-"""
-
 import asyncio
 import json
 import time
@@ -51,11 +43,9 @@ async def test_readyz_returns_house_503_when_postgres_is_unreachable(
     assert response.status_code == 503
     body = response.json()
     assert body["error"]["code"] == "dependency_unavailable"
-    # The response never names the dependency, the host or driver text.
     rendered = json.dumps(body)
     assert "127.0.0.1" not in rendered
     assert "asyncpg" not in rendered
-    # Liveness stays dependency-free.
     assert (await client.get("/healthz")).status_code == 200
 
 

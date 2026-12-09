@@ -1,16 +1,3 @@
-"""Wire contracts for the Organizations domain.
-
-Read schemas are titled exactly `Department`, `Position`, `Location` (pinned —
-they drive the generated TypeScript types). PATCH semantics: absent field =
-unchanged (`exclude_unset`); explicit `null` for `parent_department_id` moves a
-department to the root; explicit `null` for `description`/`address` clears the
-field; explicit `null` for a required field is a validation error.
-
-Timezone validity is checked in the service (uniform `invalid_timezone`
-error), deliberately NOT here — a Pydantic check would surface as the generic
-`validation_error` instead.
-"""
-
 from datetime import datetime
 from typing import Self
 from uuid import UUID
@@ -170,8 +157,6 @@ class LocationUpdate(BaseModel):
 
 
 class ArchiveRequest(BaseModel):
-    """Archive body — the reason is stored on the audit entry only."""
-
     reason: str | None = Field(default=None, max_length=500)
 
     @field_validator("reason", mode="before")

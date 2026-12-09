@@ -1,11 +1,3 @@
-"""Structured logging (structlog, ADR 0006).
-
-Pretty console output in development, JSON elsewhere. The request middleware
-binds `request_id` to every log line of a request; a processor adds the active
-OpenTelemetry `trace_id`/`span_id` alongside it (ADR 0023). Never log PII —
-ids and outcomes only (`.ai/security.md`).
-"""
-
 import logging
 import time
 import uuid
@@ -26,11 +18,6 @@ def add_trace_context(
     _method_name: str,
     event_dict: structlog.typing.EventDict,
 ) -> structlog.typing.EventDict:
-    """Bind the active span's W3C ids next to `request_id`.
-
-    Outside a span the fields are simply omitted — the processor never raises
-    and never invents ids.
-    """
     trace_id, span_id = trace_ids()
     if trace_id is not None:
         event_dict["trace_id"] = trace_id
@@ -40,7 +27,6 @@ def add_trace_context(
 
 
 def configure_logging(environment: str = "development") -> None:
-    """Idempotent structlog setup. Call once from the app factory."""
     global _CONFIGURED
     if _CONFIGURED:
         return
@@ -73,13 +59,6 @@ def get_logger(name: str = "workpulse") -> structlog.typing.FilteringBoundLogger
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
-    """Bind a `request_id` to every log line of a request.
-
-    The tenant is resolved with the session inside the request (Phase 2 authN)
-    and is deliberately not bound here — the old `X-Tenant-Id` correlation
-    header died with the dev identity (ADR 0004).
-    """
-
     async def dispatch(
         self,
         request: Request,
@@ -96,9 +75,6 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
             return response
         finally:
-            # Log failures too, and while the telemetry span is still active:
-            # an unhandled exception still gets a trace-correlated request log
-            # with the 500 it will surface as.
             log.info(
                 "request",
                 method=request.method,

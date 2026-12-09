@@ -1,9 +1,3 @@
-/**
- * Employee detail shell — the record on Overview and the documents panel on a
- * second tab. The panels are stubbed; this suite covers the shell and the id
- * it hands to the documents surface.
- */
-
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";

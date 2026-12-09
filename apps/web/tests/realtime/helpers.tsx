@@ -1,18 +1,9 @@
-/**
- * Shared test plumbing for the realtime suites — generated client hooks, the
- * auth context, the employee directory and routing are mocked in each suite;
- * hooks, frame application and components are the real thing (pattern from
- * the attendance suites).
- */
-
 import { vi } from "vitest";
 
-/** Wire a mocked generated query hook to a state object. */
 export function wireQuery(hook: unknown, state: unknown): void {
   (hook as ReturnType<typeof vi.fn>).mockReturnValue(state);
 }
 
-/** Employees list state — the client-side directory join source. */
 export function employeesState(items: unknown[], overrides: Record<string, unknown> = {}) {
   return {
     data: {
@@ -30,7 +21,6 @@ export function employeesState(items: unknown[], overrides: Record<string, unkno
   };
 }
 
-/** `/employees/me` state — the session user's linked employee (name join). */
 export function meState(employee: unknown, overrides: Record<string, unknown> = {}) {
   return {
     data: { data: employee, status: 200 },
@@ -42,7 +32,6 @@ export function meState(employee: unknown, overrides: Record<string, unknown> = 
   };
 }
 
-/** A scripted WebSocket double: tests drive open/frame/close by hand. */
 export class FakeSocket {
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
@@ -73,7 +62,6 @@ export class FakeSocket {
   }
 }
 
-/** A factory handing out FakeSocket instances one connect at a time. */
 export function socketHarness() {
   const sockets: FakeSocket[] = [];
   const urls: string[] = [];

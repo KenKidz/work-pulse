@@ -1,18 +1,4 @@
 #!/usr/bin/env bash
-#
-# WorkPulse — Single-VPS 1-command production deploy (CloudFly 4 GB RAM + Swap).
-#
-# Ordering matches ops/deploy/deploy.sh:
-#   generate/load .env -> build api & web -> infra (waited healthy) ->
-#   minio-init -> alembic migrate (gate) -> demo seed -> Debezium CDC register ->
-#   api + web + 5 workers + caddy -> HTTPS smoke check.
-#
-# Optional overrides:
-#   APP_DOMAIN       (default: workpulse.103-82-20-221.sslip.io)
-#   S3_DOMAIN        (default: s3.103-82-20-221.sslip.io)
-#   VPS_SKIP_BUILD=1 (reuse existing local images)
-#   VPS_SKIP_SEED=1  (skip demo SQL seeds)
-#   VPS_SKIP_SMOKE=1 (skip post-deploy HTTPS smoke probe)
 
 set -euo pipefail
 
@@ -39,7 +25,6 @@ if ! docker compose version >/dev/null 2>&1; then
   fail "docker compose plugin is required (install docker-compose-plugin or docker-compose-v2)"
 fi
 
-# --- 1. Generate or load untracked credentials (mode 600) --------------------
 if [[ ! -f "$ENV_FILE" ]]; then
   APP_DOMAIN_DEFAULT="${APP_DOMAIN:-workpulse.103-82-20-221.sslip.io}"
   S3_DOMAIN_DEFAULT="${S3_DOMAIN:-s3.103-82-20-221.sslip.io}"
@@ -88,7 +73,6 @@ dc() {
   docker compose -p "$PROJECT_NAME" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
 }
 
-# --- 2. Build images sequentially (keeps peak RAM safe on 4 GB VPS) ----------
 if [[ "${VPS_SKIP_BUILD:-0}" != "1" ]]; then
   log "building workpulse-api:prod"
   dc build api
@@ -98,18 +82,15 @@ else
   log "VPS_SKIP_BUILD=1: skipping image builds"
 fi
 
-# --- 3. Start infrastructure and wait until healthy --------------------------
 log "starting infrastructure (postgres, redis, kafka, clickhouse, minio, kafka-connect)"
 dc up -d --wait postgres redis kafka clickhouse minio kafka-connect
 
 log "provisioning private MinIO bucket (${STORAGE_BUCKET:-documents})"
 dc run --rm minio-init
 
-# --- 4. Database migration gate ----------------------------------------------
 log "running Alembic migrations (gate: apps wait for this)"
 dc run --rm migrate
 
-# --- 5. Seed demo data (idempotent) ------------------------------------------
 if [[ "${VPS_SKIP_SEED:-0}" != "1" ]]; then
   shopt -s nullglob
   seeds=("$ROOT_DIR"/database/postgres/seeds/*.sql)
@@ -122,18 +103,15 @@ else
   log "VPS_SKIP_SEED=1: skipping demo seeds"
 fi
 
-# --- 6. Register Debezium CDC connector --------------------------------------
 log "registering Debezium CDC connector against http://127.0.0.1:8083"
 CONNECT_URL="http://127.0.0.1:8083" \
   CDC_POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
   CDC_FENCE_ENABLED=0 \
   bash "$ROOT_DIR/ops/cdc/register.sh"
 
-# --- 7. Start application, workers, and Caddy edge proxy ---------------------
 log "starting api, web, 5 workers, and caddy"
 dc up -d --wait api web relay realtime notifications payroll cdc-sink caddy
 
-# --- 8. Post-deploy HTTPS smoke check ----------------------------------------
 if [[ "${VPS_SKIP_SMOKE:-0}" != "1" ]]; then
   log "waiting for HTTPS certificate & readiness at https://$APP_DOMAIN/readyz"
   deadline=$((SECONDS + 90))

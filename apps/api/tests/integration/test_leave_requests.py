@@ -1,20 +1,3 @@
-"""HTTP integration tests for leave requests, transitions, audit and outbox (T6).
-
-Every test drives the real routers, domain service and PostgreSQL adapter
-through the shared session. The router clock is injected (`leave_api._now`),
-so date rules never depend on wall time.
-
-Covered here (`.ai/features/leave.md` → T6):
-
-- submit → `201 PENDING`, inclusive `days`, balance untouched, audit + outbox;
-- approve → `APPROVED`, balance deducted, audit + `leave.approved` envelope;
-- reject/withdraw → terminal status, balance untouched, their envelopes;
-- the pinned failure codes at the HTTP edge (overlap, non-pending, balance,
-  backdating, terminated employee);
-- `unpaid` bypasses balances and never creates a balance row;
-- list filters use inclusive overlap bounds and stable pagination.
-"""
-
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
@@ -153,7 +136,6 @@ async def _outbox_rows(session: AsyncSession) -> list[EventOutboxRow]:
 
 
 def _hr() -> Any:
-    """A decider identity that is not the requester (never self-approval)."""
     return identity(role=Role.HR, employee_id=HR_EMPLOYEE)
 
 
@@ -186,14 +168,13 @@ async def test_submit_returns_201_pending_with_inclusive_days_and_untouched_bala
     assert body["leave_type_code"] == "annual"
     assert body["start_date"] == "2026-10-19"
     assert body["end_date"] == "2026-10-21"
-    assert body["days"] == 3  # inclusive whole calendar days
+    assert body["days"] == 3
     assert body["status"] == "pending"
     assert body["reason"] == PII_REASON
     assert body["decision_note"] is None
     assert body["decided_by"] is None
     assert body["decided_at"] is None
 
-    # Submission never deducts: the lazily created balance is untouched.
     assert len(balances) == 1
     assert balances[0]["entitlement_days"] == 12
     assert balances[0]["used_days"] == 0
@@ -204,7 +185,7 @@ async def test_submit_returns_201_pending_with_inclusive_days_and_untouched_bala
     assert audit[0].actor_id is not None
     changes = audit[0].changes or {}
     assert changes["status"] == {"old": None, "new": "pending"}
-    assert changes["reason"] == "changed"  # PII marker, never the value
+    assert changes["reason"] == "changed"
     assert PII_REASON not in str(changes)
 
     outbox = await _outbox_rows(session)
@@ -268,7 +249,7 @@ async def test_approve_deducts_balance_writes_audit_and_envelope(
     assert [row.action for row in audit] == ["leave.requested", "leave.approved"]
     changes = audit[-1].changes or {}
     assert changes["status"] == {"old": "pending", "new": "approved"}
-    assert changes["decision_note"] == "changed"  # PII marker, never the value
+    assert changes["decision_note"] == "changed"
     assert PII_NOTE not in str(changes)
 
     outbox = await _outbox_rows(session)
@@ -284,7 +265,6 @@ async def test_approve_deducts_balance_writes_audit_and_envelope(
     assert data["end_date"] == "2026-10-21"
     assert data["days"] == 3
     assert data["decided_by"] == str(USER)
-    # The envelope carries the decision actor's *user* id, never a note.
     assert outbox[-1].payload["actor_id"] == str(USER)
     assert PII_NOTE not in str(outbox[-1].payload)
 
@@ -317,13 +297,13 @@ async def test_reject_leaves_the_balance_untouched_and_emits_the_event(
     async with client_factory() as admin:
         balances = await _balances(admin)
     assert len(balances) == 1
-    assert balances[0]["used_days"] == 0  # rejection restores nothing, spends nothing
+    assert balances[0]["used_days"] == 0
 
     outbox = await _outbox_rows(session)
     assert [row.event_type for row in outbox] == ["leave.requested", "leave.rejected"]
     rejected = outbox[-1].payload["data"]
     assert rejected["leave_request_id"] == request_id
-    assert "days" not in rejected  # pinned payload: no deduction on reject
+    assert "days" not in rejected
 
 
 async def test_withdraw_own_pending_request_emits_the_event(
@@ -349,7 +329,7 @@ async def test_withdraw_own_pending_request_emits_the_event(
 
     async with client_factory() as admin:
         balances = await _balances(admin)
-    assert balances[0]["used_days"] == 0  # nothing was deducted before approval
+    assert balances[0]["used_days"] == 0
 
     audit = await _audit_rows(session)
     assert [row.action for row in audit] == ["leave.requested", "leave.withdrawn"]
@@ -393,9 +373,8 @@ async def test_overlap_is_409_and_rejected_ranges_never_block(
         )
 
     _assert_error(overlap, 409, "leave_overlaps")
-    assert adjacent.status_code == 201  # inclusive endpoints, no intersection
+    assert adjacent.status_code == 201
 
-    # A rejected range no longer blocks its dates.
     async with client_factory(_hr()) as hr:
         rejected = await hr.post(
             f"/api/v1/leave/requests/{first.json()['id']}/reject", json={}
@@ -448,18 +427,15 @@ async def test_balance_rules_at_the_http_edge(
     async with client_factory(identity(role=Role.EMPLOYEE)) as employee:
         types = await _types(employee)
         annual = types[LeaveTypeCode.ANNUAL]["id"]
-        # 13 calendar days > annual's 12-day fixture entitlement.
         too_long = await _submit(
             employee, annual, start_date=date(2026, 10, 19), end_date=date(2026, 10, 31)
         )
-        # 12 days exactly is allowed and leaves a zero balance.
         full = await _submit(
             employee, annual, start_date=date(2026, 11, 1), end_date=date(2026, 11, 12)
         )
     _assert_error(too_long, 409, "leave_insufficient_balance")
     assert full.status_code == 201
 
-    # Approval spends the whole entitlement; the next day is then refused.
     async with client_factory(_hr()) as hr:
         approved = await hr.post(
             f"/api/v1/leave/requests/{full.json()['id']}/approve", json={}
@@ -493,13 +469,13 @@ async def test_unpaid_bypasses_balances_entirely(
             employee,
             types[LeaveTypeCode.UNPAID]["id"],
             start_date=date(2026, 10, 19),
-            end_date=date(2026, 11, 17),  # 30 days, far beyond annual's 12
+            end_date=date(2026, 11, 17),
         )
         balances = await _balances(employee)
 
     assert response.status_code == 201
     assert response.json()["days"] == 30
-    assert balances == []  # no balance row is ever created for unpaid
+    assert balances == []
 
 
 async def test_start_date_rules_use_the_injected_clock(
@@ -522,12 +498,12 @@ async def test_start_date_rules_use_the_injected_clock(
         sick_too_old = await _submit(
             employee,
             types[LeaveTypeCode.SICK]["id"],
-            start_date=date(2026, 10, 11),  # 8 days back; the window is 7
+            start_date=date(2026, 10, 11),
         )
         sick_boundary = await _submit(
             employee,
             types[LeaveTypeCode.SICK]["id"],
-            start_date=date(2026, 10, 12),  # exactly 7 days back
+            start_date=date(2026, 10, 12),
         )
 
     _assert_error(annual_yesterday, 409, "leave_start_too_old")
@@ -600,7 +576,6 @@ async def test_list_filters_and_stable_pagination(
         earlier.json()["id"],
     ]
     assert len(by_status.json()["items"]) == 2
-    # `from`/`to` are inclusive overlap bounds: a range starting inside matches.
     assert [item["id"] for item in window.json()["items"]] == [later.json()["id"]]
     assert detail.status_code == 200
     assert detail.json()["id"] == earlier.json()["id"]

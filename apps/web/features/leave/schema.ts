@@ -1,10 +1,3 @@
-/**
- * Form schemas for the leave feature (react-hook-form + zod). The server is
- * the authority (`.ai/features/leave.md`); these mirror the pinned input
- * shapes: whole calendar days, reason 1..500 when present, optional decision
- * note 1..500.
- */
-
 import { z } from "zod";
 
 type LeaveRequestValidation = (

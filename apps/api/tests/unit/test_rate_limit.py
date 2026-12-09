@@ -1,13 +1,3 @@
-"""Unit tests for the Redis sliding-window rate limiter core (T6, ADR 0025).
-
-Pure logic: a fake Redis executes a Python mirror of the Lua window policy, and
-a fake clock drives every boundary — no wall-clock sleeps and no Redis server
-(the real Lua script is exercised by the T7 integration tests against the
-throwaway Redis). Covers window math, `Retry-After` countdown/reset, key and
-tier isolation, fail-open on any Redis error, Settings validation and the
-bounded metric labels.
-"""
-
 from __future__ import annotations
 
 import math
@@ -29,8 +19,6 @@ IP = "203.0.113.7"
 
 
 class FakeClock:
-    """Wall-clock seconds driven explicitly by tests — no sleeps."""
-
     def __init__(self, now: float = 1000.0) -> None:
         self.now = now
 
@@ -42,14 +30,6 @@ class FakeClock:
 
 
 class FakeRedis:
-    """Executes a Python mirror of `_SLIDING_WINDOW_SCRIPT` (in-memory sets).
-
-    The mirror exists so the limiter's verdicts can be tested without Redis.
-    The Lua script itself is pinned by the integration tests; this class only
-    mirrors its trim/count/add/retry semantics, including removing entries at
-    the exact window boundary (`ZREMRANGEBYSCORE` is inclusive).
-    """
-
     def __init__(self, *, error: BaseException | None = None) -> None:
         self.error = error
         self.eval_calls = 0
@@ -61,7 +41,7 @@ class FakeRedis:
         if self.error is not None:
             raise self.error
         assert numkeys == 1
-        assert script  # the production script is always sent
+        assert script
         key = str(args[0])
         now = float(str(args[1]))
         window = float(str(args[2]))
@@ -133,7 +113,6 @@ async def test_retry_after_counts_down_and_the_window_resets_on_the_clock() -> N
     assert (await limiter.check(RateLimitTier.AUTH, IP)).retry_after_seconds == 40
 
     clock.advance(39.9)
-    # 0.1s left rounds up to the one-second floor, never zero.
     assert (await limiter.check(RateLimitTier.AUTH, IP)).retry_after_seconds == 1
 
     clock.advance(0.1)
@@ -163,7 +142,6 @@ async def test_keys_have_independent_budgets() -> None:
         await limiter.check(RateLimitTier.AUTH, "198.51.100.1")
     assert not (await limiter.check(RateLimitTier.AUTH, "198.51.100.1")).allowed
 
-    # A different client IP (even on the same tier) still has its budget.
     for _ in range(3):
         assert (await limiter.check(RateLimitTier.AUTH, "198.51.100.2")).allowed
 
@@ -307,8 +285,6 @@ def test_client_ip_trusts_forwarded_only_from_a_trusted_proxy() -> None:
     trusted = Settings(rate_limit_trusted_proxies=["203.0.113.9"])
     assert client_ip(forwarded, trusted) == "198.51.100.7"
 
-    # The default trusts no proxy: a client-supplied header cannot rotate the
-    # auth key away from the actual peer.
     assert (
         client_ip(forwarded, Settings(rate_limit_trusted_proxies=[])) == "203.0.113.9"
     )
@@ -316,7 +292,6 @@ def test_client_ip_trusts_forwarded_only_from_a_trusted_proxy() -> None:
     peer = Request({"type": "http", "headers": [], "client": ("203.0.113.9", 4242)})
     assert client_ip(peer, trusted) == "203.0.113.9"
 
-    # A synthetic transport may omit the peer; a key always exists.
     assert client_ip(
         Request({"type": "http", "headers": [], "client": None}), Settings()
     ) == ("unknown")

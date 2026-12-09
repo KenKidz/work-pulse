@@ -1,9 +1,3 @@
-/**
- * Skip link for the dashboard shell — the first focusable element, visible
- * only while focused, jumping to `<main id="main">` past both the header and
- * the sidebar. The label is passed in from the server layout's translation.
- */
-
 export function SkipToMain({ label }: { label: string }) {
   return (
     <a

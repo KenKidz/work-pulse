@@ -1,5 +1,3 @@
-"""Unit tests for DepartmentService — happy paths, failures, audit behavior."""
-
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -345,7 +343,7 @@ async def test_archive_blocked_while_in_use(
 
     assert usage.calls == [(TENANT_A, created.id)]
     assert audit.entries[-1] is not None
-    assert audit.entries[-1].action == "department.created"  # nothing new was written
+    assert audit.entries[-1].action == "department.created"
 
 
 async def test_archive_of_archived_is_noop_without_audit(

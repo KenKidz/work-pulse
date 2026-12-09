@@ -1,16 +1,3 @@
-"""Rate-limit middleware over HTTP (T7, ADR 0025).
-
-The real throwaway Redis (:6380) executes the sliding-window Lua script; a
-fake clock drives every window boundary, so no test sleeps. The auth tier is
-keyed by client IP, the mutation tier by the session user id resolved through
-the real `AuthService.me` seam, reads stay unthrottled and an unreachable Redis
-fails open. Authorization behavior is asserted unchanged under the middleware.
-
-Sessions are seeded directly (user + `sessions` row, committed) so the
-middleware's own read-only session — which cannot see the test's uncommitted
-`get_session` override — resolves the same identity the route does.
-"""
-
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
@@ -48,14 +35,12 @@ from tests.integration.conftest import (
     identity,
 )
 
-PASSWORD_HASH = "not-used-by-these-tests"  # sessions are seeded, login is not
+PASSWORD_HASH = "not-used-by-these-tests"
 IP = "203.0.113.10"
 OTHER_IP = "203.0.113.11"
 
 
 class FakeClock:
-    """Wall-clock seconds driven explicitly by tests — no sleeps."""
-
     def __init__(self, now: float = 1000.0) -> None:
         self.now = now
 
@@ -67,14 +52,11 @@ class FakeClock:
 
 
 class UnavailableRedis:
-    """A Redis client whose every command fails (fail-open path)."""
-
     async def eval(self, *_args: object, **_kwargs: object) -> object:
         raise RedisError("connection refused")
 
 
 async def _flush_rate_limit_keys() -> None:
-    """Remove only this feature's keys from the throwaway Redis."""
     redis = get_redis()
     keys = [key async for key in redis.scan_iter(match="workpulse:rate_limit:*")]
     if keys:
@@ -83,7 +65,6 @@ async def _flush_rate_limit_keys() -> None:
 
 @pytest.fixture(autouse=True)
 async def _clean_rate_limit_state() -> AsyncIterator[None]:
-    """Start and end every test with a cold limiter namespace."""
     await _flush_rate_limit_keys()
     previous = getattr(app.state, "rate_limiter", None)
     try:
@@ -100,11 +81,8 @@ def _install_limiter(
     mutation: tuple[int, float] = (120, 60.0),
     redis: object | None = None,
 ) -> RateLimiter:
-    """Install an app-state limiter with explicit budgets and a fake clock."""
     settings = Settings(
         rate_limit_enabled=True,
-        # ASGITransport peers at loopback; the proxy trust makes the forwarded
-        # test IPs meaningful, matching a real proxy that overwrites the header.
         rate_limit_trusted_proxies=["127.0.0.1"],
         rate_limit_auth_max_requests=auth[0],
         rate_limit_auth_window_seconds=auth[1],
@@ -127,7 +105,6 @@ async def _seed_user_with_session(
     tenant: UUID = TENANT_A,
     role: Role = Role.ADMIN,
 ) -> tuple[UUID, str]:
-    """A committed user + live session; returns (user id, cookie token)."""
     user = await PostgresUserRepository(session).add(
         tenant,
         uuid7(),
@@ -161,12 +138,6 @@ def _assert_rate_limited(response: Any) -> None:
 async def test_auth_tier_throttles_the_31st_login_from_one_ip(
     client_factory: ClientFactory,
 ) -> None:
-    """AC — 30 default-budget logins pass; the 31st is 429 before the route.
-
-    Unknown emails keep the first 30 requests on the `401 invalid_credentials`
-    path, so a `429` on the 31st proves the middleware short-circuited before
-    `AuthService.login`. `PUT /auth/password` shares the same IP budget.
-    """
     _install_limiter(FakeClock())
 
     async with client_factory() as client:
@@ -191,18 +162,15 @@ async def test_auth_tier_throttles_the_31st_login_from_one_ip(
             json={"current_password": "x", "new_password": "long-enough-password"},
             headers={"X-Forwarded-For": IP},
         )
-        # The limiter runs inside the telemetry middleware, so its
-        # short-circuits are visible in the bounded HTTP metric.
         metrics = await client.get("/metrics")
 
     _assert_rate_limited(throttled)
-    _assert_rate_limited(password)  # same auth tier, same IP window
+    _assert_rate_limited(password)
     assert (
         'workpulse_http_requests_total{method="POST",route="UNMATCHED",'
         'status_code="429"}'
     ) in metrics.text
 
-    # A different client IP is a different auth budget (no shared throttle).
     async with client_factory() as other:
         allowed = await other.post(
             "/api/v1/auth/login",
@@ -216,7 +184,6 @@ async def test_mutation_tier_is_per_user_and_reads_stay_open(
     client_factory: ClientFactory,
     session: AsyncSession,
 ) -> None:
-    """AC — one user over budget throttles; another user and all reads do not."""
     _install_limiter(FakeClock(), mutation=(3, 60.0))
     _, token_a = await _seed_user_with_session(session, email="a@example.test")
     _, token_b = await _seed_user_with_session(session, email="b@example.test")
@@ -238,19 +205,15 @@ async def test_mutation_tier_is_per_user_and_reads_stay_open(
         )
         _assert_rate_limited(throttled)
 
-        # Reads are unthrottled even while the user's mutation budget is spent.
         me = await client_a.get("/api/v1/auth/me", headers={"X-Forwarded-For": IP})
         assert me.status_code == 200, me.text
 
-        # Exempt operating paths stay reachable under pressure.
         assert (await client_a.get("/healthz")).status_code == 200
         assert (await client_a.get("/metrics")).status_code == 200
 
-    # The rejected mutation never reached the router: no orphan row.
     names = (await session.execute(select(DepartmentRow.name))).scalars().all()
     assert "Team A-overflow" not in names
 
-    # User B's budget is independent (same IP, different session user).
     async with client_factory(None) as client_b:
         client_b.cookies.set(SESSION_COOKIE_NAME, token_b)
         allowed = await client_b.post(
@@ -260,7 +223,6 @@ async def test_mutation_tier_is_per_user_and_reads_stay_open(
         )
     assert allowed.status_code == 201, allowed.text
 
-    # A sessionless mutation keys by IP and does not consume user A's budget.
     async with client_factory(None) as anonymous:
         out = await anonymous.post(
             "/api/v1/auth/logout", headers={"X-Forwarded-For": IP}
@@ -272,7 +234,6 @@ async def test_budget_window_resets_on_the_injected_clock(
     client_factory: ClientFactory,
     session: AsyncSession,
 ) -> None:
-    """AC — explicit 1/60s budget: one allowed, one 429, reset on the clock."""
     clock = FakeClock()
     _install_limiter(clock, mutation=(1, 60.0))
     _, token = await _seed_user_with_session(session, email="clock@example.test")
@@ -295,7 +256,6 @@ async def test_redis_unreachable_fails_open_without_logging_the_key(
     client_factory: ClientFactory,
     session: AsyncSession,
 ) -> None:
-    """AC — Redis errors never break traffic and the warning carries no key."""
     _install_limiter(FakeClock(), mutation=(1, 60.0), redis=UnavailableRedis())
 
     async with client_factory() as client:
@@ -315,7 +275,6 @@ async def test_redis_unreachable_fails_open_without_logging_the_key(
     assert fail_open[0]["error"] == "RedisError"
     assert IP not in str(logs)
 
-    # The request mutated normally: the fail-open path is not a silent drop.
     names = (await session.execute(select(DepartmentRow.name))).scalars().all()
     assert "Fail open" in names
 
@@ -323,7 +282,6 @@ async def test_redis_unreachable_fails_open_without_logging_the_key(
 async def test_middleware_does_not_change_authorization_semantics(
     client_factory: ClientFactory,
 ) -> None:
-    """AC — cross-tenant reads stay 404 and denied-role mutations stay 403."""
     _install_limiter(FakeClock(), mutation=(10, 60.0))
 
     async with client_factory(identity(tenant=TENANT_B)) as tenant_b:

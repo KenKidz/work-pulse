@@ -10,12 +10,6 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("loginTitle") };
 }
 
-/**
- * The pulse trace — the card's one signature moment. A thin EKG-style line
- * flush with the card's top edge draws itself once on load; under reduced
- * motion it lands instantly on the static drawn state (globals.css).
- * Decorative: hidden from the accessibility tree. Server Component.
- */
 function PulseTrace() {
   return (
     <div className="text-primary/70" aria-hidden="true">

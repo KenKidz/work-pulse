@@ -1,47 +1,3 @@
-"""Use cases for the Recruitment domain — jobs (T2), candidates (T3), hire (T4),
-interviews (T5).
-
-Rules implemented here (pinned in `.ai/features/recruitment.md`):
-
-- **Job state machine**: created `DRAFT`; `open` moves `DRAFT → OPEN` and stamps
-  `opened_at`; `close` moves `OPEN → CLOSED` and stamps `closed_at`; `CLOSED`
-  is terminal. Edits are allowed while `DRAFT`/`OPEN` only. Every transition is
-  an event + an audit entry appended in the mutation's transaction (ADR 0012);
-  creating a draft emits nothing (the catalog's first job event is `job.opened`).
-- **Candidate state machine**: created `APPLIED` on an `OPEN` job; `advance`
-  steps exactly one stage (`APPLIED → INTERVIEWING → OFFERED`); `reject` and
-  `withdraw` are the terminal side exits from any pre-hire state. Terminal
-  candidates are never re-opened. Every mutation is an event + an audit entry
-  in the same transaction (ADR 0012).
-- **Hire** (T4, ADR 0020): only from `OFFERED` on an `OPEN` job with a free
-  `openings` slot. The candidate then the job are locked, the employee is
-  created through the `EmployeeHirePort` on the caller's session, and the
-  candidate flips to `HIRED` with the returned id. A seam failure propagates
-  unchanged and rolls the whole hire back (the candidate stays `OFFERED`).
-- **Interview state machine** (T5): scheduling is management-only and requires
-  an `interviewing` candidate plus an active employee interviewer. `update` and
-  `cancel` are management-only while `scheduled`; `complete` is reserved for
-  the assigned interviewer (feedback is the only path to `completed`) and never
-  moves the candidate's stage. Scheduled/completed/cancelled/updated audit
-  entries carry no interview or feedback text.
-- **Org references**: `department_id`/`position_id`/`location_id` are validated
-  through the Organizations services — never their tables (AGENTS.md rule 3).
-  Their 404s propagate unchanged; archived refs are accepted at job creation
-  (risk 4 in the spec) and refused later by Employees at hire time.
-- **Access**: management mutations are HR/Admin/Super Admin only
-  (`recruitment_denied` 403). Reads: management sees everything, an assigned
-  interviewer sees what their interviews make visible (jobs, candidates, own
-  interviews), everyone else gets `403`; an out-of-scope entity id is `404`
-  (existence is not leaked).
-- **Clock**: every mutation takes `now` as its last parameter — the router is
-  the only wall-clock reader, and tests inject a fixed instant.
-- **PII**: candidate names, emails, phones, notes and side-exit notes never
-  appear in this module's events or audit `changes` values. Audit records the
-  PII field names with the `"changed"` marker only; events carry identifiers,
-  state and the intake source code. Interview notes and feedback notes follow
-  the same rule; ratings reach the audit trail but never the event stream.
-"""
-
 from collections.abc import Sequence
 from datetime import date, datetime
 from enum import StrEnum
@@ -106,8 +62,7 @@ from app.shared.identity import Identity
 from app.shared.outbox import EventOutbox
 from app.shared.pagination import PageParams
 
-PII_CHANGED = "changed"  # audit marker: field changed, value deliberately absent
-# The states a candidate may be rejected/withdrawn from (all pre-hire stages).
+PII_CHANGED = "changed"
 _CANDIDATE_OPEN = (
     CandidateStatus.APPLIED,
     CandidateStatus.INTERVIEWING,
@@ -119,13 +74,10 @@ _CANDIDATE_PII_FIELDS = frozenset(
 
 
 class OrgReferenceReader(Protocol):
-    """The Organizations read used to validate job refs (service-level seam)."""
-
     async def get(self, identity: Identity, reference_id: UUID, /) -> object: ...
 
 
 def _value(value: object) -> object:
-    """Audit-safe JSON value: UUIDs/datetimes/StrEnums become strings."""
     if isinstance(value, UUID):
         return str(value)
     if isinstance(value, datetime):
@@ -154,12 +106,9 @@ class RecruitmentService:
         self._locations = locations
         self._hire = hire
 
-    # --- mutations -----------------------------------------------------------
-
     async def create_job(
         self, identity: Identity, payload: JobCreate, now: datetime
     ) -> Job:
-        """Create a job in `draft` — no event until it is opened."""
         ensure_can_manage(identity)
         await self._ensure_org_refs(
             identity,
@@ -210,7 +159,6 @@ class RecruitmentService:
         payload: JobUpdate,
         now: datetime,
     ) -> Job:
-        """Edit a `draft`/`open` job; a closed job is `409 job_not_open`."""
         ensure_can_manage(identity)
         existing = await self._get_manageable(identity, job_id)
         if existing.status is JobStatus.CLOSED:
@@ -220,8 +168,6 @@ class RecruitmentService:
         if not changes:
             return existing
 
-        # Only the refs actually supplied are re-validated (Organizations 404s
-        # propagate unchanged).
         if "department_id" in changes:
             await self._departments.get(identity, changes["department_id"])
         if "position_id" in changes:
@@ -233,7 +179,6 @@ class RecruitmentService:
             identity.tenant_id, job_id, now=now, **changes
         )
         if updated is None:
-            # The job was closed between the read and the conditional update.
             raise JobNotOpenError()
 
         await self._audit.write(
@@ -256,7 +201,6 @@ class RecruitmentService:
         return updated
 
     async def open_job(self, identity: Identity, job_id: UUID, now: datetime) -> Job:
-        """Open a draft job: `draft → open` (`409 job_not_draft` otherwise)."""
         ensure_can_manage(identity)
         existing = await self._get_manageable(identity, job_id)
         if existing.status is not JobStatus.DRAFT:
@@ -297,7 +241,6 @@ class RecruitmentService:
         return updated
 
     async def close_job(self, identity: Identity, job_id: UUID, now: datetime) -> Job:
-        """Close an open job: `open → closed`, terminal (`409 job_not_open`)."""
         ensure_can_manage(identity)
         existing = await self._get_manageable(identity, job_id)
         if existing.status is not JobStatus.OPEN:
@@ -341,7 +284,6 @@ class RecruitmentService:
         payload: CandidateCreate,
         now: datetime,
     ) -> Candidate:
-        """Add an application to an `open` job — always `applied`."""
         ensure_can_manage(identity)
         job = await self._repo.get_job(identity.tenant_id, job_id)
         if job is None:
@@ -375,7 +317,6 @@ class RecruitmentService:
             "job_id": {"old": None, "new": str(candidate.job_id)},
             "source": {"old": None, "new": candidate.source.value},
             "status": {"old": None, "new": candidate.status.value},
-            # PII: field names only, never the values (`.ai/security.md`).
             "first_name": PII_CHANGED,
             "last_name": PII_CHANGED,
             "email": PII_CHANGED,
@@ -404,7 +345,6 @@ class RecruitmentService:
         payload: CandidateUpdate,
         now: datetime,
     ) -> Candidate:
-        """Edit contact fields; the job-scoped email uniqueness guard applies."""
         ensure_can_manage(identity)
         existing = await self._manageable_candidate(identity, candidate_id)
 
@@ -444,7 +384,6 @@ class RecruitmentService:
     async def advance_candidate(
         self, identity: Identity, candidate_id: UUID, now: datetime
     ) -> Candidate:
-        """Step exactly one stage forward (`409 candidate_stage_conflict`)."""
         ensure_can_manage(identity)
         existing = await self._manageable_candidate(identity, candidate_id)
         match existing.status:
@@ -463,7 +402,6 @@ class RecruitmentService:
             now=now,
         )
         if updated is None:
-            # A concurrent move won between the read and the conditional update.
             raise CandidateStageConflictError()
 
         await self._outbox.append(
@@ -502,7 +440,6 @@ class RecruitmentService:
         payload: CandidateDecision,
         now: datetime,
     ) -> Candidate:
-        """Terminal reject from any pre-hire stage, recording the source stage."""
         ensure_can_manage(identity)
         existing = await self._manageable_candidate(identity, candidate_id)
         if existing.status not in _CANDIDATE_OPEN:
@@ -519,7 +456,6 @@ class RecruitmentService:
             rejected_from=rejected_from,
         )
         if updated is None:
-            # A concurrent decision already moved the row out of an open state.
             raise CandidateNotOpenError()
 
         await self._outbox.append(
@@ -541,7 +477,7 @@ class RecruitmentService:
             "rejected_from": {"old": None, "new": rejected_from.value},
         }
         if payload.note is not None:
-            changes["stage_note"] = PII_CHANGED  # PII: never the value
+            changes["stage_note"] = PII_CHANGED
         await self._audit.write(
             AuditEntryCreate(
                 tenant_id=identity.tenant_id,
@@ -562,7 +498,6 @@ class RecruitmentService:
         payload: CandidateDecision,
         now: datetime,
     ) -> Candidate:
-        """HR records a candidate withdrawal from any pre-hire stage."""
         ensure_can_manage(identity)
         existing = await self._manageable_candidate(identity, candidate_id)
         if existing.status not in _CANDIDATE_OPEN:
@@ -596,7 +531,7 @@ class RecruitmentService:
             }
         }
         if payload.note is not None:
-            changes["stage_note"] = PII_CHANGED  # PII: never the value
+            changes["stage_note"] = PII_CHANGED
         await self._audit.write(
             AuditEntryCreate(
                 tenant_id=identity.tenant_id,
@@ -617,15 +552,6 @@ class RecruitmentService:
         payload: HireCandidate,
         now: datetime,
     ) -> CandidateDetail:
-        """Hire an `offered` candidate and create the Employee through the seam.
-
-        Guards run in the pinned order: candidate (`404`/`409
-        candidate_stage_conflict`), job (`409 job_not_open`), capacity (`409
-        job_openings_filled`), then the hire date (`422`). The candidate then
-        its job are locked before the capacity count (ADR 0020 decision 4).
-        `candidate.hired_at` records the transition instant; the employment
-        start date is `payload.hired_at` on the Employee record.
-        """
         ensure_can_manage(identity)
 
         candidate = await self._repo.lock_candidate(identity.tenant_id, candidate_id)
@@ -696,8 +622,6 @@ class RecruitmentService:
             await self._repo.list_candidate_interviews(identity.tenant_id, updated.id),
         )
 
-    # --- reads ---------------------------------------------------------------
-
     async def list_jobs(
         self,
         identity: Identity,
@@ -707,7 +631,6 @@ class RecruitmentService:
         department_id: UUID | None,
         page: PageParams,
     ) -> JobListPage:
-        """Paged jobs scoped to the caller's visibility (## Roles & access)."""
         scope = await self._read_scope(identity)
         filters = JobFilters(
             status=status,
@@ -719,7 +642,6 @@ class RecruitmentService:
         return JobListPage(items=list(items), page=page.make_page(total))
 
     async def get_job(self, identity: Identity, job_id: UUID) -> Job:
-        """Job detail; unknown, cross-tenant and out-of-scope ids are `404`."""
         job = await self._repo.get_job(identity.tenant_id, job_id)
         if job is None:
             raise JobNotFoundError()
@@ -737,10 +659,8 @@ class RecruitmentService:
         q: str | None,
         page: PageParams,
     ) -> CandidateListPage:
-        """Paged candidates scoped to the caller's visibility (## Roles & access)."""
         scope = await self._candidate_scope(identity)
         if job_id is not None:
-            # Foreign/unknown filter ids are `404` (pinned query semantics).
             job = await self._repo.get_job(identity.tenant_id, job_id)
             if job is None:
                 raise JobNotFoundError()
@@ -758,12 +678,6 @@ class RecruitmentService:
     async def get_candidate(
         self, identity: Identity, candidate_id: UUID
     ) -> CandidateDetail:
-        """Candidate detail; unknown, cross-tenant and out-of-scope ids are `404`.
-
-        `interviews` is management-complete and interviewer-scoped: an assigned
-        interviewer sees only their own conversations on the candidate, never
-        another interviewer's feedback.
-        """
         scope = await self._candidate_scope(identity)
         candidate = await self._repo.get_candidate(identity.tenant_id, candidate_id)
         if candidate is None:
@@ -772,8 +686,6 @@ class RecruitmentService:
             raise CandidateNotFoundError()
         interviewer_id: UUID | None = None
         if not is_management(identity):
-            # The scope above proves the employee link exists; keeping the
-            # explicit guard makes the read fail closed if that ever changes.
             if identity.employee_id is None:
                 raise CandidateNotFoundError()
             interviewer_id = identity.employee_id
@@ -795,14 +707,6 @@ class RecruitmentService:
         scheduled_to: date | None,
         page: PageParams,
     ) -> InterviewListPage:
-        """Paged interviews with the pinned scope and filter semantics.
-
-        Management may filter by any `interviewer_id`; a non-management caller
-        is always forced to their own employee id and may not pass the filter
-        (`403 recruitment_denied`). `mine=1` restricts any caller to their own
-        assignments (empty when the account has no employee link). Foreign
-        filter ids are `404` with the entity's code.
-        """
         ensure_has_standing(identity)
         management = is_management(identity)
 
@@ -870,16 +774,7 @@ class RecruitmentService:
         payload: InterviewSchedule,
         now: datetime,
     ) -> Interview:
-        """Schedule a conversation on an `interviewing` candidate.
-
-        Management-only. The candidate stage and the interviewer's active
-        status are checked before the row is written; scheduling is the only
-        interview transition that emits `interview.scheduled`.
-        """
         ensure_can_manage(identity)
-        # `FOR UPDATE` serializes this stage check with a concurrent
-        # advance/reject/withdraw so the insert cannot land on a candidate that
-        # left `interviewing` between the read and the write.
         candidate = await self._repo.lock_candidate(identity.tenant_id, candidate_id)
         if candidate is None:
             raise CandidateNotFoundError()
@@ -918,7 +813,7 @@ class RecruitmentService:
             "status": {"old": None, "new": InterviewStatus.SCHEDULED.value},
         }
         if interview.notes is not None:
-            changes["notes"] = PII_CHANGED  # PII: never the value
+            changes["notes"] = PII_CHANGED
         await self._audit.write(
             AuditEntryCreate(
                 tenant_id=identity.tenant_id,
@@ -939,11 +834,6 @@ class RecruitmentService:
         payload: InterviewUpdate,
         now: datetime,
     ) -> Interview:
-        """Reschedule / re-assign / re-note while `scheduled` (management-only).
-
-        A reassignment re-runs the active-interviewer check. No event: the
-        catalog has no `interview.updated` fact; the audit entry records it.
-        """
         ensure_can_manage(identity)
         existing = await self._repo.get_interview(identity.tenant_id, interview_id)
         if existing is None:
@@ -963,7 +853,6 @@ class RecruitmentService:
             identity.tenant_id, interview_id, now=now, **updates
         )
         if updated is None:
-            # A concurrent completion/cancellation won the row.
             raise InterviewNotScheduledError()
 
         await self._audit.write(
@@ -996,13 +885,6 @@ class RecruitmentService:
         payload: InterviewFeedback,
         now: datetime,
     ) -> Interview:
-        """The assigned interviewer files feedback: `scheduled → completed`.
-
-        Only the assigned interviewer may complete; a management caller who is
-        not assigned gets `403`, a non-management caller who is not assigned
-        gets `404` (existence is not leaked). The candidate's stage is never
-        changed here.
-        """
         ensure_has_standing(identity)
         existing = await self._repo.get_interview(identity.tenant_id, interview_id)
         if existing is None:
@@ -1024,10 +906,6 @@ class RecruitmentService:
             now=now,
         )
         if updated is None:
-            # The guarded update lost: a concurrent completion/cancellation won,
-            # or HR reassigned the interview after the permission read. Re-read
-            # so the caller gets the pinned code for the actual outcome rather
-            # than a blanket wrong-state conflict.
             latest = await self._repo.get_interview(identity.tenant_id, interview_id)
             if latest is None:
                 raise InterviewNotFoundError()
@@ -1058,7 +936,7 @@ class RecruitmentService:
             "completed_at": {"old": None, "new": now.isoformat()},
         }
         if payload.notes is not None:
-            changes["feedback_notes"] = PII_CHANGED  # PII: never the value
+            changes["feedback_notes"] = PII_CHANGED
         await self._audit.write(
             AuditEntryCreate(
                 tenant_id=identity.tenant_id,
@@ -1079,11 +957,6 @@ class RecruitmentService:
         payload: CandidateDecision,
         now: datetime,
     ) -> Interview:
-        """Cancel a `scheduled` interview (management-only), terminal.
-
-        The optional note is PII: it is stored on the interview row and
-        recorded in the audit trail as `"changed"`, never in the event.
-        """
         ensure_can_manage(identity)
         existing = await self._repo.get_interview(identity.tenant_id, interview_id)
         if existing is None:
@@ -1116,7 +989,7 @@ class RecruitmentService:
             "cancelled_at": {"old": None, "new": now.isoformat()},
         }
         if payload.note is not None:
-            changes["notes"] = PII_CHANGED  # PII: never the value
+            changes["notes"] = PII_CHANGED
         await self._audit.write(
             AuditEntryCreate(
                 tenant_id=identity.tenant_id,
@@ -1130,10 +1003,7 @@ class RecruitmentService:
         )
         return updated
 
-    # --- internals -----------------------------------------------------------
-
     async def _get_manageable(self, identity: Identity, job_id: UUID) -> Job:
-        """Fetch a job for a management mutation; missing/foreign is `404`."""
         job = await self._repo.get_job(identity.tenant_id, job_id)
         if job is None:
             raise JobNotFoundError()
@@ -1142,14 +1012,12 @@ class RecruitmentService:
     async def _manageable_candidate(
         self, identity: Identity, candidate_id: UUID
     ) -> Candidate:
-        """Fetch a candidate for a management mutation; missing/foreign is `404`."""
         candidate = await self._repo.get_candidate(identity.tenant_id, candidate_id)
         if candidate is None:
             raise CandidateNotFoundError()
         return candidate
 
     async def _candidate_scope(self, identity: Identity) -> Sequence[UUID] | None:
-        """Effective candidate scope; `None` means unscoped (management)."""
         ensure_has_standing(identity)
         if is_management(identity):
             return None
@@ -1160,7 +1028,6 @@ class RecruitmentService:
         )
 
     async def _read_scope(self, identity: Identity) -> Sequence[UUID] | None:
-        """Effective job scope; `None` means unscoped (hr/admin/super_admin)."""
         ensure_has_standing(identity)
         if is_management(identity):
             return None
@@ -1177,7 +1044,6 @@ class RecruitmentService:
         position_id: UUID,
         location_id: UUID,
     ) -> None:
-        """Refs must exist in the tenant (Organizations 404s propagate)."""
         await self._departments.get(identity, department_id)
         await self._positions.get(identity, position_id)
         await self._locations.get(identity, location_id)
@@ -1185,7 +1051,6 @@ class RecruitmentService:
     async def _ensure_active_interviewer(
         self, tenant_id: UUID, interviewer_id: UUID
     ) -> None:
-        """Unknown/foreign is `404`, a terminated employee is `409`."""
         facts = await self._repo.interviewer_facts(tenant_id, interviewer_id)
         if facts is None:
             raise InterviewerNotFoundError()
@@ -1196,22 +1061,12 @@ class RecruitmentService:
     def _detail(
         candidate: Candidate, interviews: Sequence[Interview]
     ) -> CandidateDetail:
-        """One `CandidateDetail` assembly for reads and the hire response.
-
-        T5 fills `interviews` (management: all; assigned interviewer: own), so
-        the hire endpoint cannot drift from `getCandidate`.
-        """
         return CandidateDetail(**candidate.model_dump(), interviews=list(interviews))
 
     @staticmethod
     def _hire_payload(
         candidate: Candidate, job: Job, payload: HireCandidate
     ) -> EmployeeHirePayload:
-        """Effective hire terms: candidate record + overrides + the job's refs.
-
-        `None` overrides fall back to the candidate's recorded contact data
-        (the pinned "defaulting to the candidate's record" semantics).
-        """
         return EmployeeHirePayload(
             first_name=(
                 candidate.first_name

@@ -1,10 +1,3 @@
-"""In-memory fakes for the Organizations domain unit tests.
-
-No I/O anywhere (testing.md rule 4 — these tests pass with postgres-test
-stopped). Fakes honor tenant scope, the pinned filters, deterministic
-timestamps, and record every audit entry.
-"""
-
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
@@ -24,8 +17,6 @@ UPDATED_AT = datetime(2026, 9, 1, 0, 0, tzinfo=UTC)
 
 
 class RecordingAuditWriter:
-    """Append-only recorder of audit entries."""
-
     def __init__(self) -> None:
         self.entries: list[AuditEntryCreate] = []
 
@@ -34,8 +25,6 @@ class RecordingAuditWriter:
 
 
 class FakeDepartmentUsage:
-    """Settable usage-port fake (the seam Employees will replace)."""
-
     def __init__(self, count: int = 0) -> None:
         self.count = count
         self.calls: list[tuple[UUID, UUID]] = []
@@ -87,7 +76,7 @@ class FakeDepartmentRepo:
         name: str,
         parent_department_id: UUID | None,
     ) -> Department:
-        if await self.name_taken(tenant_id, name):  # DB unique-constraint backstop
+        if await self.name_taken(tenant_id, name):
             raise AssertionError(f"unique violation: {name!r}")
         row = Department(
             id=department_id,

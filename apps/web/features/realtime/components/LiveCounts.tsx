@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * The wall's counts — overlapping, never a partition (ADR 0009): `late` cuts
- * across the presence statuses. Values carry the semantic status tokens and
- * the footer repeats the plain-language caveats. Client leaf.
- */
-
 import { useTranslations } from "next-intl";
 import { cn } from "cn";
 

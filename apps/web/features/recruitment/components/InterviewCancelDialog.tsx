@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Cancel confirmation for a scheduled interview. Cancellation is terminal, so
- * it is confirmed; the optional note is PII (stored, never emitted). The
- * server's pinned `409 interview_not_scheduled` renders in place when the row
- * moved underneath the dialog. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";

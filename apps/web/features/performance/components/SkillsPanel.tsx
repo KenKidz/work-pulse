@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * Skills tab — the tenant catalog (search, archived toggle, create/rename,
- * archive/restore for HR/Admin) plus one employee's skill rows (attach from the
- * active catalog, proficiency 1–5, note, update/remove for a caller with
- * standing). Archived catalog rows are badged and never offered in the picker;
- * removing an employee row is final. Loading / empty / error / denied states
- * are part of both surfaces. Client leaf.
- */
-
 import { CircleAlert, Plus, Search, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -66,8 +57,6 @@ export function SkillsPanel() {
     page: 1,
     page_size: SKILLS_PAGE_SIZE,
   });
-  // Typed search feeds the query through the 300 ms debounce; the page resets
-  // immediately so the next request is page one.
   const [searchInput, setSearchInput] = useState("");
   const debouncedSearch = useDebouncedValue(searchInput);
   const [includeArchived, setIncludeArchived] = useState(false);
@@ -310,17 +299,12 @@ function EmployeeSkillsSection() {
   const [editing, setEditing] = useState<EmployeeSkill | null>(null);
   const [removing, setRemoving] = useState<EmployeeSkill | null>(null);
 
-  // A tenant viewer without an employee link lands on the first active
-  // employee (or the first record if nobody is active); anyone with a link
-  // lands on themselves.
   const fallbackSubject =
     user.employee_id ??
     (canViewTeam
       ? (directory.pickerEmployees[0]?.id ?? directory.filterEmployees[0]?.id ?? "")
       : "");
   const effectiveSubjectId = subjectId !== "" ? subjectId : fallbackSubject;
-  // History stays readable: terminated employees are selectable, even though
-  // new goals/reviews are refused elsewhere.
   const subjectOptions = directory.filterEmployees;
   const employeeName = employeeLabel(
     directory.nameById,

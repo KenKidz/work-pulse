@@ -1,18 +1,7 @@
-"""Export the OpenAPI contract to contracts/openapi/openapi.json.
-
-Run from the repo root via `make gen-api`, or from apps/api with:
-
-    uv run python scripts/export_openapi.py
-
-Regenerate after every change to routers or schemas — the web client
-(packages/api-client) is generated from this file (ADR 0005).
-"""
-
 import json
 import sys
 from pathlib import Path
 
-# Allow `python scripts/export_openapi.py` from apps/api as well as `-m`.
 API_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(API_DIR))
 

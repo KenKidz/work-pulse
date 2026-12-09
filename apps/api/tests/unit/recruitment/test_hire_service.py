@@ -1,19 +1,3 @@
-"""Unit tests for the Recruitment hire use case (T4, ADR 0020).
-
-No I/O: the service runs against `FakeRecruitmentRepo`, a recording audit
-writer, the recording outbox and a recording `EmployeeHirePort`. Covered:
-
-- the happy path: `offered → hired`, the seam's employee id stamped, one
-  `candidate.hired` envelope and an audit entry with no PII;
-- override resolution (candidate record as the default, hire terms win) and the
-  job's organization refs;
-- every guard: wrong candidate stage, non-open job, filled openings, future
-  hire date, missing/foreign candidate;
-- seam failures propagate unchanged and leave the candidate `OFFERED` with no
-  outbox row and no audit entry (the atomicity contract);
-- role gate and the conditional-update race backstop.
-"""
-
 from datetime import date
 from typing import Any
 from uuid import UUID
@@ -108,7 +92,6 @@ async def test_hire_creates_employee_and_emits_candidate_hired(
         "mark_hired",
     ]
 
-    # The seam receives the effective CreateEmployee fields on the job's refs.
     assert len(hire.calls) == 1
     tenant_id, actor_id, payload, now = hire.calls[0]
     assert (tenant_id, actor_id, now) == (TENANT_A, USER, NOW)
@@ -320,7 +303,7 @@ async def test_hire_rejects_a_future_hire_date(
         await service.hire_candidate(
             identity(),
             candidate.id,
-            _hire_payload(hired_at=date(2026, 10, 24)),  # NOW is 2026-10-23
+            _hire_payload(hired_at=date(2026, 10, 24)),
             NOW,
         )
 

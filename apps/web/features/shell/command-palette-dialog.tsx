@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * The palette dialog body, loaded on first open so `cmdk` stays out of the
- * dashboard's initial shell chunk. Destinations come from the same
- * `visibleNavGroups` predicate as the sidebar; the theme action closes the
- * palette after switching.
- */
-
 import { Moon, Sun } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";

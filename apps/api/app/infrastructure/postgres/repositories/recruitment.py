@@ -1,22 +1,3 @@
-"""Postgres repository for the Recruitment domain — jobs, candidates, interviews.
-
-Every statement carries `WHERE tenant_id = :tenant` first — tenant scoping
-lives here and nowhere else (`.ai/security.md`). Reads/writes expose the pinned
-wire shape (`schemas.py`); ORM rows never leave this module.
-
-Job, candidate and interview transitions are conditional updates on the
-observed source status and return `None` when zero rows matched, so a
-concurrent editor's win surfaces as the pinned wrong-state error in the
-service. Visibility is derived from interview assignments: an interviewer sees
-exactly the jobs, candidates and interviews their assignments expose.
-
-Candidate writes map the `(tenant_id, job_id, email)` unique violation to the
-pinned `candidate_already_applied` — create and update share that guard.
-`interviewer_facts` is the only Employees read here (the attendance
-cross-context pattern): it answers active/terminated without leaking the
-Employees ORM row across the domain boundary.
-"""
-
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
@@ -50,34 +31,23 @@ from app.infrastructure.postgres.like import LIKE_ESCAPE, contains_pattern
 from app.shared.errors import WorkPulseError
 from app.shared.pagination import PageParams
 
-# States a job may be edited from (T2 pinned transition semantics).
 _EDITABLE = (JobStatus.DRAFT.value, JobStatus.OPEN.value)
-# Candidate states that carry a side-exit note on the row.
 _SIDE_EXITS = (CandidateStatus.REJECTED.value, CandidateStatus.WITHDRAWN.value)
 
 
 def _job(row: orm.Job) -> Job:
-    """ORM row → the pinned wire shape."""
     return Job.model_validate(row)
 
 
 def _candidate(row: orm.Candidate) -> Candidate:
-    """ORM row → the pinned wire shape."""
     return Candidate.model_validate(row)
 
 
 def _interview(row: orm.Interview) -> Interview:
-    """ORM row → the pinned wire shape."""
     return Interview.model_validate(row)
 
 
 def _map_unique_violation(exc: IntegrityError) -> WorkPulseError | None:
-    """Map a candidate unique-constraint race to the pinned domain error.
-
-    Asyncpg exposes the violated constraint/index name; the message fallback
-    keeps the mapping working for wrapped drivers. Anything else is not ours to
-    reinterpret — the caller re-raises it unchanged.
-    """
     haystack = getattr(exc.orig, "constraint_name", None) or str(exc.orig)
     if "uq_candidates_tenant_job_email" in haystack:
         return CandidateAlreadyAppliedError()
@@ -87,8 +57,6 @@ def _map_unique_violation(exc: IntegrityError) -> WorkPulseError | None:
 class PostgresRecruitmentRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
-
-    # --- visibility ----------------------------------------------------------
 
     async def visible_job_ids(
         self, tenant_id: UUID, employee_id: UUID
@@ -117,8 +85,6 @@ class PostgresRecruitmentRepository:
             .order_by(orm.Interview.candidate_id.asc())
         )
         return list((await self._session.execute(stmt)).scalars())
-
-    # --- jobs ----------------------------------------------------------------
 
     async def create_job(
         self,
@@ -159,7 +125,6 @@ class PostgresRecruitmentRepository:
         return _job(row) if row is not None else None
 
     async def lock_job(self, tenant_id: UUID, job_id: UUID) -> Job | None:
-        """Read the job under `FOR UPDATE` for the hire capacity decision."""
         stmt = (
             select(orm.Job)
             .where(
@@ -270,8 +235,6 @@ class PostgresRecruitmentRepository:
             return None
         return await self.get_job(tenant_id, job_id)
 
-    # --- candidates ----------------------------------------------------------
-
     async def create_candidate(
         self,
         tenant_id: UUID,
@@ -321,7 +284,6 @@ class PostgresRecruitmentRepository:
     async def lock_candidate(
         self, tenant_id: UUID, candidate_id: UUID
     ) -> Candidate | None:
-        """Read the candidate under `FOR UPDATE` before the hire decision."""
         stmt = (
             select(orm.Candidate)
             .where(
@@ -415,7 +377,6 @@ class PostgresRecruitmentRepository:
             "status": to_status.value,
             "updated_at": now,
         }
-        # Side exits carry the note; advances never touch it.
         if to_status.value in _SIDE_EXITS:
             values["stage_note"] = stage_note
         if rejected_from is not None:
@@ -436,7 +397,6 @@ class PostgresRecruitmentRepository:
         return await self.get_candidate(tenant_id, candidate_id)
 
     async def count_hired(self, tenant_id: UUID, job_id: UUID) -> int:
-        """Hired candidates on the job — the opening capacity already claimed."""
         stmt = (
             select(func.count())
             .select_from(orm.Candidate)
@@ -457,7 +417,6 @@ class PostgresRecruitmentRepository:
         hired_at: datetime,
         now: datetime,
     ) -> Candidate | None:
-        """Conditional `offered → hired`, stamping the seam's employee id."""
         stmt = (
             update(orm.Candidate)
             .where(
@@ -477,8 +436,6 @@ class PostgresRecruitmentRepository:
         if updated is None:
             return None
         return await self.get_candidate(tenant_id, candidate_id)
-
-    # --- interviews ----------------------------------------------------------
 
     async def interviewer_facts(
         self, tenant_id: UUID, employee_id: UUID
@@ -628,8 +585,6 @@ class PostgresRecruitmentRepository:
                 orm.Interview.tenant_id == tenant_id,
                 orm.Interview.id == interview_id,
                 orm.Interview.status == InterviewStatus.SCHEDULED.value,
-                # The assignment is part of the guard: a concurrent reassignment
-                # must not let the previous interviewer complete the row.
                 orm.Interview.interviewer_id == interviewer_id,
             )
             .values(
@@ -660,8 +615,6 @@ class PostgresRecruitmentRepository:
             "updated_at": now,
         }
         if note is not None:
-            # The pinned Interview shape has no separate cancellation note;
-            # the interview's `notes` is the only available column.
             values["notes"] = note
         stmt = (
             update(orm.Interview)
@@ -680,5 +633,4 @@ class PostgresRecruitmentRepository:
 
 
 def _next_day(day: date) -> date:
-    """The exclusive bound for an inclusive calendar-day filter."""
     return day + timedelta(days=1)

@@ -1,24 +1,14 @@
-/**
- * Leave data hooks — thin wrappers over the generated client hooks.
- *
- * Queries pass parameters through; mutations invalidate the URL-keyed caches
- * (requests + balances) and toast the outcome. `ApiError.code` maps back to
- * visible form/dialog errors so the server stays the authority — codes are
- * stable, messages never echo server values (attendance/employees pattern).
- */
-
 import { useQueryClient } from "@tanstack/react-query";
+import { useGetCurrentEmployee, useListEmployees } from "@workpulse/api-client/employees";
 import {
   useApproveLeaveRequest,
   useCreateLeaveRequest,
-  useGetCurrentEmployee,
-  useListEmployees,
   useListLeaveBalances,
   useListLeaveRequests,
   useListLeaveTypes,
   useRejectLeaveRequest,
   useWithdrawLeaveRequest,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/leave";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -43,7 +33,6 @@ export function useLeaveTypes() {
   return useListLeaveTypes();
 }
 
-/** The employee directory for names in the approval inbox (ids on the wire). */
 export function useLeaveDirectory({
   enabled = true,
   hasEmployeeLink = true,
@@ -66,7 +55,6 @@ export function errorMessage(error: unknown, t: ErrorTranslator): string {
   return error instanceof ApiError ? error.message : t("generic");
 }
 
-/** Shared role-denied classification for read surfaces. */
 export function isForbiddenError(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 403 || error.code === "forbidden");
 }
@@ -87,7 +75,6 @@ type LeaveErrorTranslator = (
     | "generic",
 ) => string;
 
-/** Map a pinned submit error code to the field/dialog that renders it. */
 export function leaveFieldErrors(error: unknown, t: LeaveErrorTranslator): LeaveFieldErrors {
   const shared = sharedApiErrorMessage(error, t as unknown as SharedApiErrorTranslator);
   if (shared !== null) return { root: shared };
@@ -118,15 +105,12 @@ type DecisionErrorTranslator = (
   key: "selfDecision" | "notPending" | "balanceChanged" | "requestNotFound" | "generic",
 ) => string;
 
-/** Decision failures render inside the approve/reject dialog. */
 export function leaveDecisionError(error: unknown, t: DecisionErrorTranslator): string {
   const shared = sharedApiErrorMessage(error, t as unknown as SharedApiErrorTranslator);
   if (shared !== null) return shared;
   if (error instanceof ApiError) {
     switch (error.code) {
       case "forbidden":
-        // Role-denied attempts never reach the inbox; a 403 here is the
-        // server refusing self-approval (the request owner is the actor).
         return t("selfDecision");
       case "leave_not_pending":
         return t("notPending");
@@ -145,7 +129,6 @@ type WithdrawErrorTranslator = (
   key: "forbiddenWithdraw" | "notPending" | "requestNotFound" | "generic",
 ) => string;
 
-/** Withdraw failures render above the request table. */
 export function leaveWithdrawError(error: unknown, t: WithdrawErrorTranslator): string {
   const shared = sharedApiErrorMessage(error, t as unknown as SharedApiErrorTranslator);
   if (shared !== null) return shared;

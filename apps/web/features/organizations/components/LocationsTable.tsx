@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Locations settings table — loading/empty/error states, debounced search,
- * pagination, `include_archived` toggle, and role-gated Edit / Archive /
- * Restore actions. Client leaf.
- */
-
 import {
   Archive,
   ArchiveRestore,
@@ -68,8 +62,7 @@ export function LocationsTable() {
   const listResponse = locationsQuery.data;
   const locations: Location[] =
     listResponse && listResponse.status === 200 ? listResponse.data.items : [];
-  const pageInfo =
-    listResponse && listResponse.status === 200 ? listResponse.data.page : null;
+  const pageInfo = listResponse && listResponse.status === 200 ? listResponse.data.page : null;
 
   function openCreate() {
     setEditing(null);
@@ -165,7 +158,9 @@ export function LocationsTable() {
             >
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-3">{t("organizations.locations.columns.name")}</TableHead>
+                  <TableHead className="pl-3">
+                    {t("organizations.locations.columns.name")}
+                  </TableHead>
                   <TableHead>{t("organizations.locations.columns.address")}</TableHead>
                   <TableHead>{t("organizations.locations.columns.timezone")}</TableHead>
                   <TableHead>{t("organizations.locations.columns.status")}</TableHead>

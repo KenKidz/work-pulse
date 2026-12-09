@@ -1,25 +1,3 @@
-"""Postgres repository for the Payroll domain (T5 + the T3 protocol).
-
-Every statement carries `WHERE tenant_id = :tenant` first — tenant scoping
-lives here and nowhere else (`.ai/security.md`). The adapter speaks the pinned
-wire schemas (`domains/payroll/schemas.py`); ORM rows never cross the domain
-boundary.
-
-Race safety:
-
-- `salary_records` and `payroll_deduction_lines` unique violations are mapped
-  to their domain `409` errors (the DB constraint is the backstop behind the
-  service pre-check).
-- `payroll_runs`' partial unique index (`status <> 'finalized'`) is the
-  one-open-run-per-period guarantee; a losing insert becomes
-  `payroll_period_open`.
-- `transition_run` is a conditional `UPDATE … WHERE status IN (…)`, which is
-  the exactly-one-wins primitive for finalize and the worker's claim (R6).
-
-Money columns are read as `Decimal` (ADR 0017) and amounts are PII: this
-module never logs or interpolates them (`.ai/security.md`).
-"""
-
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from decimal import Decimal
@@ -65,12 +43,10 @@ from app.shared.pagination import PageParams
 
 
 def _unique_violation(exc: IntegrityError) -> str:
-    """The violated constraint/index name (asyncpg), with a message fallback."""
     return getattr(exc.orig, "constraint_name", None) or str(exc.orig)
 
 
 def _run(row: orm.PayrollRun) -> PayrollRun:
-    """ORM run row → the pinned wire shape (totals are flattened in storage)."""
     totals: PayrollRunTotals | None = None
     base = row.totals_base
     overtime_pay = row.totals_overtime_pay
@@ -111,7 +87,6 @@ def _run(row: orm.PayrollRun) -> PayrollRun:
 
 
 def _encode_overtime_rows(rows: Sequence[OvertimeHoursRow]) -> list[dict[str, str]]:
-    """JSON-safe handles; hours stay strings so the Decimal value is exact."""
     return [
         {
             "overtime_id": str(row.overtime_id),
@@ -123,7 +98,6 @@ def _encode_overtime_rows(rows: Sequence[OvertimeHoursRow]) -> list[dict[str, st
 
 
 def _decode_overtime_rows(value: Any) -> list[OvertimeHoursRow]:
-    """Stored JSONB handles → the port's row type (empty on legacy rows)."""
     if not isinstance(value, list):
         return []
     return [
@@ -137,7 +111,6 @@ def _decode_overtime_rows(value: Any) -> list[OvertimeHoursRow]:
 
 
 def _run_values(changes: Mapping[str, Any]) -> dict[str, Any]:
-    """Translate wire-shaped run changes into ORM column values."""
     values: dict[str, Any] = {}
     for key, value in changes.items():
         if key == "totals":
@@ -179,12 +152,8 @@ def _run_values(changes: Mapping[str, Any]) -> dict[str, Any]:
 
 
 class PostgresPayrollRepository:
-    """Tenant-scoped persistence for payroll config, inputs and results."""
-
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
-
-    # --- configuration ------------------------------------------------------
 
     async def get_config(self, tenant_id: UUID) -> PayrollConfig | None:
         stmt = select(orm.PayrollConfig).where(orm.PayrollConfig.tenant_id == tenant_id)
@@ -200,12 +169,6 @@ class PostgresPayrollRepository:
         overtime_multiplier: Decimal,
         now: datetime,
     ) -> PayrollConfig:
-        """Provision defaults without overwriting a concurrently saved config.
-
-        `ON CONFLICT DO NOTHING` waits for the competing writer, then the
-        re-read returns its committed row — defaults never win over a real
-        administrator update (the first-read/first-salary race).
-        """
         stmt = (
             pg_insert(orm.PayrollConfig)
             .values(
@@ -234,7 +197,6 @@ class PostgresPayrollRepository:
         overtime_multiplier: Decimal | None = None,
         now: datetime,
     ) -> PayrollConfig | None:
-        """Patch only the supplied columns, so disjoint partial updates merge."""
         values: dict[str, Any] = {"updated_at": now}
         if currency is not None:
             values["currency"] = currency
@@ -252,8 +214,6 @@ class PostgresPayrollRepository:
         if updated is None:
             return None
         return await self.get_config(tenant_id)
-
-    # --- deduction lines ----------------------------------------------------
 
     async def list_deductions(self, tenant_id: UUID) -> Sequence[PayrollDeduction]:
         stmt = (
@@ -315,7 +275,6 @@ class PostgresPayrollRepository:
         try:
             await self._session.flush()
         except IntegrityError as exc:
-            # Race backstop for (tenant_id, code) — the service pre-checks.
             if "uq_payroll_deduction_lines_tenant_code" in _unique_violation(exc):
                 raise PayrollDeductionCodeTakenError() from exc
             raise
@@ -352,8 +311,6 @@ class PostgresPayrollRepository:
         await self._session.flush()
         await self._session.refresh(row)
         return PayrollDeduction.model_validate(row)
-
-    # --- salary records -----------------------------------------------------
 
     async def list_salaries(
         self,
@@ -410,7 +367,6 @@ class PostgresPayrollRepository:
         try:
             await self._session.flush()
         except IntegrityError as exc:
-            # Race backstop for (tenant, employee, effective_from).
             if "uq_salary_records_tenant_employee_effective" in _unique_violation(exc):
                 raise SalaryEffectiveDateTakenError() from exc
             raise
@@ -454,8 +410,6 @@ class PostgresPayrollRepository:
         )
         return (await self._session.execute(stmt.limit(1))).first() is not None
 
-    # --- runs ---------------------------------------------------------------
-
     async def add_run(
         self,
         tenant_id: UUID,
@@ -483,7 +437,6 @@ class PostgresPayrollRepository:
         try:
             await self._session.flush()
         except IntegrityError as exc:
-            # Partial unique index: one non-finalized run per (tenant, period).
             if "uq_payroll_runs_open_period" in _unique_violation(exc):
                 raise PayrollPeriodOpenError() from exc
             raise
@@ -499,7 +452,6 @@ class PostgresPayrollRepository:
         return _run(row) if row is not None else None
 
     async def lock_run(self, tenant_id: UUID, run_id: UUID) -> PayrollRun | None:
-        """Read the run under `FOR UPDATE` before a decision + insert."""
         stmt = (
             select(orm.PayrollRun)
             .where(
@@ -596,7 +548,6 @@ class PostgresPayrollRepository:
         return (await self._session.execute(stmt.limit(1))).scalar_one_or_none()
 
     async def queued_run_ids(self, limit: int) -> Sequence[UUID]:
-        """Worker poll: oldest queued runs across tenants (claim happens after)."""
         stmt = (
             select(orm.PayrollRun.id)
             .where(orm.PayrollRun.status == PayrollRunStatus.QUEUED.value)
@@ -654,8 +605,6 @@ class PostgresPayrollRepository:
         await self._session.refresh(row)
         return _run(row)
 
-    # --- bonuses ------------------------------------------------------------
-
     async def add_bonus(
         self,
         tenant_id: UUID,
@@ -710,8 +659,6 @@ class PostgresPayrollRepository:
         )
         return (await self._session.execute(stmt.limit(1))).first() is not None
 
-    # --- calculation results ------------------------------------------------
-
     async def replace_run_results(
         self,
         tenant_id: UUID,
@@ -721,14 +668,6 @@ class PostgresPayrollRepository:
         payslips: Sequence[CalculatedPayslip],
         now: datetime,
     ) -> bool:
-        """Delete the previous result set, then write the new one.
-
-        The run row is locked and must still be `CALCULATING`: a duplicated job
-        pass that lost the claim can never replace a calculated/finalized
-        payslip set. A savepoint makes a failed replacement leave the previous
-        provisional set intact; the service can then persist `failed` without
-        half-written payslips. All statements share the caller's transaction.
-        """
         locked = (
             await self._session.execute(
                 select(orm.PayrollRun.id)
@@ -881,8 +820,6 @@ class PostgresPayrollRepository:
         rows = (await self._session.execute(stmt)).scalars()
         return len(list(rows))
 
-    # --- results ------------------------------------------------------------
-
     async def list_run_timesheets(
         self, tenant_id: UUID, run_id: UUID, page: PageParams
     ) -> tuple[Sequence[Timesheet], int]:
@@ -975,12 +912,9 @@ class PostgresPayrollRepository:
         payslips = await self._with_lines(tenant_id, [row])
         return payslips[0]
 
-    # --- internals ----------------------------------------------------------
-
     async def _with_lines(
         self, tenant_id: UUID, rows: Sequence[orm.Payslip]
     ) -> list[Payslip]:
-        """Attach each payslip's ordered deduction lines in one extra query."""
         if not rows:
             return []
         payslip_ids = [row.id for row in rows]

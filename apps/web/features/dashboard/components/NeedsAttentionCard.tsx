@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * The dashboard's decision surface: pending leave and overtime in one place.
- * Rows deep-link to the owning workspace — the decision dialogs, notes and
- * self-approval guards stay in one implementation there, never duplicated
- * here. Names are joined from the directory; the lists carry ids only.
- */
-
 import { ChevronRight, Inbox } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
@@ -208,9 +201,6 @@ export function NeedsAttentionCard({
   const t = useTranslations("dashboard.attention");
   const locale = useLocale();
   const leaveQuery = useLeaveRequests({ status: "pending", page: 1, page_size: ATTENTION_LIMIT });
-  // Managers clear the `requested` step; HR/admin own the verification step.
-  // Showing only `requested` used to make the HR tab read zero while its queue
-  // had work.
   const overtimeStatus = OVERTIME_HR_STEP_ROLES.includes(role) ? "manager_approved" : "requested";
   const overtimeQuery = useOvertimeRequests({
     status: overtimeStatus,

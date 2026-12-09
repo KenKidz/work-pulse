@@ -1,23 +1,16 @@
-/**
- * Goals tab — list rendering, filters, pagination, create/edit dialogs and the
- * activate/complete/cancel transitions. The generated api-client is mocked
- * wholesale; hooks, error mapping and components are the real thing.
- */
-
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useGetCurrentEmployee, useListEmployees } from "@workpulse/api-client/employees";
 import {
   useActivateGoal,
   useCancelGoal,
   useCompleteGoal,
   useCreateGoal,
-  useGetCurrentEmployee,
-  useListEmployees,
   useListGoals,
   useUpdateGoal,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/performance";
 import { toast } from "sonner";
 
 import { GoalsPanel } from "@/features/performance/components/GoalsPanel";
@@ -48,8 +41,12 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  // Query keys used by the feature invalidation helpers.
+vi.mock("@workpulse/api-client/employees", () => ({
+  useListEmployees: vi.fn(),
+  useGetCurrentEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/performance", () => ({
   getListGoalsQueryKey: () => ["/api/v1/performance/goals"],
   getListReviewsQueryKey: () => ["/api/v1/performance/reviews"],
   getListSkillsQueryKey: () => ["/api/v1/performance/skills"],
@@ -63,10 +60,7 @@ vi.mock("@workpulse/api-client", () => ({
     reviewId,
     "feedback",
   ],
-  // Hooks.
   useListGoals: vi.fn(),
-  useListEmployees: vi.fn(),
-  useGetCurrentEmployee: vi.fn(),
   useCreateGoal: vi.fn(),
   useUpdateGoal: vi.fn(),
   useActivateGoal: vi.fn(),
@@ -236,7 +230,6 @@ describe("GoalsPanel", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Complete Close the quarter" })).toBeInTheDocument();
 
-    // Terminal goals are immutable: no row actions.
     expect(screen.queryByRole("button", { name: "Edit Ship audit trail" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Edit Retire legacy import" }),

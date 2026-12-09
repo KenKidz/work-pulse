@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Start a run for a closed month. The create endpoint only queues it; the run
- * page then polls the worker's progress. Period errors (`not closed`, `open`)
- * stay on the field while the dialog remains open for a correction. Client
- * leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";

@@ -1,14 +1,8 @@
-/**
- * Upload dialog — the two-step flow (intent → storage POST → confirm), the
- * pinned confirm-failure toast, and the local file checks. The generated
- * api-client is mocked wholesale; the storage POST is the real plain fetch.
- */
-
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useCreateDocument, useCreateDocumentUpload } from "@workpulse/api-client";
+import { useCreateDocument, useCreateDocumentUpload } from "@workpulse/api-client/documents";
 import { toast } from "sonner";
 
 import { UploadDocumentDialog } from "@/features/documents/components/UploadDocumentDialog";
@@ -19,9 +13,13 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", async () =>
+vi.mock("@workpulse/api-client/documents", async () =>
   (await import("./api-client-mock")).createDocumentsApiClientMock(),
 );
+
+vi.mock("@workpulse/api-client/employees", () => ({
+  useGetCurrentEmployee: vi.fn(),
+}));
 
 const EMPLOYEE_ID = "01900000-0000-7000-8000-0000000000a1";
 const UPLOAD_ID = "01900000-0000-7000-8000-0000000000d1";
@@ -196,7 +194,6 @@ describe("UploadDocumentDialog", () => {
     ).toBeInTheDocument();
     expect(confirm).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
-    // The file stays selected for a retry.
     const input = screen.getByLabelText("File") as HTMLInputElement;
     expect(input.files?.[0]?.name).toBe("Offer letter.pdf");
   });

@@ -1,5 +1,3 @@
-"""AC8 + the roles matrix — role enforcement at the HTTP edge for employees."""
-
 from datetime import date
 from uuid import UUID
 
@@ -49,7 +47,7 @@ async def test_non_manage_roles_cannot_create(
     async with client_factory(identity(role=Role(role))) as client:
         response = await client.post("/api/v1/employees", json=employee_payload(refs))
 
-    assert response.status_code == 403  # AC8
+    assert response.status_code == 403
     assert response.json()["error"]["code"] == "forbidden"
 
 
@@ -166,7 +164,7 @@ async def test_manager_sees_only_direct_reports(
     items = listed.json()["items"]
     assert [item["id"] for item in items] == [report["id"]]
     assert own_report.status_code == 200
-    assert non_report.status_code == 404  # never 403 — no existence leak
+    assert non_report.status_code == 404
     assert non_report.json()["error"]["code"] == "employee_not_found"
     assert me.status_code == 200
 

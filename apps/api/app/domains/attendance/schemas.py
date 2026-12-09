@@ -1,25 +1,3 @@
-"""Wire contracts for the Attendance domain.
-
-Read schemas are titled exactly `AttendanceRecord`, `Board`, `Shift` (pinned —
-they drive the generated TypeScript types).
-
-Semantics worth naming here (pinned in `.ai/features/attendance.md`):
-
-- `workday` is the calendar date of the check-in in the employee's location
-  timezone; `checked_in_at`/`checked_out_at`/`created_at`/`updated_at` are
-  date-times. `duration_minutes` is `null` while a record is open.
-- `Shift.start_time`/`end_time` are `"HH:MM"` strings on the wire (`time`
-  in Python, serialized without seconds).
-- `CheckInRequest.work_mode` is deliberately a plain string: validation lives
-  in the service so an invalid mode yields `400 invalid_work_mode`, not the
-  generic `422 validation_error` an enum would produce.
-- `CheckInRequest`/`CheckOutRequest` (and the shift writes) reject unknown
-  fields (`extra="forbid"`): client-supplied timestamps are a trust problem
-  (Decision #3), so they fail loudly instead of being ignored.
-- Notes are free text, 1..500 chars, and treated like PII — never logged,
-  never in events or audit `changes` values (`.ai/security.md`).
-"""
-
 import re
 from datetime import date, datetime, time
 from enum import StrEnum
@@ -51,9 +29,6 @@ class BoardAction(StrEnum):
     CHECKED_OUT = "checked_out"
 
 
-# Live presence vocabulary — one status plus the orthogonal `late` flag
-# (ADR 0009). `late` is never a status; `on_leave` is produced for employees
-# covered by APPROVED leave (ADR 0014).
 PresenceStatus = Literal["present", "remote", "checked_out", "absent", "on_leave"]
 
 
@@ -62,7 +37,6 @@ def _strip_required_str(value: object) -> object:
 
 
 def _strip_optional_str(value: object) -> object:
-    """Trim free text; whitespace-only becomes absent."""
     if not isinstance(value, str):
         return value
     stripped = value.strip()
@@ -70,7 +44,6 @@ def _strip_optional_str(value: object) -> object:
 
 
 def _require_hh_mm(value: Any) -> Any:
-    """`"HH:MM"` only on input; pass through when the service passes a `time`."""
     if isinstance(value, str) and _HH_MM.fullmatch(value) is None:
         raise ValueError("must be HH:MM")
     return value
@@ -93,17 +66,15 @@ class AttendanceRecord(BaseModel):
     shift_id: UUID | None = None
     check_in_note: str | None = None
     check_out_note: str | None = None
-    duration_minutes: int | None = None  # null while open; floor minutes at close
+    duration_minutes: int | None = None
     created_at: datetime
 
 
 class BoardCounts(BaseModel):
-    """Independent counts — not a partition (a person can be present and late)."""
-
     present: int
     remote: int
     late: int
-    on_leave: int  # APPROVED-leave coverage for the date (ADR 0014)
+    on_leave: int
     absent: int
     checked_out: int
 
@@ -121,16 +92,6 @@ class Board(BaseModel):
 
 
 class BoardPresenceRow(BaseModel):
-    """One employee's presence for the workday — the shared projection row.
-
-    The realtime snapshot and deltas project onto this shape; identifiers and
-    state only, never names/notes (`.ai/security.md`). `late` is orthogonal to
-    `status`; `minutes_late` is recomputed from the record's shift at read time
-    (the stored flag itself is immutable), and `since` is `checked_in_at` while
-    the record is open / `checked_out_at` once closed / `null` for
-    absent/on_leave rows.
-    """
-
     employee_id: UUID
     status: PresenceStatus
     late: bool
@@ -179,7 +140,7 @@ class ShiftUpdate(BaseModel):
     start_time: HHMM | None = None
     end_time: HHMM | None = None
     grace_minutes: int | None = Field(default=None, ge=0, le=1440)
-    location_id: UUID | None = None  # explicit null = become the tenant default
+    location_id: UUID | None = None
 
     @field_validator("name", mode="before")
     @classmethod
@@ -197,7 +158,7 @@ class ShiftUpdate(BaseModel):
 class CheckInRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    work_mode: str  # plain string — the service validates → 400 invalid_work_mode
+    work_mode: str
     check_in_note: str | None = Field(default=None, min_length=1, max_length=500)
 
     @field_validator("check_in_note", mode="before")

@@ -1,5 +1,3 @@
-"""Unit test for the audit entry shape — exactly the pinned fields, no PII slots."""
-
 from datetime import UTC, datetime
 from uuid import uuid4
 

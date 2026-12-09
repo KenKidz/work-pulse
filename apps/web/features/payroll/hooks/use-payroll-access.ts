@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * The web-side payroll gate. The workspace and a run's direct URL both use it:
- * a role without company-wide payroll visibility is redirected to the
- * dashboard (the API already answers `404`, so the UI only hides what it
- * cannot show). HR reaches the surface read-only; the mutation gate is
- * `canOperate`.
- */
-
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 

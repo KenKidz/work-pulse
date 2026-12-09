@@ -1,16 +1,4 @@
 #!/usr/bin/env bash
-# Reliability load gate (Phase 7, ADR 0025).
-#
-# `make check-load` owns the database/Redis startup, migrations and seeding;
-# this script owns the deterministic synthetic users, a private API process and
-# the k6 smoke run. The gate loads the API only (no browser, no workers): 60s
-# at 25 check-ins/s plus manager board reads, p95 < 300ms, zero errors.
-#
-# The API listens on a private port so a running `make dev` cannot be mistaken
-# for the gate's server and so `make check` can run the e2e gate first without
-# port churn. Fixtures are removed on exit (success or failure) — the dev
-# outbox must be clean for the next `make check-e2e` and repeat runs must start
-# from the same state.
 
 set -euo pipefail
 
@@ -35,7 +23,6 @@ if ! command -v k6 >/dev/null 2>&1; then
   exit 1
 fi
 
-# A private API: refuse an occupied port instead of loading a different server.
 if "$PYTHON" -c "import socket, sys
 sock = socket.socket()
 sock.settimeout(0.2)
@@ -73,7 +60,6 @@ cleanup() {
   trap - EXIT
   set +e
   stop_api
-  # The API is down: drop the synthetic attendance/outbox/session facts.
   (
     cd "$API_DIR" || exit 1
     LOAD_USER_COUNT="$USER_COUNT" PYTHONPATH="../..:." \

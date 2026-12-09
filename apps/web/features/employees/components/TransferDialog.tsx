@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Transfer dialog — closes the current employment period and appends a new
- * one at `effective_from` (append-only history, pinned semantics). Omitted
- * refs inherit the current period's values; department is required. Server
- * errors map to visible field errors (AC12). Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -81,8 +74,6 @@ export function TransferDialog({
   const [rootError, setRootError] = useState<string | null>(null);
   const transfer = useEmployeeTransfer();
 
-  // Pickers show only non-archived organization data (pinned contract) and
-  // only fetch while the dialog is open.
   const departmentsQuery = useDepartments(
     { include_archived: false, page_size: 100 },
     { query: { enabled: open } },
@@ -100,8 +91,6 @@ export function TransferDialog({
   const positionOptions = positionsQuery.data?.status === 200 ? positionsQuery.data.data.items : [];
   const locationOptions = locationsQuery.data?.status === 200 ? locationsQuery.data.data.items : [];
 
-  // Managers are active employees other than the one being transferred
-  // (self-manager rule); a separate query avoids circular filter deps.
   const managersQuery = useEmployees(
     { status: "active", page_size: 100 },
     { query: { enabled: open } },
@@ -144,9 +133,6 @@ export function TransferDialog({
   async function onSubmit(values: TransferFormValues) {
     setRootError(null);
     try {
-      // Pinned semantics: omitted fields inherit the current period; the API
-      // rejects explicit null for position/location, so "keep" drops the key.
-      // `undefined` properties are dropped by JSON.stringify.
       await transfer.mutateAsync({
         id: employeeId,
         data: {

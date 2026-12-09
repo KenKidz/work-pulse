@@ -1,21 +1,13 @@
-/**
- * TeamApprovals — the approval inbox: pending rows with joined names, own
- * requests withheld from decision, approve/reject with an optional note, the
- * server's self-approval 403 rendered as a visible error state, and the role
- * gate. The generated api-client is mocked; hooks and components are real.
- */
-
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useGetCurrentEmployee, useListEmployees } from "@workpulse/api-client/employees";
 import {
   useApproveLeaveRequest,
-  useGetCurrentEmployee,
-  useListEmployees,
   useListLeaveRequests,
   useRejectLeaveRequest,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/leave";
 import { toast } from "sonner";
 
 import { TeamApprovals } from "@/features/leave/components/TeamApprovals";
@@ -55,15 +47,18 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/employees", () => ({
+  useGetCurrentEmployee: vi.fn(),
+  useListEmployees: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/leave", () => ({
   getListLeaveRequestsQueryKey: () => ["/api/v1/leave/requests"],
   getListLeaveBalancesQueryKey: () => ["/api/v1/leave/balances"],
   getListLeaveTypesQueryKey: () => ["/api/v1/leave/types"],
   useListLeaveRequests: vi.fn(),
   useListLeaveBalances: vi.fn(),
   useListLeaveTypes: vi.fn(),
-  useGetCurrentEmployee: vi.fn(),
-  useListEmployees: vi.fn(),
   useCreateLeaveRequest: vi.fn(),
   useApproveLeaveRequest: vi.fn(),
   useRejectLeaveRequest: vi.fn(),

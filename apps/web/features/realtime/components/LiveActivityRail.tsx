@@ -1,18 +1,5 @@
 "use client";
 
-/**
- * Live activity rail — check-ins and check-outs pushed by `presence.upsert`
- * frames (plus the snapshot's recent history), newest first, capped at 20.
- * Names are joined client-side. An `sr-only` polite status echoes the newest
- * entry, so arrivals are announced without re-reading the whole list. Client
- * leaf.
- *
- * Guide-rail geometry: rows grid as `3rem` time column + `gap-x-3` + a `0.75rem`
- * dot column, so the dot column's center sits at 4.125rem (3rem + 0.75rem +
- * half of 0.75rem) — the rail's `before` element anchors there, not on the
- * column's left edge, and the card-halo dots sit on top of the 1px line.
- */
-
 import { Activity } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "cn";
@@ -41,8 +28,6 @@ export function LiveActivityRail({
         <CardDescription>{t("activityRail.description")}</CardDescription>
       </CardHeader>
       <CardContent className="px-5 pb-5">
-        {/* One concise sentence per event — the visible list is a snapshot of
-            the day, not a status message. */}
         <p
           role="status"
           aria-atomic="true"
@@ -62,14 +47,8 @@ export function LiveActivityRail({
               })}
         </p>
         {activity.length === 0 ? (
-          <EmptyState
-            icon={Activity}
-            message={t("activityRail.empty")}
-          />
+          <EmptyState icon={Activity} message={t("activityRail.empty")} />
         ) : (
-          /* Bounded feed: a check-in burst can fill the 20-entry cap and a
-             wall display must not grow a second page; the guide-rail line
-             lives on the list, so it spans the full scrollable height. */
           <div
             role="region"
             aria-label={t("activityRail.regionLabel")}

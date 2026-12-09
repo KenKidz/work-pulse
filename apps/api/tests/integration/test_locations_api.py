@@ -1,5 +1,3 @@
-"""HTTP tests for /api/v1/locations — CRUD, name_taken, invalid_timezone."""
-
 from tests.integration.conftest import ClientFactory
 
 PINNED_LOCATION_KEYS = {
@@ -77,7 +75,7 @@ async def test_invalid_timezone_on_create_returns_422(
     assert response.status_code == 422
     body = response.json()
     assert body["error"]["code"] == "invalid_timezone"
-    assert set(body) == {"error"}  # uniform shape, never FastAPI's detail
+    assert set(body) == {"error"}
     assert "Mars/Olympus_Mons" not in body["error"]["message"]
 
 

@@ -1,11 +1,3 @@
-/**
- * Form schemas for the payroll workspace (react-hook-form + zod). The server
- * remains the authority — these mirror the pinned API contract
- * (`.ai/features/payroll.md`): a 3-letter currency, positive config numbers,
- * cent amounts, `YYYY-MM-DD`/`YYYY-MM` dates and kind-dependent deduction
- * values. Factories take the translated validation copy.
- */
-
 import { z } from "zod";
 
 type PayrollValidation = (
@@ -26,7 +18,6 @@ type PayrollValidation = (
   values?: Record<string, string | number>,
 ) => string;
 
-/** `YYYY-MM-DD` that is also a real calendar day (no month 13 rollover). */
 function isCalendarDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (match === null) return false;

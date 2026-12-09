@@ -2,12 +2,15 @@
 description: Create a feature spec from .ai/features/_template.md
 ---
 
-Create a new feature spec for: $ARGUMENTS
+Create a concise feature spec (~100–200 lines) for: $ARGUMENTS
+(Small bugfixes, copy/i18n edits, and isolated UI polish with no contract/schema
+change skip spec creation — see `AGENTS.md` task sizing.)
 
 Steps:
 
 1. Read `.ai/product.md` and `.ai/architecture.md` for context, plus any
-   relevant ADRs in `.ai/decisions/`. Note anything they do not answer — those
+   relevant ADRs in `.ai/decisions/`. Link to `.ai/` docs instead of
+   duplicating shared prose. Note anything they do not answer — those
    become questions, not assumptions.
 2. Copy `.ai/features/_template.md` to `.ai/features/<slug>.md` — one spec per
    feature, named after the feature (`employees.md`, `attendance.md`, …). Check

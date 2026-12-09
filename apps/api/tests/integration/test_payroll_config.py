@@ -1,17 +1,3 @@
-"""HTTP integration tests for payroll config and deduction lines (T5).
-
-Drives the real router → service → Postgres adapter against the test database
-(:5433). Covers the pinned T5 surface:
-
-- config defaults (USD / 160 / 1.50) and partial updates, audited;
-- deduction-line CRUD-lite with kind-dependent `422`s, unique codes (`409`)
-  and deterministic code ordering;
-- the role matrix: Finance/Admin/Super Admin mutate, HR reads, employee and
-  manager get `404` on reads (no existence leak) and `403` on writes;
-- tenant isolation (tenant B sees none of tenant A's config/rules);
-- audit entries carry no deduction values (amount-like rule values are PII).
-"""
-
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -70,9 +56,6 @@ async def _audit_rows(session: AsyncSession, action: str) -> list[AuditEntry]:
         .order_by(AuditEntry.occurred_at, AuditEntry.id)
     )
     return list(result.scalars().all())
-
-
-# --- configuration -----------------------------------------------------------
 
 
 async def test_config_is_provisioned_with_the_pinned_defaults(
@@ -175,7 +158,6 @@ async def test_config_is_tenant_scoped(client_factory: ClientFactory) -> None:
 async def test_provisioning_never_overwrites_a_saved_config(
     client_factory: ClientFactory, session: AsyncSession
 ) -> None:
-    """The first-read/default path is insert-if-absent, not an upsert race."""
     async with client_factory() as client:
         saved = await client.put(
             "/api/v1/payroll/config",
@@ -203,7 +185,6 @@ async def test_provisioning_never_overwrites_a_saved_config(
 async def test_partial_config_updates_only_touch_supplied_fields(
     session: AsyncSession,
 ) -> None:
-    """Two partial updates to different fields both survive (no stale merge)."""
     repo = PostgresPayrollRepository(session)
     now = datetime(2026, 10, 21, tzinfo=UTC)
     await repo.create_config_if_absent(
@@ -223,9 +204,6 @@ async def test_partial_config_updates_only_touch_supplied_fields(
     assert updated.currency == "EUR"
     assert updated.standard_monthly_hours == Decimal("150.00")
     assert updated.overtime_multiplier == Decimal("1.50")
-
-
-# --- deduction lines ---------------------------------------------------------
 
 
 async def test_deduction_create_list_and_update_round_trip(

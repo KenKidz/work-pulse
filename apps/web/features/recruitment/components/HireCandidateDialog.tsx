@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * Hire dialog — the last pipeline move. Terms plus optional contact overrides;
- * department/position/location always come from the job. The API creates the
- * Employee through the Employees seam in the same transaction, so a seam
- * failure (email/code taken, invalid manager) leaves the candidate `offered`
- * and renders in place. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";

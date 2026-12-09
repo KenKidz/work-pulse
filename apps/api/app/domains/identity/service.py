@@ -1,31 +1,3 @@
-"""Use cases for the Identity domain — the only place its business logic lives.
-
-Rules implemented here (pinned in `.ai/features/identity-access.md`):
-
-- Login is email + password with **one** failure path: unknown email, wrong
-  password and a deactivated account all raise `invalid_credentials` with an
-  identical static body — no enumeration signal. Emails are trimmed and
-  lowercased; unknown/inactive accounts still run a dummy argon2id verify for
-  timing parity, and passwords longer than `MAX_PASSWORD_LENGTH` fail without
-  hashing the oversize input. The account resolves the tenant (emails are
-  unique globally, decision 7).
-- Sessions are opaque 256-bit tokens stored hashed (SHA-256 lookup key only)
-  with an absolute TTL; logout deletes the row and is idempotent. Every
-  request re-resolves user + role from the session, so role changes and
-  deactivation take effect immediately.
-- Password changes require the current password (`invalid_password` 400); both
-  change and admin reset **revoke every session** of the user. Password
-  material never reaches responses, errors, logs or audit entries.
-- User management: global case-insensitive email uniqueness (`user_email_taken`),
-  employee links must exist in the tenant (`employee_not_found`) and be unlinked
-  (`employee_link_taken`), deactivating or demoting the last active
-  admin/super_admin is rejected (`last_admin`). PATCH semantics: absent =
-  unchanged, explicit `"employee_id": null` unlinks.
-- `user.*` audit actions record field *names* only for PII and never carry
-  password material; login/logout are not audited.
-- Time is a parameter (`now`) — this module never reads the wall clock.
-"""
-
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -74,13 +46,10 @@ from app.shared.pagination import PageParams
 
 
 def _ref(value: UUID | None) -> str | None:
-    """Audit-friendly id value (never PII)."""
     return str(value) if value is not None else None
 
 
 class AuthService:
-    """Authentication use cases: login, logout, session resolution, passwords."""
-
     def __init__(
         self,
         users: UserRepository,
@@ -94,13 +63,6 @@ class AuthService:
         self._session_ttl = session_ttl
 
     async def login(self, payload: LoginRequest, now: datetime) -> tuple[User, str]:
-        """Email + password → (user, raw session token).
-
-        Unknown email, wrong password and a deactivated account are one failure
-        path (`invalid_credentials`, byte-identical bodies); the account
-        resolves the tenant. The raw token goes into the cookie — only its
-        SHA-256 hash is persisted.
-        """
         email = normalize_email(payload.email)
         if len(payload.password) > MAX_PASSWORD_LENGTH:
             await verify_dummy_password("oversize")
@@ -123,13 +85,11 @@ class AuthService:
         return credentials.user, token
 
     async def logout(self, token: str | None) -> None:
-        """Delete the session row; without a token this is an idempotent no-op."""
         if token is None:
             return
         await self._sessions.delete(session_token_hash(token))
 
     async def me(self, token: str | None, now: datetime) -> User:
-        """Resolve the session cookie to its user; 401 on anything unusable."""
         credentials = await self._resolve_session(token, now)
         return credentials.user
 
@@ -139,7 +99,6 @@ class AuthService:
         payload: ChangePasswordRequest,
         now: datetime,
     ) -> None:
-        """Verify the current password, rehash, then revoke every session."""
         credentials = await self._resolve_session(token, now)
         if len(payload.current_password) > MAX_PASSWORD_LENGTH:
             await verify_dummy_password("oversize")
@@ -165,7 +124,6 @@ class AuthService:
                 entity_type="user",
                 entity_id=user.id,
                 occurred_at=now,
-                # PII rule: no password material, not even the hash.
                 changes={"password": "changed"},
             )
         )
@@ -173,11 +131,6 @@ class AuthService:
     async def _resolve_session(
         self, token: str | None, now: datetime
     ) -> UserCredentials:
-        """Cookie token → `UserCredentials`; fail closed (401 unauthenticated).
-
-        Missing, unknown, expired or revoked session, or a deactivated user —
-        all collapse into the same failure.
-        """
         if token is None:
             raise UnauthenticatedError()
         session = await self._sessions.get_by_token_hash(session_token_hash(token), now)
@@ -192,8 +145,6 @@ class AuthService:
 
 
 class UserService:
-    """Admin-provisioned user accounts (create/update/activate/password reset)."""
-
     def __init__(
         self,
         users: UserRepository,
@@ -206,10 +157,7 @@ class UserService:
         self._links = links
         self._audit = audit
 
-    # --- reads ---------------------------------------------------------------
-
     async def get(self, identity: Identity, user_id: UUID) -> User:
-        """Tenant-scoped fetch — cross-tenant ids answer like missing ones."""
         user = await self._users.get(identity.tenant_id, user_id)
         if user is None:
             raise UserNotFoundError()
@@ -224,15 +172,11 @@ class UserService:
         items, total = await self._users.list(identity.tenant_id, filters, page)
         return UserListPage(items=list(items), page=page.make_page(total))
 
-    # --- writes --------------------------------------------------------------
-
     async def create(
         self, identity: Identity, payload: CreateUser, now: datetime
     ) -> User:
         tenant_id = identity.tenant_id
         email = normalize_email(payload.email)
-        # Global uniqueness (decision 7) — an email held by another tenant is a
-        # conflict here too; the DB index is the race backstop.
         if await self._users.email_taken(email):
             raise UserEmailTakenError()
         if payload.employee_id is not None:
@@ -255,7 +199,7 @@ class UserService:
                 entity_id=created.id,
                 occurred_at=now,
                 changes={
-                    "email": "changed",  # PII: field name only, never the address
+                    "email": "changed",
                     "role": {"old": None, "new": created.role.value},
                     "employee_id": {
                         "old": None,
@@ -275,8 +219,6 @@ class UserService:
     ) -> User:
         tenant_id = identity.tenant_id
         existing = await self.get(identity, user_id)
-        # PATCH semantics: absent fields are unchanged; an explicitly provided
-        # `"employee_id": null` unlinks (the schema pins the rest).
         changes: dict[str, Any] = payload.model_dump(exclude_unset=True)
         if not changes:
             return existing
@@ -294,7 +236,6 @@ class UserService:
             and changes["role"] not in ADMIN_ROLES
             and await self._users.count_active_admins(tenant_id) <= 1
         ):
-            # A tenant must retain at least one active admin/super_admin.
             raise LastAdminError()
         if "employee_id" in changes and changes["employee_id"] is not None:
             await self._ensure_link_free(
@@ -313,7 +254,6 @@ class UserService:
                 entity_type="user",
                 entity_id=user_id,
                 occurred_at=now,
-                # PII rule: names only — a role change is recorded here too.
                 changes={field: "changed" for field in changes},
             )
         )
@@ -322,7 +262,7 @@ class UserService:
     async def activate(self, identity: Identity, user_id: UUID, now: datetime) -> User:
         existing = await self.get(identity, user_id)
         if existing.active:
-            return existing  # 200 no-op, no audit entry (archive/restore idiom)
+            return existing
 
         updated = await self._users.update(identity.tenant_id, user_id, active=True)
         if updated is None:  # pragma: no cover — lost race between get and update
@@ -345,13 +285,12 @@ class UserService:
     ) -> User:
         existing = await self.get(identity, user_id)
         if not existing.active:
-            return existing  # 200 no-op, no audit entry
+            return existing
 
         if (
             existing.role in ADMIN_ROLES
             and await self._users.count_active_admins(identity.tenant_id) <= 1
         ):
-            # A tenant must retain at least one active admin/super_admin.
             raise LastAdminError()
 
         updated = await self._users.update(identity.tenant_id, user_id, active=False)
@@ -377,9 +316,8 @@ class UserService:
         payload: ResetPasswordRequest,
         now: datetime,
     ) -> None:
-        """Admin reset: rehash and revoke every session (no current password)."""
         tenant_id = identity.tenant_id
-        await self.get(identity, user_id)  # tenant-scoped 404
+        await self.get(identity, user_id)
 
         updated = await self._users.update(
             tenant_id, user_id, password_hash=await hash_password(payload.new_password)
@@ -399,16 +337,9 @@ class UserService:
             )
         )
 
-    # --- shared checks ---------------------------------------------------------
-
     async def _ensure_link_free(
         self, tenant_id: UUID, employee_id: UUID, exclude_id: UUID | None
     ) -> None:
-        """Pinned employee-link rules: exists in the tenant, not already linked.
-
-        Employment lifecycle (e.g. a terminated employee) is deliberately not
-        judged here — accounts and employment are separate lifecycles.
-        """
         if not await self._links.exists(tenant_id, employee_id):
             raise EmployeeNotFoundError()
         if await self._users.employee_link_taken(

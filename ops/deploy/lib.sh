@@ -1,27 +1,15 @@
 #!/usr/bin/env bash
-#
-# Shared helpers for the kind deploy proof (deployment T6).
-#
-# Sourced by `deploy.sh`, `seed.sh`, `smoke.sh` and `scenarios.sh`. Every
-# kubectl call carries an explicit context so a developer's current context can
-# never redirect the proof at another cluster. Values loaded from the untracked
-# `values.env` are never echoed (`.ai/security.md`).
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 CLUSTER_NAME="${CLUSTER_NAME:-workpulse}"
 KUBE_CONTEXT="${KUBE_CONTEXT:-kind-${CLUSTER_NAME}}"
-# The manifests hard-code this namespace (ops/deploy/k8s/), so it is not an
-# operator override; rendering a different namespace would require rewriting
-# every manifest.
 K8S_NAMESPACE="workpulse"
 IMAGE_TAG="${IMAGE_TAG:-sha-$(git -C "$ROOT" rev-parse --short HEAD)}"
 API_IMAGE="${API_IMAGE:-workpulse-api:${IMAGE_TAG}}"
 WEB_IMAGE="${WEB_IMAGE:-workpulse-web:${IMAGE_TAG}}"
 
-#: The app workloads that must each run exactly one replica (ADR 0025).
 APP_DEPLOYMENTS=(api web relay realtime notifications payroll cdc-sink)
-#: Defaults; callers override per step.
 DEPLOY_WAIT_TIMEOUT="${DEPLOY_WAIT_TIMEOUT:-600}"
 DEPLOY_MIGRATION_TIMEOUT="${DEPLOY_MIGRATION_TIMEOUT:-600}"
 
@@ -49,9 +37,6 @@ kube() {
   kubectl --context "$KUBE_CONTEXT" -n "$K8S_NAMESPACE" "$@"
 }
 
-# Render a manifest with the sha-<commit> image tags the Makefile built. The
-# tracked manifests carry `latest` only so a manual `kubectl apply` works after
-# a plain `make images`; the proof always pins the commit tag.
 apply_manifest() {
   local file="$1"
   sed \
@@ -94,9 +79,6 @@ wait_statefulset() {
   fi
 }
 
-# Wait for a one-shot Job without `kubectl wait`'s blind timeout: a Job that
-# fails fast (backoffLimit 0) must fail the deploy just as fast, not after the
-# whole timeout. Returns 1 on Failed or timeout; the caller prints the state.
 wait_job() {
   local name="$1" timeout="${2:-$DEPLOY_WAIT_TIMEOUT}"
   local deadline=$((SECONDS + timeout))
@@ -131,10 +113,6 @@ print_job_failure() {
       >&2 || true
 }
 
-# The api's only readiness dependency is PostgreSQL, so a non-Ready api names
-# DATABASE_URL and nothing else. A missing-key strict-boot line is surfaced
-# verbatim (it contains a key name only); raw logs are never printed because
-# driver errors can carry DSN text (`.ai/security.md`).
 diagnose_api_not_ready() {
   printf 'deploy: api did not become Ready; pod state:\n' >&2
   kube get pods -l app.kubernetes.io/name=api -o wide >&2 || true
@@ -203,9 +181,6 @@ random_hex() {
   fi
 }
 
-# First run only: generate URL-safe credentials outside git. Reusing the file
-# across redeploys keeps the Secret and the Postgres/ClickHouse PVC contents in
-# agreement; delete both with `make deploy-down` when rotating from scratch.
 generate_values_file() {
   local mode
   mode="$(umask)"
@@ -260,15 +235,9 @@ apply_secret() {
     --dry-run=client -o yaml | kube apply -f -
 }
 
-# Start a port-forward and record its PID in PORT_FORWARD_PID. The caller owns
-# the PID and must stop it; `start_port_forward` runs in the caller's shell so
-# the variable is not lost to a command-substitution subshell.
 # shellcheck disable=SC2034 # PORT_FORWARD_PID is read by the sourcing script
 start_port_forward() {
   local service="$1" local_port="$2" remote_port="$3" log_file="$4"
-  # `exec` inside the subshell makes $! the kubectl process itself. Without it
-  # $! is the wrapper subshell and killing it can strand the real port-forward
-  # (and the local port) for the next run.
   (
     exec kubectl --context "$KUBE_CONTEXT" -n "$K8S_NAMESPACE" \
       port-forward "svc/$service" "${local_port}:${remote_port}" \

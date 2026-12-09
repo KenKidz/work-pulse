@@ -1,9 +1,3 @@
-"""Version 1 of the HTTP API.
-
-Each domain gets one thin router module in this package, mounted here.
-Routers translate HTTP to domain services — no business logic lives here.
-"""
-
 from fastapi import APIRouter
 
 from app.api.v1 import (

@@ -1,13 +1,3 @@
-"""CDC pipeline stack-as-code tests (feature T3, ADR 0024).
-
-The Debezium connector, the compose wiring and the Makefile lifecycle targets
-live in version control. These tests keep the captured-table list equal to the
-feature's rule-4 set, the include lists equal to the row contracts under
-`contracts/cdc/rows/`, and PII columns out of Kafka entirely (rule 3). The
-mutation-style cases prove the gate fails *naming* the offending table or
-column — the observability config-gate precedent.
-"""
-
 from __future__ import annotations
 
 import json
@@ -27,9 +17,6 @@ ROW_CONTRACTS = REPO_ROOT / "contracts" / "cdc" / "rows"
 COMPOSE = REPO_ROOT / "docker-compose.yml"
 MAKEFILE = REPO_ROOT / "Makefile"
 
-# Feature rule 4 / D8 — the exact captured-table and column sets. The contract
-# suite (`tests/contract/test_cdc_envelope.py`) pins the same sets; connector,
-# row schemas and contract fixtures cannot drift without a gate failing.
 CAPTURED_TABLES: tuple[str, ...] = (
     "employees",
     "employments",
@@ -79,9 +66,6 @@ CAPTURED_COLUMNS: dict[str, set[str]] = {
     "leave_types": {"id", "tenant_id", "code"},
 }
 
-#: Column names that would carry PII into Kafka/ClickHouse. Matched as whole
-#: underscore-separated segments so `check_in_note` and `employee_name` hit
-#: while `leave_type_code` and `minutes_late` do not (rule 3 — no carve-out).
 _PII_SEGMENTS = {
     "name",
     "names",
@@ -145,11 +129,6 @@ def _pii_columns(table: str, columns: set[str]) -> list[str]:
 
 
 def _assert_captured_scope(config: dict[str, Any]) -> None:
-    """The connector's table and column scope is exactly rule 4 / D8.
-
-    Raises `AssertionError` naming the extra/missing table or column, and
-    `... naming the PII column` when an include-list addition is PII-shaped.
-    """
     tables = _captured_tables(config)
     if tables != set(CAPTURED_TABLES):
         missing = sorted(set(CAPTURED_TABLES) - tables)
@@ -215,7 +194,6 @@ def test_connector_captures_exactly_the_rule_4_tables() -> None:
 def test_connector_include_lists_match_the_row_contracts() -> None:
     config = _load_connector()["config"]
     _assert_contracts_match(config)
-    # The row contracts are the strict shape the sink parses.
     for path in sorted(ROW_CONTRACTS.glob("*.v1.json")):
         schema = json.loads(path.read_text())
         assert schema["additionalProperties"] is False
@@ -223,8 +201,6 @@ def test_connector_include_lists_match_the_row_contracts() -> None:
 
 
 def test_connector_routes_topics_to_the_pinned_names() -> None:
-    """Debezium's default `<prefix>.<schema>.<table>` is rewired to the spec's
-    `workpulse.cdc.<table>` topic per captured table."""
     config = _load_connector()["config"]
 
     assert config["topic.prefix"] == "workpulse.cdc"
@@ -248,9 +224,6 @@ def test_connector_pins_the_wire_and_snapshot_contract() -> None:
     assert config["publication.autocreate.mode"] == "filtered"
     assert config["decimal.handling.mode"] == "string"
     assert int(config["heartbeat.interval.ms"]) > 0
-    # Debezium defaults to skipping truncates; the sink must see `t` so it can
-    # drop-and-count it (feature rule 8), so the connector explicitly captures
-    # every operation.
     assert config["skipped.operations"] == "none"
     assert config["key.converter.schemas.enable"] == "false"
     assert config["value.converter.schemas.enable"] == "false"
@@ -301,7 +274,6 @@ def test_gate_rejects_a_pii_column_naming_it(table: str, column: str) -> None:
 
 
 def test_gate_rejects_contract_and_connector_drift() -> None:
-    """A contract that gains a column the connector does not capture fails."""
     drifted = _row_contract_columns()
     drifted["employees"].add("email")
     with pytest.raises(AssertionError, match="email"):
@@ -380,8 +352,6 @@ def test_makefile_exposes_the_cdc_lifecycle_targets() -> None:
     for target in targets:
         assert target in phony, target
 
-    # After the T9 cutover both targets register against the canonical
-    # projection their sink reads: dev `workpulse`, test `workpulse_test`.
     assert "CDC_PROJECTION_DATABASE=workpulse" in makefile
     assert "CDC_PROJECTION_DATABASE=workpulse_test " in makefile
     assert re.search(r"CDC_PROJECTION_DATABASE=workpulse_cdc\b", makefile) is None
@@ -393,8 +363,6 @@ def test_register_script_seeds_readiness_before_creating_the_connector() -> None
     seed = "VALUES ('reports', 0, now64(6))"
     create_check = 'if [[ "$status" == "200" ]]'
 
-    # The executable INSERT (not a comment) lives in the create branch, after
-    # the existing-connector check and before the POST that creates it.
     assert seed in script
     assert "database/clickhouse/schema.sql" in script
     assert "json.load" in script

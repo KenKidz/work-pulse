@@ -1,11 +1,3 @@
-"""T8 unit tests — CDC pipeline health probes and gauges (ADR 0024).
-
-The Connect status mapping, the slot/consumer lag probes and the poll loop are
-pure/testable seams: no broker, PostgreSQL or Connect instance is required.
-Metric labels stay bounded (`connector`, `slot`, `topic`, closed state set) and
-a failing probe never escapes the poll loop (ADR 0023 business rule 6).
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -33,7 +25,6 @@ def test_connector_state_collapses_connector_and_task_states() -> None:
         )
         == "RUNNING"
     )
-    # A failed task wins even when the connector object still says RUNNING.
     assert (
         connector_state_from_status(
             {"connector": {"state": "RUNNING"}, "tasks": [{"state": "FAILED"}]}
@@ -46,7 +37,6 @@ def test_connector_state_collapses_connector_and_task_states() -> None:
         )
         == "PAUSED"
     )
-    # Missing/garbled payloads collapse to the bounded UNKNOWN label.
     assert connector_state_from_status({}) == "UNKNOWN"
     assert connector_state_from_status({"connector": {"state": "exploded"}}) == (
         "UNKNOWN"
@@ -163,8 +153,6 @@ async def test_poll_keeps_running_when_every_probe_fails(
     await poller.poll_once()
     text = telemetry_harness.metrics()
 
-    # The connector gauge still reports the bounded UNKNOWN state; the other
-    # probes simply have no fresh sample (the worker loop stays alive).
     assert (
         f'workpulse_cdc_connector_state{{connector="{CONNECTOR}",'
         'state="UNKNOWN"} 1.0' in text

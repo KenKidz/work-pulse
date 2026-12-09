@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * The run history and entry point of the workspace. A queued/calculating run
- * makes the list poll (`usePayrollRuns`), so the worker's progress appears
- * without a reload; Review opens the run detail where finalize lives. Client
- * leaf.
- */
-
 import { CircleAlert, FileSearch, Plus } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
@@ -92,20 +85,12 @@ export function RunsTable({ canOperate }: { canOperate: boolean }) {
           </div>
         ) : runs.length === 0 ? (
           <div className="p-4">
-            <EmptyState
-              icon={FileSearch}
-              message={t("runs.empty")}
-            />
+            <EmptyState icon={FileSearch} message={t("runs.empty")} />
           </div>
         ) : (
           <>
-            <p className="px-4 py-2 text-xs text-muted-foreground sm:hidden">
-              {t("runs.swipe")}
-            </p>
-            <Table
-              aria-label={t("runs.label")}
-              containerLabel={t("runs.containerLabel")}
-            >
+            <p className="px-4 py-2 text-xs text-muted-foreground sm:hidden">{t("runs.swipe")}</p>
+            <Table aria-label={t("runs.label")} containerLabel={t("runs.containerLabel")}>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="pl-3">{t("runs.columns.month")}</TableHead>
@@ -170,7 +155,11 @@ export function RunsTable({ canOperate }: { canOperate: boolean }) {
               </TableBody>
             </Table>
             {pageInfo === null ? null : (
-              <TablePagination page={pageInfo} label={t("runs.paginationLabel")} onPageChange={setPage} />
+              <TablePagination
+                page={pageInfo}
+                label={t("runs.paginationLabel")}
+                onPageChange={setPage}
+              />
             )}
           </>
         )}

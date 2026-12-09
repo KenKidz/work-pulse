@@ -16,8 +16,6 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
-  // The sidebar primitive persists its collapsed state in this cookie; reading
-  // it here keeps server and client markup in agreement on first paint.
   const cookieStore = await cookies();
   const defaultOpen = cookieStore.get("sidebar_state")?.value !== "false";
   const common = await getTranslations("common");

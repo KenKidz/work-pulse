@@ -1,15 +1,3 @@
-"""In-memory fakes for the Notifications unit tests (no I/O).
-
-`FakeNotificationRepository` mirrors the repository protocol's two uniqueness
-guarantees (dedupe on the event/recipient key, conflict-tolerant delivery
-insert) and the inbox read side (recipient-scoped listing/counting, conditional
-mark-read and mark-all-read), so the service is exercised against the same
-rules as the Postgres adapter without a database. `seed_notification` inserts
-stored rows directly for read-side tests. The recording senders and sleeper
-make retry bookkeeping observable without wall-clock waits or provider calls
-(`.ai/testing.md`).
-"""
-
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime
@@ -30,8 +18,6 @@ from app.shared.pagination import PageParams
 
 
 class FakeNotificationRepository:
-    """Tenant-scoped in-memory store with the pinned unique keys."""
-
     def __init__(self) -> None:
         self.notifications: dict[tuple[UUID, UUID], Notification] = {}
         self.deliveries: dict[tuple[UUID, UUID], NotificationDelivery] = {}
@@ -206,7 +192,6 @@ def seed_notification(
     body: str = "Ada Lovelace requested annual leave (3 days).",
     read_at: datetime | None = None,
 ) -> Notification:
-    """Insert one stored row directly (no dedupe) for read-side tests."""
     row_id = notification_id if notification_id is not None else uuid7()
     row = Notification(
         id=row_id,
@@ -226,8 +211,6 @@ def seed_notification(
 
 
 class RecordingEmailSender:
-    """Records email sends; `errors` is a queue, `error` an always-raise hook."""
-
     def __init__(self, *, error: BaseException | None = None) -> None:
         self.calls: list[tuple[Recipient, RenderedMessage, UUID]] = []
         self.sent: list[tuple[Recipient, RenderedMessage, UUID]] = []
@@ -249,8 +232,6 @@ class RecordingEmailSender:
 
 
 class RecordingSlackSender:
-    """Records Slack posts; `errors` is a queue, `error` an always-raise hook."""
-
     def __init__(self, *, error: BaseException | None = None) -> None:
         self.calls: list[tuple[Recipient, RenderedMessage]] = []
         self.sent: list[tuple[Recipient, RenderedMessage]] = []
@@ -266,8 +247,6 @@ class RecordingSlackSender:
 
 
 class RecordingSleeper:
-    """Records backoff delays instead of sleeping (no wall-clock waits)."""
-
     def __init__(self) -> None:
         self.delays: list[float] = []
 
@@ -276,8 +255,6 @@ class RecordingSleeper:
 
 
 class RecordingCommitter:
-    """Counts transaction-boundary commits (the crash-window guarantee)."""
-
     def __init__(self) -> None:
         self.calls = 0
 

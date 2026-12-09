@@ -14,10 +14,7 @@ export default async function ReportsPage() {
 
   return (
     <section className="space-y-6">
-      <PageHeader
-        title={t("pageTitle")}
-        description={t("pageDescription")}
-      />
+      <PageHeader title={t("pageTitle")} description={t("pageDescription")} />
       <ReportsWorkspace />
     </section>
   );

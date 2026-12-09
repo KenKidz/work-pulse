@@ -1,9 +1,3 @@
-/**
- * Overtime form schemas (T7) — mirror the pinned API contract so obvious input
- * errors never reach the server: a real calendar date, hours > 0 and ≤ 12 with
- * at most two decimals, and 500-character reason/note bounds.
- */
-
 import { describe, expect, it } from "vitest";
 
 import { overtimeDecisionFormSchema, overtimeRequestFormSchema } from "@/features/overtime/schema";

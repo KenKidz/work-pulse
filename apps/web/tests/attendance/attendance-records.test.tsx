@@ -1,15 +1,8 @@
-/**
- * AttendanceRecordsTable feature tests — the generated api-client layer is
- * mocked; hooks, filter semantics and table states are the real thing.
- * Covers: rows render (late chip, duration), loading/empty/error, and the
- * filter-drop-not-null regression (employees pattern).
- */
-
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useListAttendanceRecords } from "@workpulse/api-client";
+import { useListAttendanceRecords } from "@workpulse/api-client/attendance";
 
 import {
   RECORDS_PAGE_SIZE,
@@ -21,16 +14,22 @@ import type { EmployeeDirectory } from "@/features/realtime/utils";
 
 import { recordsState, renderWithClient, wireQuery } from "./helpers";
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/attendance", () => ({
   getListAttendanceRecordsQueryKey: () => ["/api/v1/attendance/records"],
   getGetAttendanceBoardQueryKey: () => ["/api/v1/attendance/board"],
-  getListShiftsQueryKey: () => ["/api/v1/shifts"],
-  getGetCurrentEmployeeQueryKey: () => ["/api/v1/employees/me"],
   useListAttendanceRecords: vi.fn(),
   useGetAttendanceBoard: vi.fn(),
-  useGetCurrentEmployee: vi.fn(),
   useCheckIn: vi.fn(),
   useCheckOut: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/employees", () => ({
+  getGetCurrentEmployeeQueryKey: () => ["/api/v1/employees/me"],
+  useGetCurrentEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/shifts", () => ({
+  getListShiftsQueryKey: () => ["/api/v1/shifts"],
   useCreateShift: vi.fn(),
   useUpdateShift: vi.fn(),
   useListShifts: vi.fn(),
@@ -221,12 +220,10 @@ describe("AttendanceRecordsTable", () => {
   });
 });
 
-/** Most recent call carrying the table's page size (shared mocked hook). */
 function lastTableCall(): Record<string, unknown> | undefined {
   return tableCalls()[tableCalls().length - 1];
 }
 
-/** All table query calls (page_size distinguishes them from other mocked uses). */
 function tableCalls(): (Record<string, unknown> | undefined)[] {
   return (
     vi.mocked(useListAttendanceRecords).mock.calls.map(([params]) => params) as (

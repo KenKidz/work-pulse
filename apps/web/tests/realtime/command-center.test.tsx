@@ -1,11 +1,3 @@
-/**
- * CommandCenter feature tests (AC9–AC11) — the snapshot query is a real
- * `useQuery` over a controllable fixture, so socket patches are observable in
- * the UI; auth, the employee directory and routing are mocked. Covers render
- * (counts + joined names + rail), ordering, loading/empty/error/denied
- * states, the 60s refresh cadence, live frames and the degraded banner.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -13,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { User } from "@workpulse/api-client/index.schemas";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
-import { useGetCurrentEmployee } from "@workpulse/api-client";
+import { useGetCurrentEmployee } from "@workpulse/api-client/employees";
 
 import { useAuth } from "@/features/auth/components/AuthGate";
 import { useEmployees } from "@/features/employees/hooks/use-employees";
@@ -32,11 +24,6 @@ vi.mock("next/navigation", () => ({ useRouter: () => routerMocks }));
 vi.mock("@/features/auth/components/AuthGate", () => ({ useAuth: vi.fn() }));
 vi.mock("@/features/employees/hooks/use-employees", () => ({ useEmployees: vi.fn() }));
 
-/**
- * The generated hook is mocked with a real `useQuery` over a controllable
- * fixture: `queryClient.setQueryData` from socket frames then flows back into
- * the component exactly as in production (a static mock would hide that).
- */
 const boardMock = vi.hoisted(() => ({
   snapshot: null as unknown,
   pending: false,
@@ -45,7 +32,11 @@ const boardMock = vi.hoisted(() => ({
   lastQueryOptions: null as Record<string, unknown> | null,
 }));
 
-vi.mock("@workpulse/api-client", async () => {
+vi.mock("@workpulse/api-client/employees", () => ({
+  useGetCurrentEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/realtime", async () => {
   const { useQuery } = await import("@tanstack/react-query");
   return {
     getGetRealtimeBoardQueryKey: () => ["/api/v1/realtime/board"],
@@ -62,7 +53,6 @@ vi.mock("@workpulse/api-client", async () => {
         ...options?.query,
       });
     },
-    useGetCurrentEmployee: vi.fn(),
   };
 });
 
@@ -114,7 +104,6 @@ const EMPLOYEES = [
   employeeSummary(BOB_ID, "EMP-00003", "Bob", "Brown"),
 ];
 
-/** The manager's own linked employee — not present in the reports-only list. */
 const MANAGER_EMPLOYEE = employeeSummary(MANAGER_EMPLOYEE_ID, "EMP-00001", "Mary", "Manager");
 
 const BOARD = {
@@ -178,7 +167,6 @@ function renderCommandCenter() {
   return { ...view, sockets, urls, queryClient };
 }
 
-/** The `presence-*` row containing a display name. */
 function rowFor(name: string): HTMLElement {
   const table = screen.getByTestId("presence-table");
   const row = within(table)
@@ -212,12 +200,10 @@ describe("CommandCenter", () => {
     expect(screen.getByTestId("count-checked-out")).toHaveTextContent("0");
     expect(screen.getByTestId("count-on-leave")).toHaveTextContent("0");
 
-    // The sm+ table holds the joined text; jsdom renders both row views.
     const table = screen.getByTestId("presence-table-desktop");
     expect(within(table).getByText("Wendy Worker")).toBeInTheDocument();
     expect(within(table).getByText("EMP-00002")).toBeInTheDocument();
     expect(within(table).getByText("Late · 12m")).toBeInTheDocument();
-    // Unknown ids fall back to a stable short code — frames carry no names.
     expect(within(table).getByText("Employee …a004")).toBeInTheDocument();
 
     const rail = screen.getByTestId("live-activity");
@@ -233,8 +219,6 @@ describe("CommandCenter", () => {
     expect(within(mobileRows).getByText("EMP-00002")).toBeInTheDocument();
     expect(within(mobileRows).getByText("On site")).toBeInTheDocument();
     expect(within(mobileRows).getByText("Late · 12m")).toBeInTheDocument();
-    // Both row renderings share the card — the desktop table stays in the DOM
-    // (CSS-hidden on phones, the stacked rows CSS-hidden on sm+).
     expect(screen.getByTestId("presence-table-desktop")).toBeInTheDocument();
   });
 
@@ -278,7 +262,6 @@ describe("CommandCenter", () => {
     renderCommandCenter();
 
     await screen.findByTestId("presence-table");
-    // GET /employees is reports-only for managers; the /me merge names self.
     expect(
       within(screen.getByTestId("presence-table-desktop")).getByText("Mary Manager"),
     ).toBeInTheDocument();
@@ -307,13 +290,10 @@ describe("CommandCenter", () => {
     act(() => sockets[0]!.emitOpen());
     await screen.findByTestId("presence-table");
 
-    // The banner's live region is the state chip alone: "Updated" refreshes
-    // with every board patch and must not re-announce the whole strip.
     const status = screen.getByTestId("live-status");
     expect(status).toHaveTextContent("Live");
     expect(status).not.toHaveTextContent(/Updated/);
 
-    // Arrivals get one concise sentence (the clock renders in the runner's zone).
     const announcer = screen.getByTestId("live-activity-announcer");
     expect(announcer).toHaveTextContent(/Wendy Worker checked in at \d{2}:\d{2}/);
 
@@ -348,7 +328,6 @@ describe("CommandCenter", () => {
     act(() => sockets[0]!.emitFrame({ ...UPSERT, date: "2026-10-02" }));
 
     await waitFor(() => expect(boardMock.queryFnCalls).toBeGreaterThan(before));
-    // The fixture still describes the current workday.
     expect(screen.getByTestId("count-present")).toHaveTextContent("1");
   });
 

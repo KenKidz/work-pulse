@@ -1,5 +1,7 @@
 # Feature: <name>
 
+<!-- Keep specs concise (~100–200 lines): state rules, contracts, edge cases, and AC only — link to .ai/ docs instead of duplicating them. -->
+
 - **Status:** draft
 - **Phase:** 1
 - **Size:** S | M | L

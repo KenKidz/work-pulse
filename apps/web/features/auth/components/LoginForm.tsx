@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * The login form — RHF + zod. `invalid_credentials` renders as a visible
- * error state and the user stays on the page (spec AC13); success navigates
- * to the dashboard. Already-authenticated visitors (stale cookie) redirect
- * straight to the dashboard. Password managers and paste are welcome:
- * standard inputs with `autocomplete` hints, nothing blocks either, plus a
- * show/hide toggle (WCAG accessible-authentication guidance).
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -56,7 +47,6 @@ export function LoginForm() {
   const resolved = currentUser.data?.status === 200;
 
   useEffect(() => {
-    // A stale `wp_session` cookie on `/login`: the visitor is already in.
     if (resolved) {
       router.replace("/dashboard");
     }
@@ -73,7 +63,6 @@ export function LoginForm() {
       await login.mutateAsync({ data: values });
       router.push("/dashboard");
     } catch (error) {
-      // The user stays on the page; the error renders below (AC13).
       setFormError(authErrorMessage(error, errors));
     }
   }

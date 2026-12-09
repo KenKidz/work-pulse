@@ -14,10 +14,7 @@ export default async function MyPayslipsPage() {
 
   return (
     <section className="space-y-6">
-      <PageHeader
-        title={t("page.myPayslipsTitle")}
-        description={t("page.myPayslipsDescription")}
-      />
+      <PageHeader title={t("page.myPayslipsTitle")} description={t("page.myPayslipsDescription")} />
       <MyPayslipsTable />
     </section>
   );

@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Shared pagination footer for payroll tables. The house clamp shape means
- * `page` metadata is always present; the control only renders when there is a
- * second page, and both buttons carry the table-specific accessible name.
- */
-
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -14,7 +8,6 @@ import type { Page } from "../types";
 
 type TablePaginationProps = {
   page: Page;
-  /** Human table name used in the controls' accessible labels. */
   label: string;
   onPageChange: (page: number) => void;
 };

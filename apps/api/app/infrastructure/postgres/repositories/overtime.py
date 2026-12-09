@@ -1,20 +1,3 @@
-"""Postgres repository for the Overtime domain (Phase 4, T3).
-
-Every statement carries `WHERE tenant_id = :tenant` first — tenant scoping
-lives here and nowhere else (`.ai/security.md`). Reads/writes expose the pinned
-wire shape (`schemas.py`); ORM rows never leave this module.
-
-Transition updates are conditional on the observed source status and return
-`None` when zero rows matched, so a concurrent decider's win surfaces as the
-pinned wrong-state error in the service. `rejected_from` is written from that
-same observed source state in one statement. Withdraw also carries the
-ownership predicate, so another employee's row can never be withdrawn even if
-the service guard were bypassed.
-
-`reason`, `manager_note` and `hr_note` are stored as data only and never appear
-in error messages, logs, events or audit values (`.ai/security.md`).
-"""
-
 from collections.abc import Sequence
 from datetime import date, datetime
 from decimal import Decimal
@@ -41,15 +24,12 @@ from app.shared.pagination import PageParams
 
 
 def _request(row: orm.OvertimeRequest) -> OvertimeRequest:
-    """ORM row → the pinned wire shape."""
     return OvertimeRequest.model_validate(row)
 
 
 class PostgresOvertimeRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
-
-    # --- employee reads ------------------------------------------------------
 
     async def employee_facts(
         self, tenant_id: UUID, employee_id: UUID
@@ -72,12 +52,6 @@ class PostgresOvertimeRepository:
         )
 
     async def lock_employee(self, tenant_id: UUID, employee_id: UUID) -> bool:
-        """`SELECT … FOR UPDATE` on the employee row — submit's race backstop.
-
-        Held until the request transaction commits, so a concurrent submit for
-        the same employee re-checks overlaps only after this one's insert is
-        visible.
-        """
         stmt = (
             select(employees_orm.Employee.id)
             .where(
@@ -92,7 +66,6 @@ class PostgresOvertimeRepository:
         self, tenant_id: UUID, manager_id: UUID | None
     ) -> Sequence[UUID]:
         if manager_id is None:
-            # An unlinked manager sees nobody (attendance's pinned scope rule).
             return []
         stmt = (
             select(employees_orm.Employee.id)
@@ -106,8 +79,6 @@ class PostgresOvertimeRepository:
             .order_by(employees_orm.Employee.id.asc())
         )
         return list((await self._session.execute(stmt)).scalars())
-
-    # --- requests ------------------------------------------------------------
 
     async def find_open_overlap(
         self, tenant_id: UUID, employee_id: UUID, work_date: date
@@ -197,8 +168,6 @@ class PostgresOvertimeRepository:
         rows = (await self._session.execute(rows_stmt)).scalars()
         return [_request(row) for row in rows], total_items
 
-    # --- conditional transitions ---------------------------------------------
-
     async def transition_approve(
         self,
         tenant_id: UUID,
@@ -278,8 +247,6 @@ class PostgresOvertimeRepository:
             "rejected_from": from_status.value,
             "updated_at": now,
         }
-        # Only the rejecting step's note is written; the other step's note (if
-        # any) must survive an un-verify rejection.
         if manager_note is not None:
             values["manager_note"] = manager_note
         if hr_note is not None:

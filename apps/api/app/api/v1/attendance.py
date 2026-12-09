@@ -1,17 +1,3 @@
-"""Attendance routes: the 7 routes pinned in `.ai/features/attendance.md`.
-
-Thin by rule: identity → policy → service; `now` is taken at this edge only
-(`_now()` is the single wall-clock read). operationIds are pinned and drive the
-orval-generated web hooks.
-
-Two routers live here on purpose: the attendance routes carry the `attendance`
-tag, the shift reference-data routes the `shifts` tag (T1). Within the
-attendance router, `/attendance/records/{id}/check-out` is declared before the
-`/attendance/records` list route so the path can never be parsed as a record
-id. The board's `?date=` defaults to the server's current date in UTC (T1 —
-there is no tenant-level timezone in Phase 1).
-"""
-
 from datetime import UTC, date, datetime
 from uuid import UUID
 
@@ -41,11 +27,7 @@ shifts_router = APIRouter()
 
 
 def _now() -> datetime:
-    """The single place wall-clock time is read (time is a parameter below)."""
     return datetime.now(UTC)
-
-
-# --- attendance --------------------------------------------------------------
 
 
 @router.post(
@@ -59,7 +41,6 @@ async def check_in(
     identity: IdentityDep,
     service: AttendanceServiceDep,
 ) -> AttendanceRecord:
-    """Open a record for the actor — self-only, server time only (Decision #3)."""
     return (await service.check_in(identity, payload, _now())).record
 
 
@@ -74,7 +55,6 @@ async def check_out(
     identity: IdentityDep,
     service: AttendanceServiceDep,
 ) -> AttendanceRecord:
-    """Close the actor's open record; the workday is never recomputed."""
     return (await service.check_out(identity, id, payload, _now())).record
 
 
@@ -92,7 +72,6 @@ async def list_attendance_records(
     to: date | None = Query(default=None),
     late: bool | None = Query(default=None),
 ) -> AttendanceRecordListPage:
-    """Filtered records, scoped to the actor's visibility (T1 role matrix)."""
     ensure_can_read_records(identity)
     return await service.list_records(
         identity,
@@ -114,13 +93,9 @@ async def get_attendance_board(
     service: AttendanceServiceDep,
     date_: date | None = Query(default=None, alias="date"),
 ) -> Board:
-    """Live workforce board for one date (default: the server's UTC date)."""
     ensure_can_read_board(identity)
     now = _now()
     return await service.board(identity, date_ or now.date(), now)
-
-
-# --- shifts ------------------------------------------------------------------
 
 
 @shifts_router.get(
@@ -132,7 +107,6 @@ async def list_shifts(
     identity: IdentityDep,
     service: ShiftServiceDep,
 ) -> ShiftList:
-    """Bare unpaged array, ordered `location_id` nulls-last then `name` (T1)."""
     ensure_can_manage_shifts(identity)
     return await service.list(identity)
 

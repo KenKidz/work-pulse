@@ -1,10 +1,3 @@
-/**
- * "My payslips" self-service surfaces (T11 / AC13). The generated client is
- * mocked; the real hooks, labels and components run. The list must mark issued
- * and superseded rows, and an unknown/foreign payslip id must render the
- * not-found state rather than an error or a blank page.
- */
-
 import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,14 +13,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/payroll", () => ({
   getGetPayslipQueryKey: (id: string) => [`/api/v1/payroll/payslips/${id}`],
   getListMyPayslipsQueryKey: () => ["/api/v1/payroll/payslips"],
   useGetPayslip: vi.fn(),
   useListMyPayslips: vi.fn(),
 }));
 
-import { useGetPayslip, useListMyPayslips } from "@workpulse/api-client";
+import { useGetPayslip, useListMyPayslips } from "@workpulse/api-client/payroll";
 
 const EMPLOYEE_ID = "00000000-0000-4000-8000-000000000021";
 

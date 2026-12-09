@@ -1,15 +1,9 @@
-/**
- * AuthGate tests (AC11) — the generated api-client and the router are
- * mocked; the gate's pending/redirect/resolved behavior and the context it
- * exposes to nav filtering are the real thing.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { logout, useGetCurrentUser } from "@workpulse/api-client";
+import { logout, useGetCurrentUser } from "@workpulse/api-client/auth";
 import type { User } from "@workpulse/api-client/index.schemas";
 
 import { AuthGate, useAuth } from "@/features/auth/components/AuthGate";
@@ -27,7 +21,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => routerMocks,
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/auth", () => ({
   getGetCurrentUserQueryKey: () => ["/api/v1/auth/me"],
   logout: vi.fn(),
   useGetCurrentUser: vi.fn(),
@@ -80,8 +74,6 @@ describe("AuthGate", () => {
   });
 
   it("signs the stale session out and redirects to the login page when unusable", async () => {
-    // The idempotent logout clears the stale `wp_session` cookie first —
-    // without it the cookie-presence proxy would loop /login ↔ /dashboard.
     wireQuery(useGetCurrentUser, authState(null));
     renderGate();
 
@@ -132,9 +124,7 @@ describe("AuthGate", () => {
     );
     renderGate();
 
-    expect(
-      await screen.findByText("Something went wrong. Please try again."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Something went wrong. Please try again.")).toBeInTheDocument();
     expect(logout).not.toHaveBeenCalled();
     expect(routerMocks.replace).not.toHaveBeenCalled();
   });

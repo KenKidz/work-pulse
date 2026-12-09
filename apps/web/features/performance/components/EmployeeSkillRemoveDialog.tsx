@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Remove one employee-skill row. Unlike archiving a catalog skill, removing a
- * row is final (audited, never evented); the copy says so before the call.
- * Client leaf.
- */
-
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";

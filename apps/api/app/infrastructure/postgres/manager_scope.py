@@ -1,15 +1,3 @@
-"""Read-only manager scope for the reports read side (T5, ADR 0019).
-
-The exact same self + direct-reports query that gates the leave/overtime
-inboxes (`visible_employee_ids`), copied behind the reports-owned
-`EmployeeScope` port. Report scope and inbox scope must never disagree, so the
-predicate is intentionally identical: `employee.id = manager OR
-employee.manager_id = manager`, one level, tenant-scoped first. An unlinked
-manager sees nobody.
-
-Read-only: this adapter never mutates the Employees context.
-"""
-
 from collections.abc import Sequence
 from uuid import UUID
 
@@ -20,8 +8,6 @@ from app.domains.employees import models as employee_orm
 
 
 class PostgresEmployeeScope:
-    """`EmployeeScope` over the Employees table (read-only, per tenant)."""
-
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 

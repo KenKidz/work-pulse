@@ -1,8 +1,3 @@
-/**
- * Locale server action — only known locales reach the cookie; a hand-crafted
- * invalid value must leave the current preference untouched.
- */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const cookieSet = vi.hoisted(() => vi.fn());

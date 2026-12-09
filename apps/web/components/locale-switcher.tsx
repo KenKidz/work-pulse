@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Locale switch for the app shell. The choice is persisted by a server action
- * (cookie) and the current route is refreshed so Server Components re-render
- * in the new language; no URL changes. Client leaf.
- */
-
 import { Languages } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";

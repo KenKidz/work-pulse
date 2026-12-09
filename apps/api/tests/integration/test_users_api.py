@@ -1,11 +1,3 @@
-"""HTTP integration tests for `/api/v1/users` — AC7 happy paths + pinned contract.
-
-The acting identity is injected through the `get_identity` dependency override
-(`client_factory()` = the tenant-A admin). Password material is only ever
-asserted absent from responses and audit payloads; the pinned `User` key set is
-asserted exactly.
-"""
-
 from httpx import AsyncClient, Response
 
 from tests.integration.conftest import (
@@ -37,7 +29,6 @@ async def _create_user(
 async def test_create_with_employee_link_returns_201_exact_shape(
     client_factory: ClientFactory,
 ) -> None:
-    """AC7 (happy half): create with a link → `201`, pinned `User`, no secrets."""
     async with client_factory() as admin:
         refs = await create_org_refs(admin)
         employee = (
@@ -47,7 +38,7 @@ async def test_create_with_employee_link_returns_201_exact_shape(
         response = await _create_user(admin, employee_id=employee["id"])
         assert response.status_code == 201
         body = response.json()
-        assert set(body) == PINNED_USER_KEYS  # exact pinned shape
+        assert set(body) == PINNED_USER_KEYS
         assert body["tenant_id"] == str(TENANT_A)
         assert body["email"] == "ada@workpulse.test"
         assert body["role"] == "employee"
@@ -55,7 +46,6 @@ async def test_create_with_employee_link_returns_201_exact_shape(
         assert body["active"] is True
         assert body["created_at"] is not None and body["updated_at"] is not None
 
-        # Never password or session material — not even hashes.
         assert PASSWORD not in response.text
         assert "argon2" not in response.text
 
@@ -67,7 +57,6 @@ async def test_create_with_employee_link_returns_201_exact_shape(
 async def test_create_without_employee_link_supports_non_employee_roles(
     client_factory: ClientFactory,
 ) -> None:
-    """Decision 2: finance/super_admin accounts need no employee link."""
     async with client_factory() as admin:
         finance = await _create_user(
             admin, email="finance@workpulse.test", role="finance"
@@ -92,7 +81,6 @@ async def test_list_filters_pagination_and_stable_order(
         deactivated = await admin.post(f"/api/v1/users/{cy['id']}/deactivate")
         assert deactivated.status_code == 200
 
-        # Pinned default order: email ascending.
         default = (await admin.get("/api/v1/users")).json()
         assert default["page"] == {
             "page": 1,
@@ -107,7 +95,6 @@ async def test_list_filters_pagination_and_stable_order(
         ]
         assert all(set(item) == PINNED_USER_KEYS for item in default["items"])
 
-        # Filters compose: `q` is a case-insensitive email substring.
         by_q = (await admin.get("/api/v1/users", params={"q": "BO"})).json()
         assert [item["id"] for item in by_q["items"]] == [bo["id"]]
         by_role = (await admin.get("/api/v1/users", params={"role": "hr"})).json()
@@ -117,7 +104,6 @@ async def test_list_filters_pagination_and_stable_order(
         inactive = (await admin.get("/api/v1/users", params={"active": False})).json()
         assert [item["id"] for item in inactive["items"]] == [cy["id"]]
 
-        # Pagination stays stable across pages.
         page1 = (
             await admin.get("/api/v1/users", params={"page": 1, "page_size": 2})
         ).json()
@@ -128,7 +114,6 @@ async def test_list_filters_pagination_and_stable_order(
         assert [item["id"] for item in page2["items"]] == [cy["id"]]
         assert page2["page"]["total_pages"] == 2
 
-        # Out-of-bound values clamp, never fail (pinned Phase 1 shape).
         clamped = (await admin.get("/api/v1/users", params={"page_size": 1000})).json()
         assert clamped["page"]["page_size"] == 100
         page_zero = (await admin.get("/api/v1/users", params={"page": 0})).json()
@@ -147,7 +132,6 @@ async def test_patch_semantics_absent_unchanged_and_null_unlinks(
         ).json()
         created = (await _create_user(admin, employee_id=employee["id"])).json()
 
-        # Email change: everything else untouched.
         emailed = await admin.patch(
             f"/api/v1/users/{created['id']}", json={"email": "augusta@workpulse.test"}
         )
@@ -156,14 +140,12 @@ async def test_patch_semantics_absent_unchanged_and_null_unlinks(
         assert emailed.json()["role"] == "employee"
         assert emailed.json()["employee_id"] == employee["id"]
 
-        # Role change re-checks nothing but records `role` (audit separate file).
         promoted = await admin.patch(
             f"/api/v1/users/{created['id']}", json={"role": "manager"}
         )
         assert promoted.status_code == 200
         assert promoted.json()["role"] == "manager"
 
-        # Explicit `"employee_id": null` unlinks (pinned PATCH semantics).
         unlinked = await admin.patch(
             f"/api/v1/users/{created['id']}", json={"employee_id": None}
         )
@@ -171,12 +153,10 @@ async def test_patch_semantics_absent_unchanged_and_null_unlinks(
         assert unlinked.json()["employee_id"] is None
         assert unlinked.json()["role"] == "manager"
 
-        # Empty patch is a no-op.
         noop = await admin.patch(f"/api/v1/users/{created['id']}", json={})
         assert noop.status_code == 200
         assert noop.json() == unlinked.json()
 
-        # `active` is never in PATCH — the field is ignored (explicit routes only).
         ignored = await admin.patch(
             f"/api/v1/users/{created['id']}", json={"active": False}
         )
@@ -187,11 +167,6 @@ async def test_patch_semantics_absent_unchanged_and_null_unlinks(
 async def test_linking_a_terminated_employee_is_allowed(
     client_factory: ClientFactory,
 ) -> None:
-    """Pinned edge case: accounts and employment are separate lifecycles.
-
-    Exercises the real `PostgresEmployeeLink.exists` over HTTP (not the unit
-    fake): the link is judged on employee existence alone, never on status.
-    """
     async with client_factory() as admin:
         refs = await create_org_refs(admin)
         first = (
@@ -216,12 +191,10 @@ async def test_linking_a_terminated_employee_is_allowed(
             assert terminated.status_code == 200
             assert terminated.json()["status"] == "terminated"
 
-        # Create-with-link path.
         linked = await _create_user(admin, employee_id=first["id"])
         assert linked.status_code == 201
         assert linked.json()["employee_id"] == first["id"]
 
-        # PATCH-link path.
         unlinked = (await _create_user(admin, email="patched@workpulse.test")).json()
         patched = await admin.patch(
             f"/api/v1/users/{unlinked['id']}", json={"employee_id": second["id"]}
@@ -240,7 +213,7 @@ async def test_activate_deactivate_round_trip_is_idempotent(
         assert deactivated.status_code == 200
         assert deactivated.json()["active"] is False
         again = await admin.post(f"/api/v1/users/{created['id']}/deactivate")
-        assert again.status_code == 200  # idempotent no-op
+        assert again.status_code == 200
         assert again.json()["active"] is False
 
         activated = await admin.post(f"/api/v1/users/{created['id']}/activate")
@@ -272,7 +245,6 @@ async def test_reset_password_revokes_sessions_and_new_password_logs_in(
             )
             assert reset.status_code == 204
 
-        # Every session of that user is revoked by the reset.
         assert (await user_client.get("/api/v1/auth/me")).status_code == 401
 
     async with client_factory(None) as fresh:

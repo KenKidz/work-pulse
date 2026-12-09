@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Tenant deduction lines — the transparent rules every payslip itemises. The
- * list is unpaged by contract and ordered by code (the same order payslips
- * use). Operators create/edit; HR sees the same table read-only. Client leaf.
- */
-
 import { CircleAlert, Pencil, Plus, Receipt } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -98,20 +92,12 @@ export function DeductionLinesTable({ canEdit }: { canEdit: boolean }) {
           </div>
         ) : deductions.length === 0 ? (
           <div className="p-4">
-            <EmptyState
-              icon={Receipt}
-              message={t("empty")}
-            />
+            <EmptyState icon={Receipt} message={t("empty")} />
           </div>
         ) : (
           <>
-            <p className="px-4 py-2 text-xs text-muted-foreground sm:hidden">
-              {t("swipe")}
-            </p>
-            <Table
-              aria-label={t("label")}
-              containerLabel={t("containerLabel")}
-            >
+            <p className="px-4 py-2 text-xs text-muted-foreground sm:hidden">{t("swipe")}</p>
+            <Table aria-label={t("label")} containerLabel={t("containerLabel")}>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="pl-3">{t("columns.code")}</TableHead>
@@ -119,7 +105,9 @@ export function DeductionLinesTable({ canEdit }: { canEdit: boolean }) {
                   <TableHead>{t("columns.kind")}</TableHead>
                   <TableHead className="text-right">{t("columns.value")}</TableHead>
                   <TableHead>{t("columns.status")}</TableHead>
-                  {canEdit ? <TableHead className="pr-3 text-right">{t("columns.actions")}</TableHead> : null}
+                  {canEdit ? (
+                    <TableHead className="pr-3 text-right">{t("columns.actions")}</TableHead>
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -127,9 +115,7 @@ export function DeductionLinesTable({ canEdit }: { canEdit: boolean }) {
                   <TableRow key={deduction.id}>
                     <TableCell className="pl-3 font-mono text-xs">{deduction.code}</TableCell>
                     <TableCell className="font-medium">{deduction.name}</TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {kinds(deduction.kind)}
-                    </TableCell>
+                    <TableCell className="text-muted-foreground">{kinds(deduction.kind)}</TableCell>
                     <TableCell className="text-right font-mono tabular-nums">
                       {deduction.kind === "percent_of_base"
                         ? `${formatHours(deduction.value, locale)}%`

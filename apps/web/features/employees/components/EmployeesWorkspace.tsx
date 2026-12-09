@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * Employees workspace — the directory is manager+ only (mirrors the API's
- * `READ_ROLES`): managers see their direct reports, HR/Admin/Super Admin the
- * tenant. Everyone else is redirected to the dashboard before the list
- * queries mount, so an employee session never sees the 403 error surface.
- * The create action is HR/Admin/Super Admin only. Client leaf.
- */
-
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
@@ -27,8 +19,6 @@ export function EmployeesWorkspace() {
   const allowed = EMPLOYEE_READ_ROLES.includes(user.role);
 
   useEffect(() => {
-    // Direct visits by non-readers never render the directory; the employees
-    // API would 403 anyway. The query tree only mounts once `allowed` is true.
     if (!allowed) {
       router.replace("/dashboard");
     }

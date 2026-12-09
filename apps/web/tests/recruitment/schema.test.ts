@@ -1,7 +1,3 @@
-/**
- * Recruitment form schemas — the pinned job, candidate and hire bounds.
- */
-
 import { describe, expect, it } from "vitest";
 
 import { dayjs } from "@/lib/datetime";
@@ -111,10 +107,12 @@ describe("candidateCreateSchema", () => {
         job_id: "01900000-0000-7000-8000-0000000000b1",
       }).success,
     ).toBe(true);
-    expect(candidateCreateSchema(t).safeParse({ ...VALID_CANDIDATE, job_id: "" }).success).toBe(false);
-    expect(candidateCreateSchema(t).safeParse({ ...VALID_CANDIDATE, job_id: "backend" }).success).toBe(
+    expect(candidateCreateSchema(t).safeParse({ ...VALID_CANDIDATE, job_id: "" }).success).toBe(
       false,
     );
+    expect(
+      candidateCreateSchema(t).safeParse({ ...VALID_CANDIDATE, job_id: "backend" }).success,
+    ).toBe(false);
   });
 });
 
@@ -154,8 +152,6 @@ describe("hireFormSchema", () => {
   it("rejects a hire date in the future or an impossible calendar date", () => {
     const tomorrow = dayjs.utc().add(1, "day").format("YYYY-MM-DD");
     expect(parseHire({ hired_at: tomorrow }).success).toBe(false);
-    // 2021 is not a leap year; 2020 is. Both are safely in the past, so the
-    // assertions stay true regardless of when the gate runs.
     expect(parseHire({ hired_at: "2021-02-29" }).success).toBe(false);
     expect(parseHire({ hired_at: "2020-02-29" }).success).toBe(true);
     expect(parseHire({ hired_at: "2026-13-01" }).success).toBe(false);

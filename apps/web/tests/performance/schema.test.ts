@@ -1,7 +1,3 @@
-/**
- * Performance form schemas — the pinned goal bounds.
- */
-
 import { describe, expect, it } from "vitest";
 
 import { goalFormSchema, SELF_EMPLOYEE } from "@/features/performance/schema";

@@ -1,21 +1,7 @@
-"""Domain errors — one subclass per pinned performance code/status (T2).
-
-Codes and statuses are pinned in `.ai/features/performance.md` (## Plan →
-Design pins). Messages are static strings and never echo goal titles, review
-text, feedback comments, skill notes or ratings (`.ai/security.md`).
-
-`EmployeeNotActiveError` and `EmployeeNotFoundError` are cross-domain stable
-codes with one class per domain (overtime, leave and payroll already own their
-copies) — deliberate, so every domain owns its errors. Foreign and unknown
-nested ids collapse into the 404 classes; existence is never leaked as 403.
-"""
-
 from app.shared.errors import WorkPulseError
 
 
 class GoalNotFoundError(WorkPulseError):
-    """Unknown, cross-tenant or out-of-scope goal."""
-
     status_code = 404
     code = "goal_not_found"
 
@@ -24,8 +10,6 @@ class GoalNotFoundError(WorkPulseError):
 
 
 class GoalNotDraftError(WorkPulseError):
-    """`activate` from a state other than `draft` (including a lost race)."""
-
     status_code = 409
     code = "goal_not_draft"
 
@@ -34,8 +18,6 @@ class GoalNotDraftError(WorkPulseError):
 
 
 class GoalNotActiveError(WorkPulseError):
-    """`complete` from a state other than `active` (including a lost race)."""
-
     status_code = 409
     code = "goal_not_active"
 
@@ -44,8 +26,6 @@ class GoalNotActiveError(WorkPulseError):
 
 
 class GoalTerminalError(WorkPulseError):
-    """`update`/`cancel` on a completed or cancelled goal."""
-
     status_code = 409
     code = "goal_terminal"
 
@@ -54,8 +34,6 @@ class GoalTerminalError(WorkPulseError):
 
 
 class ReviewNotFoundError(WorkPulseError):
-    """Unknown, cross-tenant or out-of-scope review (drafts included)."""
-
     status_code = 404
     code = "review_not_found"
 
@@ -64,8 +42,6 @@ class ReviewNotFoundError(WorkPulseError):
 
 
 class ReviewIncompleteError(WorkPulseError):
-    """`complete` without a rating."""
-
     status_code = 409
     code = "review_incomplete"
 
@@ -74,8 +50,6 @@ class ReviewIncompleteError(WorkPulseError):
 
 
 class ReviewNotDraftError(WorkPulseError):
-    """`update`/`cancel`/feedback on a completed or cancelled review."""
-
     status_code = 409
     code = "review_not_draft"
 
@@ -84,8 +58,6 @@ class ReviewNotDraftError(WorkPulseError):
 
 
 class FeedbackProviderInvalidError(WorkPulseError):
-    """A nomination that is not an active, eligible provider."""
-
     status_code = 409
     code = "feedback_provider_invalid"
 
@@ -94,8 +66,6 @@ class FeedbackProviderInvalidError(WorkPulseError):
 
 
 class FeedbackAlreadySubmittedError(WorkPulseError):
-    """A provider's second submission, or removing a provider who filed."""
-
     status_code = 409
     code = "feedback_already_submitted"
 
@@ -104,8 +74,6 @@ class FeedbackAlreadySubmittedError(WorkPulseError):
 
 
 class FeedbackAccessDeniedError(WorkPulseError):
-    """The subject asked for feedback on their own review."""
-
     status_code = 403
     code = "feedback_access_denied"
 
@@ -114,8 +82,6 @@ class FeedbackAccessDeniedError(WorkPulseError):
 
 
 class SkillNotFoundError(WorkPulseError):
-    """Unknown, cross-tenant or out-of-scope skill."""
-
     status_code = 404
     code = "skill_not_found"
 
@@ -124,8 +90,6 @@ class SkillNotFoundError(WorkPulseError):
 
 
 class SkillNameTakenError(WorkPulseError):
-    """Duplicate `(tenant_id, name)` — archived rows included."""
-
     status_code = 409
     code = "skill_name_taken"
 
@@ -134,8 +98,6 @@ class SkillNameTakenError(WorkPulseError):
 
 
 class SkillArchivedError(WorkPulseError):
-    """Attaching an archived skill to an employee."""
-
     status_code = 409
     code = "skill_archived"
 
@@ -144,8 +106,6 @@ class SkillArchivedError(WorkPulseError):
 
 
 class EmployeeSkillExistsError(WorkPulseError):
-    """A second attach for the same `(employee_id, skill_id)`."""
-
     status_code = 409
     code = "employee_skill_exists"
 
@@ -162,8 +122,6 @@ class EmployeeNotActiveError(WorkPulseError):
 
 
 class EmployeeNotFoundError(WorkPulseError):
-    """A foreign or unknown `employee_id` (filter or nested id)."""
-
     status_code = 404
     code = "employee_not_found"
 
@@ -172,8 +130,6 @@ class EmployeeNotFoundError(WorkPulseError):
 
 
 class PerformanceDeniedError(WorkPulseError):
-    """A role with no standing attempted a performance capability."""
-
     status_code = 403
     code = "performance_denied"
 
@@ -182,13 +138,6 @@ class PerformanceDeniedError(WorkPulseError):
 
 
 class PerformanceValidationError(WorkPulseError):
-    """A cross-field query rule the schema cannot express (422).
-
-    Pinned for `feedback_for_me=true` combined with a `status` other than
-    `draft`; the house validation shape (`{"error": {"code":
-    "validation_error"}}`) and a message that never echoes submitted values.
-    """
-
     status_code = 422
     code = "validation_error"
 

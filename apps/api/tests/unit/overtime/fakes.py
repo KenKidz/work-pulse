@@ -1,17 +1,3 @@
-"""In-memory fakes for the Overtime domain unit tests (T4).
-
-No I/O anywhere (`.ai/testing.md` — these tests pass with `postgres-test`
-stopped). The fake honors tenant scope, the pinned filters, the open-date
-overlap rule and the conditional transition guards, so the service is exercised
-against the same rules as the Postgres adapter without simulating transactions.
-
-Every transition returns `None` when its observed source state (or, for
-withdraw, the ownership predicate) no longer matches — exactly the backstop the
-service maps to the pinned wrong-state error. `lose_next_transition` simulates
-the concurrent-decider race: the next conditional update loses even though the
-service's pre-check passed.
-"""
-
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -34,8 +20,6 @@ CREATED_AT = datetime(2026, 9, 1, tzinfo=UTC)
 
 
 class FakeOvertimeRepo:
-    """Tenant-scoped in-memory implementation of `OvertimeRepository`."""
-
     def __init__(self) -> None:
         self.employees: dict[tuple[UUID, UUID], EmployeeFacts] = {}
         self.requests: dict[tuple[UUID, UUID], OvertimeRequest] = {}
@@ -44,7 +28,6 @@ class FakeOvertimeRepo:
         self._created = 0
 
     def _race_lost(self) -> bool:
-        """Consume a one-shot simulated lost race (the UPDATE matched 0 rows)."""
         if not self.lose_next_transition:
             return False
         self.lose_next_transition = False
@@ -54,16 +37,12 @@ class FakeOvertimeRepo:
         self._created += 1
         return CREATED_AT + timedelta(seconds=self._created)
 
-    # --- employee facts ------------------------------------------------------
-
     async def employee_facts(
         self, tenant_id: UUID, employee_id: UUID
     ) -> EmployeeFacts | None:
         return self.employees.get((tenant_id, employee_id))
 
     async def lock_employee(self, tenant_id: UUID, employee_id: UUID) -> bool:
-        # Unit tests are single-threaded: the lock is a presence check here,
-        # recorded so tests can assert it precedes the overlap read.
         self.calls.append("lock_employee")
         return (tenant_id, employee_id) in self.employees
 
@@ -79,8 +58,6 @@ class FakeOvertimeRepo:
             and (context.id == manager_id or context.manager_id == manager_id)
         ]
         return sorted(visible)
-
-    # --- requests ------------------------------------------------------------
 
     async def find_open_overlap(
         self, tenant_id: UUID, employee_id: UUID, work_date: date
@@ -145,8 +122,6 @@ class FakeOvertimeRepo:
         rows.sort(key=lambda row: (row.created_at, row.id), reverse=True)
         total = len(rows)
         return rows[page.offset : page.offset + page.limit], total
-
-    # --- conditional transitions ---------------------------------------------
 
     async def transition_approve(
         self,
@@ -229,8 +204,6 @@ class FakeOvertimeRepo:
             "rejected_from": from_status,
             "updated_at": now,
         }
-        # Only the rejecting step's note is written; the other step's note (if
-        # any) survives an un-verify rejection (Postgres adapter parity).
         if manager_note is not None:
             changes["manager_note"] = manager_note
         if hr_note is not None:

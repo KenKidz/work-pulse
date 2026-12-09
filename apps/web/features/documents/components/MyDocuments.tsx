@@ -1,18 +1,8 @@
 "use client";
 
-/**
- * "My documents" — the own-profile surface's read-only document list.
- *
- * The current employee is resolved through `/employees/me`; the list is scoped
- * to that id and the panel renders with `readOnly` for every role, so no
- * upload/edit/delete control ever appears here even for HR. An account with no
- * employee link (HR/Admin/Finance in the dev seed) gets the quiet not-linked
- * state instead of an error. Client leaf.
- */
-
 import { CircleAlert, FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useGetCurrentEmployee } from "@workpulse/api-client";
+import { useGetCurrentEmployee } from "@workpulse/api-client/employees";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";

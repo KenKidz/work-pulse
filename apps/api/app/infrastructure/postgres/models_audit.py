@@ -1,9 +1,3 @@
-"""Audit log ORM model — append-only (`.ai/security.md`).
-
-There is deliberately no update or delete path anywhere in the codebase for
-this table; `PostgresAuditWriter` is insert-only.
-"""
-
 from datetime import datetime
 from typing import Any
 from uuid import UUID

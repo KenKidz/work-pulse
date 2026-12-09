@@ -1,11 +1,3 @@
-"""Postgres repositories for the Organizations domain.
-
-Every statement carries `WHERE tenant_id = :tenant` — tenant scoping lives
-here and nowhere else (`.ai/security.md`). Unique-violation `IntegrityError`s
-are mapped to the domain `*_taken` errors (the DB constraint is the race
-backstop behind the service pre-check).
-"""
-
 from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
@@ -39,7 +31,6 @@ _MAX_ANCESTOR_DEPTH = 100
 
 
 def _is_unique_violation(exc: IntegrityError, constraint_name: str) -> bool:
-    """Match a specific unique-constraint violation (driver-agnostic)."""
     haystack = getattr(exc.orig, "constraint_name", None) or str(exc.orig)
     return constraint_name in haystack
 
@@ -115,7 +106,6 @@ class PostgresDepartmentRepository:
         try:
             await self._session.flush()
         except IntegrityError as exc:
-            # Race backstop for (tenant_id, name) — the service pre-checks.
             if _is_unique_violation(exc, "uq_departments_tenant_name"):
                 raise DepartmentNameTakenError() from exc
             raise
@@ -146,7 +136,6 @@ class PostgresDepartmentRepository:
     async def ancestor_ids(
         self, tenant_id: UUID, department_id: UUID
     ) -> Sequence[UUID]:
-        """Tenant-scoped ancestor walk (recursive CTE), nearest first."""
         base = select(
             orm.Department.id.label("id"),
             orm.Department.parent_department_id.label("pid"),

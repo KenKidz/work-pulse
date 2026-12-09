@@ -1,30 +1,3 @@
-"""The CDC projection sink: `workpulse.cdc.*` → ClickHouse (T4, ADR 0024).
-
-One instance (v1). The loop fetches Debezium change envelopes from the six
-captured-table topics plus Debezium's heartbeat topic, maps each to a projection
-row and commits the Kafka offsets **only after the whole fetched batch has been
-written and flushed** (never after the first record of a fetch page — aiokafka
-advances the consumed position to the end of the page, so a per-record commit
-would acknowledge rows that were not handled yet).
-
-Delete/truncate ops are dropped and counted, never executed: reference data is
-soft-deleted (ADR 0007) and the projection never removes a row (feature rule
-8). Redelivery is harmless because rows are versioned by the **source commit
-timestamp** (`ReplacingMergeTree(updated_at)`), not by ingest time (rule 7).
-
-Readiness (D5): a fresh consumer group fences `projection_state.ready = 0`
-before its first fetch; the fence flips to `1` on snapshot-done evidence
-(`source.snapshot == "last"`, a heartbeat, or the first non-snapshot change)
-after the batch is durable. Evidence older than the current fence is ignored,
-so a rebuild cannot be un-fenced by history replayed from before it. A restart
-with committed offsets never re-fences a served projection.
-
-The source and writer ports are structural protocols, so unit tests drive this
-exact loop with in-memory stubs — no broker, no ClickHouse (`.ai/testing.md`).
-Every log line is ids-only: a skipped message is identified by table/op and an
-error category, never by its contents (`.ai/security.md`).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -64,26 +37,18 @@ from workers.cdc_sink.mapping import (
 
 _log = get_logger("cdc_sink.consumer")
 
-# A bounded exponent: an unbounded `2 ** n` overflows to a float error after
-# ~1025 consecutive failures and would kill the loop exactly mid-outage.
 _MAX_BACKOFF_EXPONENT = 32
 
-#: How many times a fact waits for its leave-type reference before the sink
-#: writes the bounded `unknown` fallback (D7 / R6).
 _REFERENCE_RETRIES = 3
 
 Event = Change | Heartbeat
 
 
 class KafkaMessage(Protocol):
-    """One fetched record — `aiokafka`'s `ConsumerRecord` satisfies it."""
-
     value: bytes | None
 
 
 class EventSource(Protocol):
-    """Bus-consumer port — `AIOKafkaConsumer` satisfies it."""
-
     async def getmany(
         self, *, timeout_ms: int
     ) -> Mapping[Any, Sequence[KafkaMessage]]: ...
@@ -92,8 +57,6 @@ class EventSource(Protocol):
 
 
 class CdcProjectionWriter(Protocol):
-    """The sink's readiness + buffered upsert boundary over one database."""
-
     def readiness(self) -> tuple[int, datetime] | None: ...
 
     def mark_rebuilding(self) -> None: ...
@@ -114,8 +77,6 @@ class CdcProjectionWriter(Protocol):
 
 
 class CdcSinkConsumer:
-    """The fetch → map → buffer → flush → commit loop."""
-
     def __init__(
         self,
         source: EventSource,
@@ -144,17 +105,12 @@ class CdcSinkConsumer:
         self._reference_retries = reference_retries
         self._stopping = asyncio.Event()
         self._evidence_seen = False
-        # Set once the first fetch round completes: the consumer has joined its
-        # group and pinned its `earliest` position — readiness for the gate's
-        # log line and for tests, never a sleep (ADR 0013 decision 4).
         self.started = asyncio.Event()
 
     def stop(self) -> None:
-        """Ask the loop to stop gracefully (idempotent, signal-handler safe)."""
         self._stopping.set()
 
     async def run(self) -> None:
-        """Consume until `stop()`; broker hiccups back off, never kill the loop."""
         if self._fresh_group and not await self._fence():
             return
 
@@ -165,8 +121,6 @@ class CdcSinkConsumer:
                     timeout_ms=max(1, round(self._poll_seconds * 1000))
                 )
             except Exception as exc:
-                # A broker hiccup must not kill the worker: back off and retry.
-                # The type only — never payloads or driver text.
                 consecutive_failures += 1
                 _log.warning("cdc_sink_fetch_failed", error=type(exc).__name__)
                 await self._pause(self._backoff_seconds(consecutive_failures))
@@ -180,23 +134,18 @@ class CdcSinkConsumer:
             if not values:
                 continue
 
-            # Reference changes in this page must be visible to the facts that
-            # follow on a different topic (D7); applying them up front avoids a
-            # pointless retry/`unknown` fallback for a reference already here.
             self._warm_batch_references(values)
 
             evidence_ts: datetime | None = None
             for value in values:
                 if self._stopping.is_set():
-                    return  # this page stays uncommitted for the next run
+                    return
                 seen = await self._handle(value)
                 if seen is not None and (evidence_ts is None or seen > evidence_ts):
                     evidence_ts = seen
             if self._stopping.is_set():
                 return
 
-            # Rows are buffered per table and inserted as one block per table;
-            # the readiness flip and the offset commit follow the durable write.
             if not await self._flush_with_retry():
                 return
             if evidence_ts is not None and not await self._ready_with_retry(
@@ -207,7 +156,6 @@ class CdcSinkConsumer:
                 _log.warning("cdc_sink_commit_failed")
 
     async def _fence(self) -> bool:
-        """Write `ready = 0` before a fresh group's first fetch, with backoff."""
         failures = 0
         while not self._stopping.is_set():
             try:
@@ -225,10 +173,7 @@ class CdcSinkConsumer:
         return False
 
     async def _handle(self, value: bytes | None) -> datetime | None:
-        """Process one message; return its snapshot-done timestamp, if any."""
         if not value:
-            # Kafka tombstones (null value) are compacted delete markers, not
-            # CDC changes; they carry no row and are a deliberate silent skip.
             return None
         try:
             event = parse_message(value)
@@ -259,23 +204,14 @@ class CdcSinkConsumer:
         return event.commit_ts if event.snapshot_done else None
 
     async def _process(self, event: Event) -> str:
-        """Map one event (buffered); readiness is applied after the flush."""
         if isinstance(event, Heartbeat):
             return "succeeded"
         if event.dropped:
-            # A delete/truncate never removes a row (rule 8).
             record_cdc_dropped_delete()
             return "succeeded"
         return await self._apply(event)
 
     async def _apply(self, change: Change) -> str:
-        """Map one change into the writer's buffer, retrying reference misses.
-
-        Store I/O is deferred to `flush()`. A missing leave-type reference
-        retries a bounded number of times (the reference could still be behind
-        this change on a different topic) and then lands the `unknown`
-        fallback, counted (D7). Malformed rows are committed skips.
-        """
         reference_failures = 0
         failures = 0
         while not self._stopping.is_set():
@@ -291,8 +227,6 @@ class CdcSinkConsumer:
                 try:
                     self._apply_change(change, allow_unknown_type=True)
                 except CdcMappingError as exc:
-                    # The fallback can still expose another invalid field; it
-                    # is a malformed row, not a transitive store failure.
                     _log.warning(
                         "cdc_sink_message_skipped",
                         table=change.table,
@@ -304,8 +238,6 @@ class CdcSinkConsumer:
                 _log.warning("cdc_sink_reference_miss", table=change.table)
                 return "succeeded"
             except CdcMappingError as exc:
-                # A captured image the contract rejects: terminal skip. No
-                # partial row was written — the mapping validates before I/O.
                 _log.warning(
                     "cdc_sink_message_skipped",
                     table=change.table,
@@ -314,8 +246,6 @@ class CdcSinkConsumer:
                 )
                 return "skipped"
             except Exception as exc:
-                # A transient writer-buffer failure: retry head-of-line with
-                # bounded backoff; the change stays uncommitted.
                 failures += 1
                 _log.warning(
                     "cdc_sink_projection_failed",
@@ -327,7 +257,6 @@ class CdcSinkConsumer:
         return "stopped"
 
     def _apply_change(self, change: Change, *, allow_unknown_type: bool) -> None:
-        """Map and buffer one change (one complete row)."""
         after = change.after
         if after is None:  # pragma: no cover - parse_message guards this
             raise CdcMappingError("after is missing")
@@ -353,7 +282,6 @@ class CdcSinkConsumer:
             raise CdcMappingError("table is not captured")
 
     def _warm_batch_references(self, values: Sequence[bytes | None]) -> None:
-        """Apply this page's `leave_types` changes before its leave facts."""
         for value in values:
             try:
                 event = parse_message(value)
@@ -371,7 +299,6 @@ class CdcSinkConsumer:
                     continue
 
     async def _flush_with_retry(self) -> bool:
-        """Flush the buffered rows, retrying a store outage head-of-line."""
         failures = 0
         while not self._stopping.is_set():
             try:
@@ -388,7 +315,6 @@ class CdcSinkConsumer:
         return False
 
     async def _ready_with_retry(self, evidence_ts: datetime) -> bool:
-        """Flip the readiness fence, retrying a store outage head-of-line."""
         failures = 0
         while not self._stopping.is_set():
             try:
@@ -406,22 +332,6 @@ class CdcSinkConsumer:
         return False
 
     def _mark_ready_if_needed(self, evidence_ts: datetime) -> None:
-        """Flip the readiness fence once, on current-snapshot evidence (D5).
-
-        A fresh group always flips. A restart reads the current marker:
-
-        - a missing marker is served normally (existing `ensure_ready`
-          semantics), so it is left alone but does not latch: a later
-          `register.sh` fence is still observed;
-        - an already-ready projection (`ready = 1`) latches without a write
-          (a restart with committed offsets never touches readiness);
-        - an open fence (`ready = 0`) flips only for evidence at or after the
-          fence timestamp, so history replayed from before a rebuild cannot
-          un-fence a truncated projection.
-
-        A stale-evidence message does not latch, so the next snapshot row or
-        heartbeat is still observed.
-        """
         if self._evidence_seen:
             return
         if self._fresh_group:
@@ -442,7 +352,6 @@ class CdcSinkConsumer:
         self._evidence_seen = True
 
     async def _commit(self) -> bool:
-        """Advance offsets past the whole handled page (failures retry)."""
         try:
             await self._source.commit()
             return True
@@ -451,12 +360,10 @@ class CdcSinkConsumer:
             return False
 
     def _backoff_seconds(self, consecutive_failures: int) -> float:
-        """Exponential between attempts: base, 2×, 4×, … capped at `backoff_max`."""
         exponent = min(consecutive_failures - 1, _MAX_BACKOFF_EXPONENT)
         return min(self._backoff_base * 2**exponent, self._backoff_max)
 
     async def _pause(self, seconds: float) -> None:
-        """Sleep, but wake immediately on `stop()`."""
         if seconds <= 0:
             return
         try:

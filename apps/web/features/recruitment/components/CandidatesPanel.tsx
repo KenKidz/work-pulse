@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * Candidates tab — the pipeline HR runs. Filters narrow the list by job,
- * stage and name; row actions move a candidate one stage (`advance`), close it
- * (`reject` / `withdraw`) or hire it, which creates the Employee through the
- * API seam. Loading, empty, denied and error states are part of the surface;
- * a failed hire keeps the row `offered` and renders the mapped server sentence
- * in the dialog. Client leaf.
- */
-
 import Link from "next/link";
 import { CircleAlert, Plus, Search, Users } from "lucide-react";
 import { useState } from "react";
@@ -63,7 +54,6 @@ import { RecruitmentPagination } from "./RecruitmentPagination";
 
 const ANY = "any";
 
-/** Page size for the candidates list query. */
 export const CANDIDATES_PAGE_SIZE = 20;
 
 const STATUS_ORDER: CandidateStatus[] = [
@@ -75,10 +65,6 @@ const STATUS_ORDER: CandidateStatus[] = [
   "withdrawn",
 ];
 
-/**
- * Filter bar. Clearing a filter drops the parameter (`undefined`), never
- * sends `null`: the generated client serializes null as the literal "null".
- */
 function CandidateFilters({
   params,
   jobs,
@@ -164,8 +150,6 @@ export function CandidatesPanel() {
     page: 1,
     page_size: CANDIDATES_PAGE_SIZE,
   });
-  // Typed search feeds the query through the 300 ms debounce; the page resets
-  // immediately so the next request is page one.
   const [searchInput, setSearchInput] = useState("");
   const debouncedSearch = useDebouncedValue(searchInput);
   const [formOpen, setFormOpen] = useState(false);
@@ -181,8 +165,6 @@ export function CandidatesPanel() {
   const page = candidatesQuery.data?.status === 200 ? candidatesQuery.data.data.page : null;
   const filtersActive =
     searchInput.trim() !== "" || params.status !== undefined || params.job_id !== undefined;
-  // `PageParams` clamps up but not down: a mutation that empties the last page
-  // can leave the list on page 2 of 1.
   const pageOutOfRange = page !== null && page.page > Math.max(page.total_pages, 1);
 
   function change(next: Partial<ListCandidatesParams>) {
@@ -285,9 +267,6 @@ export function CandidatesPanel() {
                   const name = candidateName(candidate);
                   const next = nextCandidateStage(candidate.status);
                   const open = isCandidateOpen(candidate.status);
-                  // A closed job accepts no new hires; an in-flight offered
-                  // candidate can only be rejected, so do not offer an action
-                  // that can only return `409 job_not_open`.
                   const jobClosed =
                     directory.jobs.find((job) => job.id === candidate.job_id)?.status === "closed";
                   return (
@@ -406,7 +385,6 @@ export function CandidatesPanel() {
       </Card>
 
       {formOpen ? (
-        // Mount per open: RHF keeps values across a hidden Radix Dialog.
         <CandidateFormDialog
           key={editing?.id ?? "new"}
           open

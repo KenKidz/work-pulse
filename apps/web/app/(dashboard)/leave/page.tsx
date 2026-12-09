@@ -16,10 +16,7 @@ export default async function LeavePage() {
 
   return (
     <section className="space-y-6">
-      <PageHeader
-        title={t("pageTitle")}
-        description={t("pageDescription")}
-      />
+      <PageHeader title={t("pageTitle")} description={t("pageDescription")} />
       <LeaveBalanceCards />
       <MyRequestsTable />
       <TeamApprovals />

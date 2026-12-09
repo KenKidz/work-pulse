@@ -1,11 +1,3 @@
-/**
- * Employee data hooks — thin wrappers over the generated client hooks.
- *
- * Queries pass parameters through; mutations invalidate the URL-keyed caches
- * and toast the outcome. `ApiError.code` maps back to form field errors so
- * the server stays the authority (`.ai/conventions.md`).
- */
-
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useCreateEmployee,
@@ -14,7 +6,7 @@ import {
   useTerminateEmployee,
   useTransferEmployee,
   useUpdateEmployee,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/employees";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -103,7 +95,6 @@ export type EmployeeFieldErrors = Partial<
 
 type EmployeeErrorTranslator = ErrorTranslator;
 
-/** Map a stable API error code to the field it belongs to (AC12). */
 export function employeeFieldErrors(
   error: unknown,
   t: EmployeeErrorTranslator,

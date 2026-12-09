@@ -1,5 +1,3 @@
-"""AC8 — every real create/update/archive transition writes exactly one audit row."""
-
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,14 +34,14 @@ async def test_department_lifecycle_writes_one_row_per_transition(
     ]
     for row in rows:
         assert row.tenant_id == TENANT_A
-        assert row.actor_id == USER  # the acting user id
+        assert row.actor_id == USER
         assert str(row.entity_id) == created["id"]
         assert row.entity_type == "department"
         assert row.occurred_at is not None
 
     archived_row = rows[2]
     assert archived_row is not None
-    assert archived_row.reason == "reorg"  # reason lives on the audit entry only
+    assert archived_row.reason == "reorg"
 
 
 async def test_update_changes_hold_old_and_new_name(
@@ -68,14 +66,12 @@ async def test_noop_archive_and_restore_write_no_rows(
         created = (
             await client.post("/api/v1/departments", json={"name": "Engineering"})
         ).json()
-        # restore-of-active is a no-op
         first_restore = await client.post(
             f"/api/v1/departments/{created['id']}/restore"
         )
         assert first_restore.status_code == 200
 
         await client.post(f"/api/v1/departments/{created['id']}/archive")
-        # archive-of-archived is a no-op
         second_archive = await client.post(
             f"/api/v1/departments/{created['id']}/archive"
         )

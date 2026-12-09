@@ -1,9 +1,3 @@
-/**
- * EmployeesWorkspace access guard — the directory is manager+ only and the
- * create action is HR+. A disallowed role is redirected before the table
- * mounts, so no employees query is issued (the 403 path never shows).
- */
-
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

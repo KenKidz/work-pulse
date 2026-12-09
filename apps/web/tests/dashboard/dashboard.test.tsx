@@ -1,15 +1,8 @@
-/**
- * Dashboard composition tests — the dashboard's queries are mocked at the
- * feature-hook boundary so the test proves the role-aware layout, the joined
- * directory names, the deep links and the empty/error states. The self-service
- * card is stubbed here and covered by its own suite.
- */
-
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useGetCurrentEmployee } from "@workpulse/api-client";
+import { useGetCurrentEmployee } from "@workpulse/api-client/employees";
 import type { User } from "@workpulse/api-client/index.schemas";
 
 import { useLeaveRequests } from "@/features/leave/hooks/use-leave";
@@ -47,7 +40,7 @@ vi.mock("@/features/dashboard/components/MyDayCard", () => ({
   MyDayCard: () => <div data-testid="my-day-stub" />,
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/employees", () => ({
   useGetCurrentEmployee: vi.fn(),
 }));
 

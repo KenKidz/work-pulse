@@ -1,16 +1,8 @@
-/**
- * Shared test plumbing for the attendance feature suites — the generated
- * api-client is mocked wholesale (inline per suite, vi.mock factories are
- * hoisted); hooks, error mapping and components are the real thing
- * (pattern from the employees suites).
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, type RenderResult } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { vi, type Mock } from "vitest";
 
-/** Wire a mocked generated query hook to a state object. */
 export function wireQuery(hook: unknown, state: unknown): void {
   (hook as ReturnType<typeof vi.fn>).mockReturnValue(state);
 }
@@ -24,7 +16,6 @@ export type MutationOptionsLike = {
   };
 };
 
-/** Wire a mocked generated mutation hook to a controllable mutateAsync fn. */
 export function wireMutation(hook: unknown, mutateAsync: MutateFn): void {
   const impl = (options?: MutationOptionsLike) => {
     async function run(variables: unknown, rethrow: boolean) {
@@ -49,7 +40,6 @@ export function wireMutation(hook: unknown, mutateAsync: MutateFn): void {
   (hook as ReturnType<typeof vi.fn>).mockImplementation(impl as never);
 }
 
-/** Board query state — query.data = the customFetch `{ data, status }` shape. */
 export function boardState(board: unknown, overrides: Record<string, unknown> = {}) {
   return {
     data: { data: board, status: 200 },
@@ -61,7 +51,6 @@ export function boardState(board: unknown, overrides: Record<string, unknown> = 
   };
 }
 
-/** Records list query state (`{"items", "page"}` inside the response). */
 export function recordsState(items: unknown[], overrides: Record<string, unknown> = {}) {
   return {
     data: {
@@ -79,7 +68,6 @@ export function recordsState(items: unknown[], overrides: Record<string, unknown
   };
 }
 
-/** `/employees/me` query state. */
 export function meState(employee: unknown, overrides: Record<string, unknown> = {}) {
   return {
     data: { data: employee, status: 200 },
@@ -91,7 +79,6 @@ export function meState(employee: unknown, overrides: Record<string, unknown> = 
   };
 }
 
-/** Bare `Shift[]` response state — `{ data: Shift[], status }` inside `data`. */
 export function shiftsState(items: unknown[], overrides: Record<string, unknown> = {}) {
   return {
     data: { data: items, status: 200 },
@@ -103,7 +90,6 @@ export function shiftsState(items: unknown[], overrides: Record<string, unknown>
   };
 }
 
-/** Render inside a QueryClientProvider (retry off — asserts stay deterministic). */
 export function renderWithClient(ui: ReactElement): RenderResult {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },

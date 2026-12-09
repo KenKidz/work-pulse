@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * The employee's own leave + overtime trail, newest first. Two scoped lists
- * merged for one reading order; the owning surfaces keep withdrawal and
- * decision logic. No names are shown — the list is always the caller's own.
- */
-
 import { ChevronRight, Inbox } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";

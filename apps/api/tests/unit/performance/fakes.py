@@ -1,21 +1,3 @@
-"""In-memory fakes for the Performance domain unit tests (T4).
-
-No I/O anywhere (`.ai/testing.md` — these tests pass with `postgres-test`
-stopped). `FakePerformanceRepo` honors tenant scope, the pinned list filters,
-the conditional transition guards, provider churn and the unique constraints the
-Postgres adapter backs with indexes/primary keys, so the T5–T7 services are
-exercised against the same rules without simulating transactions.
-
-Transitions return `None` when their observed source state no longer matches —
-exactly the backstop the service maps to the pinned wrong-state error.
-`lose_next_transition` simulates the concurrent-editor race: the next
-conditional write loses even though the service's pre-check passed.
-
-`FakeEmployeeScope` resolves the same self + direct-reports set as the real
-`PostgresEmployeeScope`; passing `repo.employees` makes both share one directory
-(the conftest wires that by default).
-"""
-
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -52,29 +34,20 @@ _OPEN_GOAL_STATUSES = (GoalStatus.DRAFT, GoalStatus.ACTIVE)
 
 
 class FakePerformanceRepo:
-    """Tenant-scoped in-memory implementation of `PerformanceRepository`."""
-
     def __init__(self) -> None:
-        # (tenant, id) → row. The wire models carry no tenant; the key does.
         self.goals: dict[tuple[UUID, UUID], Goal] = {}
         self.reviews: dict[tuple[UUID, UUID], Review] = {}
-        # The pinned `Review` wire shape omits the author user id; keep it in a
-        # side map exactly as the Postgres adapter keeps the column.
         self.review_authors: dict[tuple[UUID, UUID], UUID] = {}
         self.feedback: dict[tuple[UUID, UUID], ReviewFeedback] = {}
         self.skills: dict[tuple[UUID, UUID], Skill] = {}
-        # (tenant, employee, skill) → row, mirroring the composite primary key.
         self.employee_skills: dict[tuple[UUID, UUID, UUID], EmployeeSkill] = {}
-        # (tenant, employee) → facts — shared with `FakeEmployeeScope`.
         self.employees: dict[tuple[UUID, UUID], EmployeeFacts] = {}
-        # (tenant, user) → employee link, mirroring `users.employee_id`.
         self.user_employees: dict[tuple[UUID, UUID], UUID | None] = {}
         self.calls: list[str] = []
         self.lose_next_transition = False
         self._created = 0
 
     def _race_lost(self) -> bool:
-        """Consume a one-shot simulated lost race (the UPDATE matched 0 rows)."""
         if not self.lose_next_transition:
             return False
         self.lose_next_transition = False
@@ -83,8 +56,6 @@ class FakePerformanceRepo:
     def _stamp(self) -> datetime:
         self._created += 1
         return CREATED_AT + timedelta(seconds=self._created)
-
-    # --- employee reads ------------------------------------------------------
 
     async def employee_facts(
         self, tenant_id: UUID, employee_id: UUID
@@ -103,8 +74,6 @@ class FakePerformanceRepo:
 
     async def user_employee_id(self, tenant_id: UUID, user_id: UUID) -> UUID | None:
         return self.user_employees.get((tenant_id, user_id))
-
-    # --- goals ---------------------------------------------------------------
 
     async def create_goal(
         self,
@@ -236,8 +205,6 @@ class FakePerformanceRepo:
         )
         self.goals[key] = updated
         return updated
-
-    # --- reviews -------------------------------------------------------------
 
     async def create_review(
         self,
@@ -435,8 +402,6 @@ class FakePerformanceRepo:
         self.reviews[key] = updated
         return updated
 
-    # --- feedback ------------------------------------------------------------
-
     async def create_feedback(
         self,
         tenant_id: UUID,
@@ -491,12 +456,9 @@ class FakePerformanceRepo:
         rows.sort(key=lambda row: (row.created_at, row.id))
         return rows
 
-    # --- skill catalog -------------------------------------------------------
-
     def _skill_name_taken(
         self, tenant_id: UUID, name: str, *, exclude_id: UUID | None = None
     ) -> bool:
-        """Catalog uniqueness spans archived rows (ADR 0007)."""
         return any(
             row_tenant == tenant_id and row.name == name and row.id != exclude_id
             for (row_tenant, _), row in self.skills.items()
@@ -518,8 +480,6 @@ class FakePerformanceRepo:
         self.calls.append("create_skill")
         if self._skill_name_taken(tenant_id, name):
             raise SkillNameTakenError()
-        # `Skill` has no timestamps in the wire shape; the dict key carries
-        # tenant scope.
         row = Skill(
             id=skill_id,
             name=name,
@@ -591,8 +551,6 @@ class FakePerformanceRepo:
     ) -> SkillArchiveResult | None:
         self.calls.append("archive_skill")
         if self._race_lost():
-            # A concurrent archiver won: the re-read sees the row archived and
-            # this call is the no-op path, not a state error.
             key = (tenant_id, skill_id)
             row = self.skills.get(key)
             if row is None:
@@ -616,12 +574,9 @@ class FakePerformanceRepo:
             return SkillArchiveResult(skill=restored, changed=False)
         return self._set_archived(tenant_id, skill_id, archived=False, now=now)
 
-    # --- employee skills -----------------------------------------------------
-
     def _employee_skill_view(
         self, tenant_id: UUID, row: EmployeeSkill
     ) -> EmployeeSkill:
-        """Refresh the joined label so a rename is visible immediately."""
         skill = self.skills.get((tenant_id, row.skill_id))
         if skill is None:
             return row
@@ -706,12 +661,9 @@ class FakePerformanceRepo:
 
 
 class FakeEmployeeScope:
-    """The `EmployeeScope` port: self + direct reports, one level."""
-
     def __init__(
         self, employees: dict[tuple[UUID, UUID], EmployeeFacts] | None = None
     ) -> None:
-        # Pass `repo.employees` to share the directory between both fakes.
         self.employees = employees if employees is not None else {}
 
     async def visible_employee_ids(

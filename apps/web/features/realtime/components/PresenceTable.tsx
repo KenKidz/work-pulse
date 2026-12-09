@@ -1,15 +1,5 @@
 "use client";
 
-/**
- * Who-is-working-now — every row the server sent (records for the workday
- * plus currently-absent employees), already sorted working-first. Display
- * names and codes are joined client-side from the employee directory;
- * `since` renders local clock time via dayjs. Client leaf.
- *
- * Phones get stacked presence rows (name + `since`, then status/late badges
- * and the code) so every field stays visible; `sm+` keeps the table.
- */
-
 import { Users } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -42,8 +32,8 @@ function LateBadge({ row }: { row: PresenceRow }) {
     <Badge variant="warning">
       {row.minutes_late != null
         ? t("lateMinutes", {
-          minutes: formatMinutes(row.minutes_late, units("hourShort"), units("minuteShort")),
-        })
+            minutes: formatMinutes(row.minutes_late, units("hourShort"), units("minuteShort")),
+          })
         : t("late")}
     </Badge>
   );
@@ -81,18 +71,10 @@ export function PresenceTable({
 
       {rows.length === 0 ? (
         <CardContent className="px-5 pb-5">
-          <EmptyState
-            icon={Users}
-            message={t("empty")}
-          />
+          <EmptyState icon={Users} message={t("empty")} />
         </CardContent>
       ) : (
         <>
-          {/* Bounded panes: a whole-tenant wall can carry hundreds of rows, so
-              both views scroll inside a fixed height instead of turning the
-              page into one long strip — the table header sticks and the
-              activity rail stays within reach. Stacked rows on phones are the
-              wall's glance surface, no sideways scroll. */}
           <div
             role="region"
             aria-label={t("regionLabel")}
@@ -100,7 +82,11 @@ export function PresenceTable({
             data-testid="presence-table-mobile-scroll"
             className="max-h-[min(60dvh,36rem)] overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:hidden"
           >
-            <ul aria-label={t("listLabel")} data-testid="presence-table-mobile" className="flex flex-col">
+            <ul
+              aria-label={t("listLabel")}
+              data-testid="presence-table-mobile"
+              className="flex flex-col"
+            >
               {rows.map((row) => {
                 const code = employeeCode(row.employee_id, directory);
                 return (
@@ -156,10 +142,10 @@ export function PresenceTable({
                         <div className="flex flex-col">
                           <span className="font-medium">
                             {employeeDisplayName(
-                          row.employee_id,
-                          directory,
-                          root("employeeFallback", { id: row.employee_id.slice(-4) }),
-                        )}
+                              row.employee_id,
+                              directory,
+                              root("employeeFallback", { id: row.employee_id.slice(-4) }),
+                            )}
                           </span>
                           {code ? (
                             <span className="font-mono text-xs text-muted-foreground">{code}</span>

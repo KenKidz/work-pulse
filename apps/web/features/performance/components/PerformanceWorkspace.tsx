@@ -1,15 +1,5 @@
 "use client";
 
-/**
- * The performance workspace — every role reaches their own Goals, Reviews and
- * Skills; Manager/HR/Admin additionally see the team or tenant scope. The
- * capability matrix decides which controls the panels render (the API stays
- * the authority). A role with neither a tenant scope nor an employee link has
- * nothing to show and gets the denied state instead of empty tabs. Tabs are
- * the surface's only local state (the recruitment/reports pattern). Client
- * leaf.
- */
-
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 

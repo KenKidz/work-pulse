@@ -1,19 +1,3 @@
-"""Contract tests — overtime event builders vs. the v1 JSON schemas.
-
-Guards the invariants the overtime producers and payroll/notification consumers
-depend on:
-
-1. The pure builders in `app.domains.overtime.events` produce payloads that
-   validate against `contracts/events/overtime/*.v1.json` and wrap in an
-   envelope that validates against `contracts/events/common/event-envelope.v1.json`.
-2. No PII-shaped key — `reason`, `manager_note`, `hr_note` included — can appear
-   in any payload (`.ai/features/overtime.md` → PII; `.ai/security.md`).
-3. The five schemas stay exactly as the spec's Events table pins them:
-   `overtime.approved` carries `approved_by`, `overtime.verified` carries
-   `verified_by`, `overtime.rejected` carries `rejected_by` +
-   `rejected_from`, and `overtime.withdrawn` carries no `hours`.
-"""
-
 import json
 from collections.abc import Callable
 from datetime import UTC, date, datetime
@@ -32,7 +16,6 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 SCHEMAS_DIR = REPO_ROOT / "contracts" / "events" / "overtime"
 ENVELOPE_PATH = REPO_ROOT / "contracts" / "events" / "common" / "event-envelope.v1.json"
 
-# Deterministic synthetic fixtures (.ai/testing.md rule 6) — no real people.
 TENANT_ID = UUID("00000000-0000-4000-8000-000000000001")
 ACTOR_ID = UUID("00000000-0000-4000-8000-000000000002")
 EMPLOYEE_ID = UUID("00000000-0000-4000-8000-000000000003")
@@ -52,13 +35,11 @@ def _load(path: Path) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def envelope_schema() -> dict[str, Any]:
-    """The shared v1 envelope every event must validate against."""
     return _load(ENVELOPE_PATH)
 
 
 @pytest.fixture(scope="module")
 def validators() -> dict[str, Draft202012Validator]:
-    """One checked Draft 2020-12 validator per overtime event schema."""
     by_schema: dict[str, Draft202012Validator] = {}
     for schema_path in sorted(SCHEMAS_DIR.glob("overtime-*.v1.json")):
         schema = _load(schema_path)
@@ -135,7 +116,6 @@ BUILDER_CASES: list[tuple[str, Callable[[], dict[str, Any]]]] = [
 
 
 def _pii_keys(obj: Any) -> list[str]:
-    """Return keys in the payload tree whose names look PII-shaped."""
     found: list[str] = []
     if isinstance(obj, dict):
         for key, value in obj.items():
@@ -151,7 +131,6 @@ def _pii_keys(obj: Any) -> list[str]:
 def test_schema_files_match_builder_cases(
     validators: dict[str, Draft202012Validator],
 ) -> None:
-    """Every `contracts/events/overtime/*.v1.json` schema has a builder case."""
     assert set(validators) == {schema_file for schema_file, _ in BUILDER_CASES}
 
 
@@ -162,7 +141,6 @@ def test_builder_output_validates_contract(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """The whole event validates against the envelope and its own schema."""
     event = build()
 
     envelope_validator = Draft202012Validator(envelope_schema)
@@ -176,7 +154,6 @@ def test_builder_output_carries_no_pii(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """No PII-shaped key (`reason`, `manager_note`, `hr_note`, …) can appear."""
     event = build()
 
     pii = _pii_keys(event)
@@ -202,7 +179,6 @@ def test_schema_rejects_pii_keys(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """`additionalProperties: false` rejects free text smuggled into a payload."""
     for pii_key in _PII_KEYS:
         tampered = {**build()["data"], pii_key: "sensitive text"}
         with pytest.raises(ValidationError):
@@ -210,11 +186,6 @@ def test_schema_rejects_pii_keys(
 
 
 def test_builder_event_type_matches_schema_file() -> None:
-    """`event_type` = `overtime.<event>` mirrors the schema filename.
-
-    `overtime-requested.v1.json` → `overtime.requested` (the hyphen inside the
-    event name becomes an underscore).
-    """
     for schema_file, build in BUILDER_CASES:
         event = build()
         base, version = schema_file.removesuffix(".json").rsplit(".v", 1)
@@ -224,24 +195,16 @@ def test_builder_event_type_matches_schema_file() -> None:
 
 
 def test_every_payload_carries_the_kafka_key() -> None:
-    """`data.employee_id` is mandatory — it is the Kafka message key (ADR 0012)."""
     for _, build in BUILDER_CASES:
         assert build()["data"]["employee_id"] == str(EMPLOYEE_ID)
 
 
 def test_builders_pass_the_outbox_write_gate() -> None:
-    """The producer's write gate accepts every builder unchanged (ADR 0012).
-
-    `EventEnvelope` mirrors the envelope schema and additionally requires
-    `data.employee_id`; a builder that fails here would fail the request
-    transaction at write time instead of at publish time.
-    """
     for _, build in BUILDER_CASES:
         EventEnvelope.model_validate(build())
 
 
 def test_payload_keys_match_the_pinned_events_table() -> None:
-    """The spec's Events table, key for key (`.ai/features/overtime.md`)."""
     expected = {
         "overtime-requested.v1.json": {
             "overtime_id",
@@ -284,7 +247,6 @@ def test_payload_keys_match_the_pinned_events_table() -> None:
 
 
 def test_decision_actors_are_the_deciding_actor_not_the_requester() -> None:
-    """ADR 0010 — decision actor ids are user ids, distinct from the requester."""
     approved = events.overtime_approved(
         tenant_id=TENANT_ID,
         actor_id=ACTOR_ID,
@@ -331,7 +293,6 @@ def test_rejected_from_covers_every_open_state(
     validators: dict[str, Draft202012Validator],
     rejected_from: str,
 ) -> None:
-    """All three source states validate — including the ADR 0018 un-verify window."""
     event = events.overtime_rejected(
         tenant_id=TENANT_ID,
         actor_id=ACTOR_ID,
@@ -348,13 +309,11 @@ def test_rejected_from_covers_every_open_state(
 
 
 def test_dates_are_serialized_as_yyyy_mm_dd() -> None:
-    """Dates are plain `YYYY-MM-DD` strings, never date-times."""
     for _, build in BUILDER_CASES:
         assert build()["data"]["work_date"] == "2026-10-19"
 
 
 def test_hours_is_a_json_number_with_two_decimals() -> None:
-    """ADR 0017 decision 5 — hours is a JSON number, never a formatted string."""
     for schema_file, build in BUILDER_CASES:
         data = build()["data"]
         if schema_file == "overtime-withdrawn.v1.json":
@@ -404,7 +363,6 @@ def test_schemas_reject_invalid_values(
     schema_file: str,
     tampering: dict[str, Any],
 ) -> None:
-    """Numeric bounds, the source-state enum and the key whitelist are enforced."""
     build = dict(BUILDER_CASES)[schema_file]
     tampered = {**build()["data"], **tampering}
 

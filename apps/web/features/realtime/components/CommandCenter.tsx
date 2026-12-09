@@ -1,19 +1,11 @@
 "use client";
 
-/**
- * The command-center wall — live counts, who-is-working rows and the activity
- * rail driven by one Query-cache entry: the REST snapshot (refreshed about
- * every 60s) patched by `presence.upsert` frames over the socket. Display
- * names are joined client-side from the employee directory the web already
- * holds; frames carry identifiers only. Client leaf.
- */
-
 import { CircleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo } from "react";
 
-import { useGetCurrentEmployee } from "@workpulse/api-client";
+import { useGetCurrentEmployee } from "@workpulse/api-client/employees";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -31,7 +23,6 @@ import { LiveCounts } from "./LiveCounts";
 import { LiveStatusBanner } from "./LiveStatusBanner";
 import { PresenceTable } from "./PresenceTable";
 
-/** One page of the directory; employees beyond it fall back to short ids. */
 export const DIRECTORY_PAGE_SIZE = 100;
 
 export function CommandCenter({ socketFactory }: { socketFactory?: SocketFactory } = {}) {
@@ -42,8 +33,6 @@ export function CommandCenter({ socketFactory }: { socketFactory?: SocketFactory
   const allowed = COMMAND_CENTER_ROLES.includes(user.role);
 
   useEffect(() => {
-    // Direct visits by non-allowed roles never render the wall; the API
-    // policy stays the authority and would 403 anyway.
     if (!allowed) {
       router.replace("/dashboard");
     }
@@ -51,8 +40,6 @@ export function CommandCenter({ socketFactory }: { socketFactory?: SocketFactory
 
   const boardQuery = useRealtimeBoard(allowed);
   const employeesQuery = useEmployees({ page_size: DIRECTORY_PAGE_SIZE });
-  // Managers list direct reports only, but the board also covers self — merge
-  // the linked employee so the manager's own row can resolve a name.
   const meQuery = useGetCurrentEmployee({
     query: { enabled: allowed && user.employee_id !== null },
   });
@@ -77,8 +64,6 @@ export function CommandCenter({ socketFactory }: { socketFactory?: SocketFactory
   );
 
   if (!allowed) {
-    // Session user is known, but this role is being redirected — render the
-    // same quiet notice as the users page while the replace is in flight.
     return (
       <div className="flex items-center justify-center gap-2 px-6 py-10 text-sm text-muted-foreground">
         <Spinner className="size-4" />
@@ -101,13 +86,9 @@ export function CommandCenter({ socketFactory }: { socketFactory?: SocketFactory
       ) : boardQuery.isError ? (
         <Alert variant="destructive">
           <CircleAlert aria-hidden="true" />
-          <AlertTitle>
-            {denied ? t("deniedTitle") : t("errorTitle")}
-          </AlertTitle>
+          <AlertTitle>{denied ? t("deniedTitle") : t("errorTitle")}</AlertTitle>
           <AlertDescription>
-            <p>
-              {denied ? t("denied") : t("loadError")}
-            </p>
+            <p>{denied ? t("denied") : t("loadError")}</p>
             {!denied ? (
               <Button
                 variant="outline"

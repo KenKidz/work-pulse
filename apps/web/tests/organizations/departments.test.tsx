@@ -1,8 +1,3 @@
-/**
- * Departments feature tests (AC9) — the generated api-client layer is mocked;
- * hooks, error mapping, table states and the form dialog are the real thing.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -14,7 +9,7 @@ import {
   useListDepartments,
   useRestoreDepartment,
   useUpdateDepartment,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/organizations";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { toast } from "sonner";
 
@@ -37,7 +32,7 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/organizations", () => ({
   getListDepartmentsQueryKey: () => ["/api/v1/departments"],
   getListPositionsQueryKey: () => ["/api/v1/positions"],
   getListLocationsQueryKey: () => ["/api/v1/locations"],
@@ -91,7 +86,6 @@ type MutationOptionsLike = {
   };
 };
 
-/** Wire a mocked generated mutation hook to a controllable mutateAsync fn. */
 function wireMutation(hook: unknown, mutateAsync: MutateFn) {
   const impl = (options?: MutationOptionsLike) => {
     async function run(variables: unknown, rethrow: boolean) {
@@ -249,7 +243,6 @@ describe("DepartmentsTable", () => {
       await screen.findByText("This name is already used by another department."),
     ).toBeInTheDocument();
     expect(toast.error).toHaveBeenCalledWith("This name is already used by another department.");
-    // The dialog stays open so the user can fix the name.
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 

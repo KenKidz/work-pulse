@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Self-service password change dialog — calls `PUT /api/v1/auth/password`.
- * Requires the current password, enforces the pinned 10..128 character bounds
- * and confirmation match client-side (the server remains the authority), and on
- * success revokes all sessions and routes back to `/login`. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useState } from "react";

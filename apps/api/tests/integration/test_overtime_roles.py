@@ -1,14 +1,3 @@
-"""Overtime role matrix at the HTTP edge (T5, `.ai/features/overtime.md`).
-
-Requesting/viewing/withdrawing are own-only; approving is the manager step
-(manager team scope, hr/admin/super_admin), verifying is the HR step
-(hr/admin/super_admin only). An out-of-scope request is a `404` (existence is
-not leaked); a visible request with a forbidden transition is a `403`.
-Self-decision is always a `403`, whatever the decider's role. Reject uses the
-manager-step gate from `requested` and the HR-step gate from
-`manager_approved`/`hr_verified`.
-"""
-
 from datetime import UTC, date, datetime
 from uuid import UUID
 
@@ -148,7 +137,7 @@ async def test_employee_and_finance_have_no_decide_capability(
 
     async with client_factory(identity(role=Role.EMPLOYEE)) as employee:
         detail = await employee.get(f"/api/v1/overtime/requests/{request_id}")
-    assert detail.json()["status"] == "requested"  # denied transitions changed nothing
+    assert detail.json()["status"] == "requested"
 
 
 @pytest.mark.parametrize("role", [Role.HR, Role.ADMIN, Role.SUPER_ADMIN])
@@ -174,8 +163,6 @@ async def test_self_decision_is_forbidden_for_every_decider_role(
     _assert_error(approve, 403, "forbidden")
     _assert_error(reject, 403, "forbidden")
 
-    # A non-requester HR verifies, then the requester's HR account may not
-    # verify (or reject) their own row at the HR step either.
     async with client_factory(identity(role=Role.HR, employee_id=HR_EMPLOYEE)) as hr:
         assert (
             await hr.post(f"/api/v1/overtime/requests/{request_id}/approve", json={})
@@ -287,9 +274,7 @@ async def test_reject_role_gate_depends_on_the_source_state(
             f"/api/v1/overtime/requests/{from_manager_approved}/reject", json={}
         )
 
-    _assert_error(
-        manager_reject, 403, "forbidden"
-    )  # manager step cannot reject at HR step
+    _assert_error(manager_reject, 403, "forbidden")
 
     async with client_factory(identity(role=Role.HR, employee_id=HR_EMPLOYEE)) as hr:
         rejected = await hr.post(

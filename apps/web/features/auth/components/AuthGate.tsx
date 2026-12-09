@@ -1,14 +1,6 @@
 "use client";
 
-/**
- * Client gate for the authenticated area (`app/(dashboard)`). Resolves the
- * session once via `useCurrentUser`: pending → quiet full-height spinner,
- * 401 → redirect to `/login`, resolved → render children with the user in
- * context. Shell navigation (`features/shell/`) reads the role from here so
- * admin-only destinations stay hidden for everyone else. Client leaf.
- */
-
-import { logout } from "@workpulse/api-client";
+import { logout } from "@workpulse/api-client/auth";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { CircleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -27,7 +19,6 @@ type AuthState = { user: User };
 
 const AuthContext = createContext<AuthState | null>(null);
 
-/** The resolved session user inside `(dashboard)`; throws outside the gate. */
 export function useAuth(): AuthState {
   const context = useContext(AuthContext);
   if (context === null) {
@@ -44,24 +35,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const query = useCurrentUser();
   const user = query.data?.status === 200 ? query.data.data : null;
 
-  // Only a real 401 means the session is invalid — transient 5xx/429/network
-  // failures must keep the session intact and let the user retry.
   const isUnauthenticated =
     query.isError && query.error instanceof ApiError && query.error.status === 401;
 
   useEffect(() => {
     if (!isUnauthenticated) return;
     let active = true;
-    // A missing/expired/revoked session — the cookie guard (proxy.ts) only
-    // sees presence, so a stale cookie would otherwise loop /login →
-    // /dashboard → 401 forever. The idempotent logout clears the cookie
-    // server-side first; a network failure still lands on `/login`.
     void (async () => {
       try {
         await logout();
-      } catch {
-        // The API is unreachable — the redirect below still ends the loop.
-      }
+      } catch {}
       if (active) {
         router.replace("/login");
         router.refresh();
@@ -74,7 +57,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (query.isPending) {
     return (
-      // The Spinner carries its own role="status"; the text explains it.
       <div className="flex min-h-dvh flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
         <Spinner className="size-4" />
         <p>{t("checkingSession")}</p>
@@ -104,7 +86,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   if (user === null) {
-    // Redirect in flight — render nothing so no protected chrome flashes.
     return null;
   }
 

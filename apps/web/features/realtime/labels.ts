@@ -1,9 +1,3 @@
-/**
- * Presence status tones for the wall. Human-facing labels live in the
- * `realtime.status` / `realtime.activity` message namespaces; wire values
- * never reach the DOM (workpulse-ui §6).
- */
-
 import type { ComponentProps } from "react";
 
 import type { Badge } from "@/components/ui/badge";

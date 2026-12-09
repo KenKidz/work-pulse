@@ -1,5 +1,3 @@
-"""AC7 — tenant isolation: B touching A's employee is always `404`, never `403`."""
-
 from tests.integration.conftest import (
     TENANT_B,
     ClientFactory,
@@ -43,7 +41,7 @@ async def test_tenant_b_cannot_touch_tenant_a_employee(
     for response in responses:
         assert response.status_code == 404
         assert response.json()["error"]["code"] == "employee_not_found"
-    assert listed.json()["page"]["total_items"] == 0  # B sees only its own tenant
+    assert listed.json()["page"]["total_items"] == 0
 
 
 async def test_tenant_b_cannot_reference_tenant_a_rows(
@@ -68,7 +66,6 @@ async def test_tenant_b_cannot_reference_tenant_a_rows(
             json=employee_payload(own_refs, manager_id=foreign_manager["id"]),
         )
 
-    # Cross-tenant references surface as not-found / invalid — never 403.
     assert foreign_department.status_code == 404
     assert foreign_department.json()["error"]["code"] == "department_not_found"
     assert foreign_manager_response.status_code == 400
@@ -89,5 +86,5 @@ async def test_employee_email_uniqueness_is_per_tenant(
         refs_b = await create_org_refs(tenant_b)
         second = await tenant_b.post("/api/v1/employees", json=employee_payload(refs_b))
 
-    assert second.status_code == 201  # same email, different tenant
+    assert second.status_code == 201
     assert second.json()["employee_code"] == "EMP-00001"

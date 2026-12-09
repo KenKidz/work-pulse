@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Attach/update one employee-skill row. Create picks from the **active**
- * catalog (archived rows never appear, pinned `409 skill_archived` is the
- * server backstop); edit keeps the skill fixed and replaces proficiency and
- * note in place. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -55,9 +48,7 @@ type EmployeeSkillFormDialogProps = {
   onOpenChange: (open: boolean) => void;
   employeeId: string;
   employeeName: string;
-  /** Active catalog rows only — archived skills cannot be newly attached. */
   skills: Skill[];
-  /** `null` = attach; a row = update proficiency/note. */
   employeeSkill: EmployeeSkill | null;
 };
 

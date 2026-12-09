@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Add a per-run, per-employee bonus. Bonuses are inputs, not immediate pay:
- * the dialog states that a recalculation is needed, and the mutation toast
- * repeats it. Only employees with a payslip in the run are offered, matching
- * the API's `payroll_employee_not_in_run` guard. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -55,7 +48,6 @@ type BonusDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   runId: string;
-  /** The run's payslips: the employee options the API will accept. */
   payslips: Payslip[];
   currency: string | null;
   directory: ReadonlyMap<string, string>;

@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * Signed-in identity in the dashboard header: an initials avatar that opens
- * the account menu — who you are, and how to leave. The trigger is the same
- * 44px ghost control as the theme toggle and the mobile hamburger, so the
- * right cluster stays optically uniform at every breakpoint. Logout deletes
- * the session row and clears the cookie; the hook then clears the query cache
- * and routes to `/login`. Client leaf.
- */
-
 import { KeyRound, LogOut } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -72,9 +63,6 @@ export function UserMenu() {
             <DropdownMenuItem
               variant="destructive"
               disabled={signOut.isPending}
-              // `mutate`, not `mutateAsync`: a failed logout is reported by the
-              // hook's onError toast and must not escape as an unhandled
-              // rejection.
               onSelect={() => signOut.mutate()}
             >
               <LogOut aria-hidden="true" />
@@ -84,10 +72,7 @@ export function UserMenu() {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <ChangePasswordDialog
-        open={changePasswordOpen}
-        onOpenChange={setChangePasswordOpen}
-      />
+      <ChangePasswordDialog open={changePasswordOpen} onOpenChange={setChangePasswordOpen} />
     </>
   );
 }

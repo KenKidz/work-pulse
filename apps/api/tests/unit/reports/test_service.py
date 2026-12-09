@@ -1,20 +1,3 @@
-"""T5 — report query orchestration and metric math (pure unit tests).
-
-Pinned from `.ai/features/analytics-reports.md` business rules 9–12 and the
-acceptance criteria:
-
-- derived ratios round half-even at their declared scale and zero
-  denominators are `0`, never a division error;
-- policy denies Employee-role callers, and a manager query carries exactly the
-  self + direct-reports scope (empty for an unlinked manager, never None);
-- labels resolve through the read-only port, with `Unknown` for missing keys;
-- `group_by` validation rejects duplicates, unknown dimensions, the leave-only
-  dimension on other reports, and ranges over 24 months.
-
-No ClickHouse or Postgres is involved: the repository and both ports are
-structural fakes.
-"""
-
 from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
@@ -46,8 +29,6 @@ LOCATION = UUID("00000000-0000-4000-8000-0000000000f1")
 
 
 class FakeRepository:
-    """Structural `ReportsRepository` fake recording the last query."""
-
     def __init__(
         self,
         *,
@@ -182,7 +163,6 @@ async def test_overtime_metrics_and_labels() -> None:
     assert row.groups[0].label == "Engineering"
     assert row.groups[1].label == "HQ"
     assert row.groups[2].label == "1–<3 years"
-    # 5.00 / 3 = 1.666…, half-even at 2dp.
     assert row.hours_per_employee == Decimal("1.67")
     assert row.verified_hours == Decimal("5.00")
     assert report.group_by == [
@@ -193,7 +173,6 @@ async def test_overtime_metrics_and_labels() -> None:
     assert report.model_dump(by_alias=True)["from"] == date(2026, 1, 1)
     assert report.model_dump(by_alias=True)["to"] == date(2026, 6, 30)
 
-    # ADR 0019 decision 9: fixed-scale decimal strings on the wire.
     wire = report.model_dump(by_alias=True, mode="json")
     assert wire["rows"][0]["verified_hours"] == "5.00"
     assert wire["rows"][0]["hours_per_employee"] == "1.67"
@@ -256,8 +235,8 @@ async def test_attendance_ratios_round_half_even() -> None:
     )
     report = await _service(repo).attendance(_admin(), _params())
     [row] = report.rows
-    assert row.late_rate == Decimal("0.3333")  # 1/3, 4dp
-    assert row.avg_minutes_late == Decimal("10.0")  # 10/1, 1dp
+    assert row.late_rate == Decimal("0.3333")
+    assert row.avg_minutes_late == Decimal("10.0")
     assert row.worked_minutes == 910
 
 
@@ -370,7 +349,6 @@ def test_interval_and_dimensions_are_parsed_in_order() -> None:
 def test_invalid_ranges_and_groupings_are_rejected() -> None:
     with pytest.raises(ValidationError):
         _params(**{"from": date(2026, 6, 1), "to": date(2026, 5, 1)})
-    # Exactly 24 calendar months is allowed; a day beyond is rejected.
     assert _params(**{"from": date(2026, 1, 1), "to": date(2028, 1, 1)})
     with pytest.raises(ValidationError):
         _params(**{"from": date(2026, 1, 1), "to": date(2028, 1, 2)})
@@ -380,8 +358,6 @@ def test_invalid_ranges_and_groupings_are_rejected() -> None:
         _params(group_by="department,unknown")
     with pytest.raises(ValidationError):
         _params(group_by="department,location,position,seniority")
-    # leave_type is leave-only (PO Decision 8).
     with pytest.raises(ValidationError):
         _params(group_by="leave_type")
-    # ... and valid on the leave report.
     assert _leave_params(group_by="leave_type").dimensions == ("leave_type",)

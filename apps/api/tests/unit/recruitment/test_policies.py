@@ -1,5 +1,3 @@
-"""Unit tests for the Recruitment role matrix (`.ai/security.md`, T2)."""
-
 import pytest
 
 from app.domains.recruitment.exceptions import RecruitmentDeniedError

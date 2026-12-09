@@ -1,11 +1,3 @@
-"""AC10 — the session → `employee_id` consumer regression (the T5 swap).
-
-A user linked to employee E must get E from `/employees/me`, and check-in must
-open E's record — the identity carries the employee link, never the acting user
-id. A user without a link fails closed (`404 employee_not_found`) on both
-employee-scoped flows, never a server error (pinned).
-"""
-
 from tests.integration.conftest import (
     ClientFactory,
     create_org_refs,
@@ -52,7 +44,6 @@ async def test_linked_user_resolves_employee_me_and_check_in(
         assert check_in.status_code == 201
         assert check_in.json()["employee_id"] == employee["id"]
 
-        # Self-scope sees exactly E's open record.
         records = (await worker.get("/api/v1/attendance/records")).json()
         assert [item["employee_id"] for item in records["items"]] == [employee["id"]]
 

@@ -1,1 +1,0 @@
-"""WorkPulse API application package."""

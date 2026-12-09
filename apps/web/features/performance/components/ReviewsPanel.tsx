@@ -1,19 +1,5 @@
 "use client";
 
-/**
- * Reviews tab — three surfaces in one place:
- *
- * - the author/management workspace (filters, create, draft edit, complete,
- *   cancel) and the subject's read-only "My reviews" (the API narrows to
- *   completed; the surface filters defensively too);
- * - "Feedback requested", the nominated provider's `feedback_for_me` worklist,
- *   with one immutable submission per review;
- * - the detail dialog, which appends feedback only for a viewer with standing
- *   who is not the subject — the employee's tree never contains peer text.
- *
- * Client leaf.
- */
-
 import { CircleAlert, ClipboardCheck } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -90,15 +76,11 @@ export function ReviewsPanel() {
   );
 
   const rawReviews = reviewsQuery.data?.status === 200 ? reviewsQuery.data.data.items : [];
-  // The API already narrows a subject to completed rows; filtering here keeps
-  // a draft out of the employee's tree even if a payload ever regresses.
   const reviews = canViewTeam
     ? rawReviews
     : rawReviews.filter((review) => review.status === "completed");
   const pageInfo = reviewsQuery.data?.status === 200 ? reviewsQuery.data.data.page : null;
   const filtersActive = params.status !== undefined || params.employee_id !== undefined;
-  // `PageParams` clamps a requested page up to 1 but not down to the last
-  // page: a mutation that empties page 2 leaves it out of range.
   const pageOutOfRange = pageInfo !== null && pageInfo.page > Math.max(pageInfo.total_pages, 1);
 
   const worklistItems =
@@ -119,7 +101,6 @@ export function ReviewsPanel() {
     );
   }
 
-  /** Unique per row: one employee can have several ad-hoc reviews. */
   function reviewLabel(review: Review): string {
     const name = employeeName(review);
     return review.period === null || review.period === undefined

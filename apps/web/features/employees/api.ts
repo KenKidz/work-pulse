@@ -1,17 +1,9 @@
-/**
- * Query-cache keys and invalidation helpers for the employees feature.
- *
- * The generated client keys queries by URL (`getListEmployeesQueryKey()` →
- * `["/api/v1/employees", params]`), so mutations invalidate by the URL prefix
- * and every parameter variation refreshes.
- */
-
 import type { QueryClient } from "@tanstack/react-query";
 import {
   getGetEmployeeQueryKey,
   getListEmployeesQueryKey,
   getListEmploymentsQueryKey,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/employees";
 
 import { employeeDirectoryQueryKey } from "./hooks/use-employee-directory";
 
@@ -42,7 +34,6 @@ export function invalidateEmployments(queryClient: QueryClient, id: string): Pro
   return queryClient.invalidateQueries({ queryKey: employmentsQueryKey(id) });
 }
 
-/** A transfer/termination touches the detail, the history and every list. */
 export async function invalidateEmployeeAggregates(
   queryClient: QueryClient,
   id: string,

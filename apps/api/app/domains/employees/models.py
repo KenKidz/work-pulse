@@ -1,18 +1,3 @@
-"""SQLAlchemy models for the Employees domain.
-
-`employees` holds the aggregate plus the denormalized *current* assignment
-refs (`department_id`/`position_id`/`location_id`, `manager_id`) used for list
-filters and reads; the append-only history lives in `employments` as half-open
-`[effective_from, effective_to)` periods (`effective_to IS NULL` = open).
-
-Uniqueness is per tenant: case-insensitive `email` (functional unique index)
-and `employee_code`, across ALL rows (terminated employees keep theirs — no
-re-hire in Phase 1). `employments` allows at most one open period per employee
-(partial unique index) — the DB backstop behind close+append transfers.
-Archived organization rows are a *service* rule (archiving is soft): there is
-deliberately no DB constraint tying assignment refs to non-archived rows.
-"""
-
 from datetime import date, datetime
 from uuid import UUID
 
@@ -36,8 +21,6 @@ from app.infrastructure.postgres.base import Base
 class Employee(Base):
     __tablename__ = "employees"
     __table_args__ = (
-        # Case-insensitive per-tenant email uniqueness: a functional unique
-        # index so the DB backstops the service's `lower()` pre-check exactly.
         Index(
             "uq_employees_tenant_email_lower",
             "tenant_id",
@@ -86,21 +69,12 @@ class Employee(Base):
 
 
 class Employment(Base):
-    """One employment period — rows are appended, never rewritten.
-
-    The only mutation ever applied to a period is closing it (setting
-    `effective_to`); the transfer use case appends a new open period instead
-    of rewriting the old one (PO Decision #1, ADR 0008).
-    """
-
     __tablename__ = "employments"
     __table_args__ = (
         CheckConstraint(
             "effective_to IS NULL OR effective_to >= effective_from",
             name="period_valid",
         ),
-        # At most one open period per employee — the DB backstop behind the
-        # transfer/termination close+append flow (no two periods may overlap).
         Index(
             "uq_employments_open_per_employee",
             "tenant_id",

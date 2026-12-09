@@ -1,21 +1,3 @@
-"""Wire contracts for the Leave domain (pinned by T1, `.ai/features/leave.md`).
-
-These read shapes are the vocabulary of the repository protocols and the API
-response models. `LeaveRequest.status` and `LeaveType.code` serialize as the
-pinned lowercase strings; `LeaveBalance.remaining_days` is derived so the
-never-negative invariant has one expression.
-
-`reason` and `decision_note` are returned as stored (the service applies the
-visibility rule) but must never be logged or emitted in events/audit values
-(`.ai/security.md`).
-
-Writes (`LeaveRequestCreate`, `LeaveDecision`) reject unknown fields
-(`extra="forbid"`) — the same trust posture as the attendance inputs: there is
-no client-supplied employee id or timestamp. `end_date < start_date` is a
-schema `422` (the pinned edge case allows schema or service rejection), while
-`days` and every balance/date rule live in the service.
-"""
-
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Self
@@ -46,8 +28,6 @@ class LeaveTypeCode(StrEnum):
 
 
 class LeaveType(BaseModel):
-    """Seeded leave type — the pinned wire shape (four fields, no defaults)."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -89,13 +69,10 @@ class LeaveBalance(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def remaining_days(self) -> int:
-        """Entitlement minus usage — never negative (DB-checked)."""
         return self.entitlement_days - self.used_days
 
 
 class LeaveRequestCreate(BaseModel):
-    """Submit a request — always for the caller's linked employee."""
-
     model_config = ConfigDict(extra="forbid")
 
     leave_type_id: UUID
@@ -111,8 +88,6 @@ class LeaveRequestCreate(BaseModel):
 
 
 class LeaveDecision(BaseModel):
-    """Optional decision note — 1..500 characters when provided (PII)."""
-
     model_config = ConfigDict(extra="forbid")
 
     decision_note: str | None = Field(default=None, min_length=1, max_length=500)

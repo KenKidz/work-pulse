@@ -1,5 +1,3 @@
-"""Postgres implementation of the `AuditWriter` port — insert-only."""
-
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
@@ -8,11 +6,6 @@ from app.shared.audit import AuditEntryCreate
 
 
 class PostgresAuditWriter:
-    """Writes audit entries inside the request's session/transaction.
-
-    Append-only by construction: this class exposes no update or delete.
-    """
-
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 

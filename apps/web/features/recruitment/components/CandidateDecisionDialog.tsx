@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Reject / withdraw confirmation for a candidate. Both side exits are terminal
- * and record an optional note (PII — visible to HR only, never in events); the
- * server's pinned `409 candidate_not_open` renders in place when the row moved
- * underneath the dialog. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";

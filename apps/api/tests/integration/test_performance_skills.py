@@ -1,19 +1,3 @@
-"""HTTP integration tests for the performance skill catalog and employee skills
-(T7).
-
-Every test drives the real router, `SkillService` and PostgreSQL adapter through
-the shared session. The router clock is injected (`performance_api._now`), so
-timestamps never depend on wall time.
-
-Covered here (`.ai/features/performance.md` → T7, acceptance criteria 6–8):
-catalog create/rename/archive/restore with no-op repeats, name uniqueness across
-archived rows (`409 skill_name_taken`), attaching an archived skill (`409
-skill_archived`), duplicate attach (`409 employee_skill_exists`), `q` +
-`include_archived` listings, employee-skill update/remove, role denials
-(Employee catalog `403`, Finance record `403`), foreign ids as `404`, tenant
-isolation, and exactly one audit entry per mutation.
-"""
-
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
@@ -209,7 +193,6 @@ async def test_catalog_and_employee_skill_hop(
             json={"name": "Python 3", "description": PII_SKILL_DESCRIPTION},
         )
         archived = await hr.post(f"/api/v1/performance/skills/{skill_id}/archive")
-        # Uniqueness spans archived rows: the same name is still taken.
         duplicate = await _create_skill(hr, name="Python 3")
         archived_attach = await _record_skill(
             hr, ACTOR, skill_id=skill_id, proficiency=4
@@ -346,7 +329,6 @@ async def test_skill_roles_and_tenant_isolation(
     assert can_record_report.status_code == 201
 
     async with client_factory(_employee()) as employee:
-        # AC 6: the employee themself attaches an active catalog skill.
         self_attach = await _record_skill(
             employee, ACTOR, skill_id=second_skill_id, proficiency=3
         )

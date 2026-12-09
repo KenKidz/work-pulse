@@ -1,16 +1,3 @@
-"""Wire-shape and pinned-error tests for the Documents domain (T1).
-
-The contract under test is `.ai/features/employee-documents.md` (`## API
-contract`): exact request/response fields, the category enum, the title/size/
-filename bounds, the at-least-one PATCH rule, and the stable error-code ↔
-status pairs. Deleted rows never serialize — there is no `deleted_at` field.
-
-The MIME allowlist and the 20 MB cap are deliberately **not** schema-rejected:
-the service checks them so violations carry the pinned
-`document_type_not_allowed` / `document_too_large` codes instead of the
-generic `validation_error` (T4).
-"""
-
 from datetime import UTC, date, datetime
 from uuid import UUID
 
@@ -71,7 +58,6 @@ def _document(**overrides: object) -> Document:
 
 
 def test_upload_protocol_constants_are_pinned() -> None:
-    """The cap is 20 MB and the MIME allowlist is exactly the three types."""
     assert MAX_DOCUMENT_SIZE_BYTES == 20 * 1024 * 1024
     assert ALLOWED_DOCUMENT_CONTENT_TYPES == {
         "application/pdf",
@@ -97,11 +83,6 @@ def test_upload_claim_requires_a_positive_size(size_bytes: int) -> None:
 
 
 def test_upload_claim_defers_allowlist_and_cap_to_the_service() -> None:
-    """Disallowed claims reach the service, which raises the pinned 422 code.
-
-    A schema-level `Literal`/`le=` would pre-empt the service with the generic
-    `validation_error` code and break the pinned contract.
-    """
     claim = DocumentUploadCreate(
         content_type="text/html", size_bytes=MAX_DOCUMENT_SIZE_BYTES + 1
     )
@@ -109,7 +90,6 @@ def test_upload_claim_defers_allowlist_and_cap_to_the_service() -> None:
     assert claim.content_type == "text/html"
     assert claim.size_bytes == MAX_DOCUMENT_SIZE_BYTES + 1
 
-    # The pinned bounds still appear in the generated contract.
     schema = DocumentUploadCreate.model_json_schema()["properties"]
     assert schema["content_type"]["enum"] == sorted(ALLOWED_DOCUMENT_CONTENT_TYPES)
     assert schema["size_bytes"]["maximum"] == MAX_DOCUMENT_SIZE_BYTES
@@ -138,7 +118,6 @@ def test_confirm_requires_upload_id_title_and_category() -> None:
 
 
 def test_confirm_does_not_accept_a_client_filename() -> None:
-    """The filename comes from the staged object's metadata (ADR 0022)."""
     with pytest.raises(ValidationError):
         DocumentCreate.model_validate(
             {
@@ -174,7 +153,6 @@ def test_title_at_the_upper_bound_is_accepted() -> None:
 
 @pytest.mark.parametrize("title", ["a\x00b", "\x00"])
 def test_title_rejects_nul_characters(title: str) -> None:
-    """Postgres text cannot store NUL; the wire boundary rejects it first."""
     with pytest.raises(ValidationError):
         DocumentCreate(
             upload_id=UPLOAD_ID,

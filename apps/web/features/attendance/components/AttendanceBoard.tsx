@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * The attendance board — check-in/out and the day's numbers in the main
- * column, the activity rail beside them, then the auditable records and the
- * shift definitions. One explicit date keys the board and the records; names
- * are joined from the directory because the board contract carries ids only.
- * Client leaf: queries + mutations coordinate through the Query cache.
- */
-
 import { ArrowRight, CircleAlert, Info } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -40,7 +32,6 @@ import { ShiftsPanel } from "./ShiftsPanel";
 import { todayISO } from "./dates";
 import { ATTENDANCE_BOARD_ROLES, SHIFT_MANAGE_ROLES } from "../policies";
 
-/** Read-only accounts still see the day's numbers and the auditable records. */
 function ReadOnlyNotice() {
   const t = useTranslations("attendance");
   return (
@@ -97,7 +88,6 @@ export function AttendanceBoard() {
   const canReadBoard = ATTENDANCE_BOARD_ROLES.includes(user.role);
   const canManageShifts = SHIFT_MANAGE_ROLES.includes(user.role);
   const canCheckIn = user.employee_id !== null;
-  // The board date is explicit — never rely on the server's UTC default.
   const [date, setDate] = useState(todayISO());
   const boardParams = { date };
 
@@ -106,10 +96,6 @@ export function AttendanceBoard() {
   const meResponse = meQuery.data;
   const me = canCheckIn && meResponse && meResponse.status === 200 ? meResponse.data : null;
   const meId = me?.id ?? null;
-  // The actor's own newest records decide the panel state: an open record is
-  // open on any workday (past midnight, other timezone), so this query is not
-  // scoped to the selected date and never competes with the whole company's
-  // rows for a page slot. Unlinked accounts do not fire it at all.
   const ownRecordsQuery = useAttendanceRecords(
     { employee_id: meId ?? undefined, page: 1, page_size: 5 },
     canCheckIn && meId !== null,
@@ -262,7 +248,6 @@ export function AttendanceBoard() {
             {t("recordsDescription")}
           </p>
         </div>
-        {/* Changing the day remounts the table with that day's date range. */}
         <AttendanceRecordsTable
           key={date}
           directory={directory}

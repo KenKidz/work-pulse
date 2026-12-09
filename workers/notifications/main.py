@@ -1,16 +1,3 @@
-"""Notification consumer entry point — `python -m workers.notifications.main`.
-
-Runs inside the `apps/api` uv environment (`make dev-notifications`), reading
-the same settings/`.env` as the API. Each message opens a fresh database session
-that carries the read-only recipient directory and the delivery service; the
-Kafka offset commits only after every delivery reaches a terminal state (ADR
-0015 decision 3). SIGINT/SIGTERM ask the consumer to stop gracefully: the
-in-flight message finishes, everything else stays unconsumed for the next run.
-Broker, database and provider hiccups are the loop's to handle (ids-only log +
-backoff); only configuration errors exit loudly for a supervisor to act on —
-restart policy is Phase 8's.
-"""
-
 import asyncio
 import signal
 from collections.abc import AsyncIterator
@@ -46,11 +33,6 @@ async def _run() -> None:
     configure_telemetry(settings)
 
     session_factory = get_session_factory()
-    # Provider identities are built once: both SDKs are stateless wrappers and
-    # an unset credential is a per-delivery `skipped(not_configured)`, never a
-    # startup failure (ADR 0015 decision 5). One breaker per provider is also
-    # process-wide, so a dead provider is learned once and every later delivery
-    # fails fast into its bounded-retry policy (Phase 7, ADR 0025).
     email_sender = ResendEmailSender(
         api_key=settings.resend_api_key,
         from_address=settings.resend_from_address,
@@ -64,7 +46,6 @@ async def _run() -> None:
 
     @asynccontextmanager
     async def unit() -> AsyncIterator[NotificationUnit]:
-        """One message's session: directory reads + delivery service, scoped."""
         async with session_factory() as session:
             yield NotificationUnit(
                 directory=PostgresRecipientDirectory(session),
@@ -84,9 +65,6 @@ async def _run() -> None:
         settings.kafka_events_topic,
         bootstrap_servers=settings.kafka_bootstrap_servers,
         group_id=settings.notifications_consumer_group,
-        # Notifications describe "what changed now": a first start lands at the
-        # topic tip, never a history replay. Offsets advance manually, only
-        # after a message's deliveries are terminal (ADR 0015 decision 3).
         auto_offset_reset="latest",
         enable_auto_commit=False,
     )
@@ -107,9 +85,6 @@ async def _run() -> None:
     run_task = asyncio.create_task(consumer.run())
     started_task = asyncio.create_task(consumer.started.wait())
     try:
-        # Readiness is the first completed fetch round — group joined, the
-        # `latest` position pinned — never a sleep (ADR 0013 decision 4). A
-        # stop arriving first simply skips the line.
         await asyncio.wait(
             {run_task, started_task}, return_when=asyncio.FIRST_COMPLETED
         )

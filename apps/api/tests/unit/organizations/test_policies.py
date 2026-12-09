@@ -1,5 +1,3 @@
-"""Unit tests for the organizations policies (`.ai/security.md` matrix)."""
-
 from uuid import UUID
 
 import pytest
@@ -18,12 +16,12 @@ def make_identity(role: Role) -> Identity:
 
 @pytest.mark.parametrize("role", list(Role))
 def test_read_allowed_for_every_valid_role(role: Role) -> None:
-    ensure_can_read(make_identity(role))  # must not raise
+    ensure_can_read(make_identity(role))
 
 
 @pytest.mark.parametrize("role", [Role.HR, Role.ADMIN, Role.SUPER_ADMIN])
 def test_manage_allowed_for_hr_admin_super_admin(role: Role) -> None:
-    ensure_can_manage(make_identity(role))  # must not raise
+    ensure_can_manage(make_identity(role))
 
 
 @pytest.mark.parametrize("role", [Role.EMPLOYEE, Role.MANAGER, Role.FINANCE])

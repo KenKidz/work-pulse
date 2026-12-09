@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * Create/edit dialog for a goal — RHF + zod against the pinned
- * `GoalCreate`/`GoalUpdate` shapes. A goal is always created as `draft` and
- * activated separately. The subject can be chosen only on create and only by a
- * role with team/tenant standing; editing never moves a goal between people.
- * A failed save keeps the dialog and the user's input, with the mapped server
- * sentence at the root. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -58,7 +49,6 @@ import type { Goal } from "../types";
 type GoalFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `null` = create mode; a goal = edit (draft/active only). */
   goal: Goal | null;
 };
 

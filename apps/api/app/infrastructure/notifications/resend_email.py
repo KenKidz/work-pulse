@@ -1,23 +1,3 @@
-"""Resend email sender — the `EmailSender` port over the official SDK (T4).
-
-ADR 0015 decisions 5/7: one env-configured Resend identity, an idempotency
-key equal to the delivery id (a crash-window retry collapses at the provider),
-and the recipient's **account** address (`users.email`, never
-`employees.email`). The SDK is synchronous, so the call crosses
-`anyio.to_thread.run_sync`.
-
-The SDK reads its API key from the `resend.api_key` module global at request
-time; the production client sets it from the injected setting. Tests inject a
-fake SDK client, so providers are never called (`.ai/testing.md`). Missing key
-or from-address raises `NotConfiguredError` before any SDK work; a provider
-failure is translated to a payload-free `NotificationProviderError`.
-
-Every outbound send runs through the `resend` circuit breaker (Phase 7, ADR
-0025): once the breaker is open, `send` raises `CircuitOpenError` before any SDK
-or thread-pool work. The service's existing bounded-retry policy then fails the
-delivery fast instead of waiting on a dead provider.
-"""
-
 from functools import partial
 from typing import Any, Protocol, cast
 from uuid import UUID
@@ -33,33 +13,23 @@ from app.shared.circuit_breaker import CircuitBreaker, CircuitOpenError
 
 
 class ResendClient(Protocol):
-    """The one SDK call the adapter makes; injectable for unit tests."""
-
     def send(
         self, params: dict[str, Any], options: dict[str, Any] | None = None
-    ) -> object:
-        """Send one email through Resend; raise on provider failure."""
-        ...
+    ) -> object: ...
 
 
 class _ResendSdkClient:
-    """Production client: the official `resend` SDK (`Emails.send`)."""
-
     def __init__(self, api_key: str) -> None:
         self._api_key = api_key
 
     def send(
         self, params: dict[str, Any], options: dict[str, Any] | None = None
     ) -> object:
-        # `Emails.send` resolves the credential from this module global at
-        # request time; there is no per-client key in the SDK's public API.
         resend.api_key = self._api_key
         return resend.Emails.send(cast(Any, params), cast(Any, options))
 
 
 class ResendEmailSender:
-    """`EmailSender` over Resend (`POST /emails`, text body)."""
-
     def __init__(
         self,
         *,
@@ -83,9 +53,6 @@ class ResendEmailSender:
         api_key = self._api_key
         from_address = self._from_address
         if not api_key or not from_address:
-            # Terminal skip, never retried and never named in a log: the
-            # service maps this to `skipped(not_configured)`. Checked before
-            # the breaker: missing configuration is not dependency health.
             raise NotConfiguredError()
         client = self._client if self._client is not None else _ResendSdkClient(api_key)
 
@@ -101,8 +68,6 @@ class ResendEmailSender:
                 lambda: anyio.to_thread.run_sync(partial(client.send, params, options))
             )
         except CircuitOpenError:
-            # Fail fast into the service's bounded-retry policy; the error
-            # carries no provider payload and must not be re-wrapped.
             raise
         except Exception as exc:
             raise provider_error(

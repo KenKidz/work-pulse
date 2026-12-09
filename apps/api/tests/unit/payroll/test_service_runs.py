@@ -1,11 +1,3 @@
-"""Unit tests for the payroll run lifecycle and calculation job (T6/T7).
-
-Runs entirely on the in-memory fakes: no database, broker or clock. Covers the
-pinned state machine, role gates, the overtime finalize flip, remaining/queued
-idempotency and the `no_salary` skip. The deterministic formula itself is
-pinned by `test_calculation.py`; these tests assert the application wiring.
-"""
-
 from datetime import date
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -126,9 +118,6 @@ def _service(
     return service(payroll_repo, audit, outbox, overtime, attendance, leave_days)
 
 
-# --- create ---------------------------------------------------------------
-
-
 async def test_create_run_requires_a_closed_month(
     payroll_repo: FakePayrollRepository,
     audit: RecordingAuditWriter,
@@ -174,9 +163,6 @@ async def test_second_open_run_for_a_period_conflicts(
         await svc.create_run(identity(), PayrollRunCreate(period=PERIOD), NOW)
 
 
-# --- finalize -------------------------------------------------------------
-
-
 async def test_finalize_requires_a_calculated_run(
     payroll_repo: FakePayrollRepository,
     audit: RecordingAuditWriter,
@@ -217,8 +203,6 @@ async def test_finalize_issues_payslips_and_flips_counted_overtime(
     assert overtime.included == {OVERTIME_ID}
     assert overtime.mark_calls == [(TENANT_A, (OVERTIME_ID,), run_id)]
 
-    # One run-level calculate event plus one issued event per payslip; no
-    # amounts anywhere in the payloads (`.ai/security.md`).
     assert [event["event_type"] for event in outbox.envelopes] == [
         "payroll.calculated",
         "payslip.issued",
@@ -284,9 +268,6 @@ async def test_unknown_or_foreign_run_is_not_found(
         await svc.recalculate_run(identity(tenant_id=TENANT_B), run.id, NOW)
 
 
-# --- recalculation and bonuses --------------------------------------------
-
-
 async def test_recalculate_requeues_and_replaces_provisional_payslips(
     payroll_repo: FakePayrollRepository,
     audit: RecordingAuditWriter,
@@ -321,7 +302,6 @@ async def test_recalculate_requeues_and_replaces_provisional_payslips(
     assert len(payslips) == 1
     assert payslips[0].bonuses == Decimal("50.00")
     assert recalculated.employee_count == 1
-    # Recalculation must not emit a second run-level calculate event.
     assert (
         len(
             [
@@ -379,9 +359,6 @@ async def test_bonus_requires_the_employee_to_be_in_the_run(
         )
 
 
-# --- calculation ----------------------------------------------------------
-
-
 async def test_no_salary_skip_is_listed_and_does_not_block_finalize(
     payroll_repo: FakePayrollRepository,
     audit: RecordingAuditWriter,
@@ -392,7 +369,7 @@ async def test_no_salary_skip_is_listed_and_does_not_block_finalize(
 ) -> None:
     svc = _service(payroll_repo, audit, outbox, overtime, attendance, leave_days)
     await _seed_inputs(svc, payroll_repo, employee_id=EMPLOYEE)
-    payroll_repo.add_employee(TENANT_A, OTHER)  # no salary record
+    payroll_repo.add_employee(TENANT_A, OTHER)
 
     run = await svc.create_run(identity(), PayrollRunCreate(period=PERIOD), NOW)
     calculated = await svc.calculate_run(run.id, NOW)
@@ -416,7 +393,7 @@ async def test_a_fully_skipped_run_still_calculates_and_finalizes(
     leave_days: FakeLeaveDaysPort,
 ) -> None:
     svc = _service(payroll_repo, audit, outbox, overtime, attendance, leave_days)
-    payroll_repo.add_employee(TENANT_A, OTHER)  # no salary record
+    payroll_repo.add_employee(TENANT_A, OTHER)
 
     run = await svc.create_run(identity(), PayrollRunCreate(period=PERIOD), NOW)
     calculated = await svc.calculate_run(run.id, NOW)

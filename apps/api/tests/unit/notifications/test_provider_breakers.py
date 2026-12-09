@@ -1,19 +1,3 @@
-"""T5 unit tests — notification provider circuit breakers (ADR 0025).
-
-The Resend and Slack adapters run every outbound call through their own
-breaker. These tests prove the pinned semantics end to end without a provider:
-
-- consecutive provider failures open the breaker at the threshold;
-- an open breaker raises `CircuitOpenError` before any SDK/thread-pool work;
-- after the cooldown, the single trial succeeds and closes the breaker;
-- through `NotificationService`, an open breaker fails fast into the existing
-  bounded-retry policy (3 attempts, terminal `failed`), leaves `last_error`
-  payload-free, and the consumer's work keeps processing subsequent messages.
-
-Everything uses fake clients, a fake clock and a recording sleeper — no
-network, no wall-clock waits (`.ai/testing.md`).
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
@@ -76,8 +60,6 @@ MESSAGE = RenderedMessage(
 
 
 class FakeClock:
-    """Monotonic clock driven explicitly by tests — no wall-clock sleeps."""
-
     def __init__(self, now: float = 100.0) -> None:
         self.now = now
 
@@ -89,8 +71,6 @@ class FakeClock:
 
 
 class FakeResendClient:
-    """Counts SDK calls; `error` is a settable always-raise hook."""
-
     def __init__(self, *, error: BaseException | None = None) -> None:
         self.error = error
         self.calls = 0
@@ -105,8 +85,6 @@ class FakeResendClient:
 
 
 class FakeSlackClient:
-    """Counts `chat.postMessage` calls; `error` is a settable raise hook."""
-
     def __init__(self, *, error: BaseException | None = None) -> None:
         self.error = error
         self.calls = 0
@@ -178,9 +156,6 @@ def _intent(*, event_id: str) -> NotificationIntent:
     )
 
 
-# --- adapter level --------------------------------------------------------
-
-
 async def test_email_breaker_opens_after_the_threshold_and_stops_provider_io() -> None:
     clock = FakeClock()
     breaker = _breaker("resend", clock, threshold=3)
@@ -205,7 +180,6 @@ async def test_email_breaker_opens_after_the_threshold_and_stops_provider_io() -
             idempotency_key=DELIVERY_ID,
         )
 
-    # No SDK call, no thread-pool work: the breaker rejected before the seam.
     assert client.calls == 3
 
 
@@ -254,7 +228,6 @@ async def test_email_breaker_trial_closes_after_the_cooldown() -> None:
 
 
 async def test_unconfigured_sender_skips_even_with_an_open_breaker() -> None:
-    """Missing configuration is not dependency health: no breaker I/O."""
     clock = FakeClock()
     breaker = _breaker("resend", clock, threshold=1)
 
@@ -279,9 +252,6 @@ async def test_unconfigured_sender_skips_even_with_an_open_breaker() -> None:
     assert breaker.state is BreakerState.OPEN
 
 
-# --- service level --------------------------------------------------------
-
-
 def _service(
     repo: FakeNotificationRepository,
     email_sender: ResendEmailSender,
@@ -300,14 +270,6 @@ def _service(
 
 
 async def test_open_breaker_fails_delivery_fast_into_bounded_retries() -> None:
-    """AC — provider down: fast terminal `failed`, loop keeps processing.
-
-    The first two provider attempts open the breaker; the third is rejected
-    before any I/O. `last_error` is payload-free, the other channel still
-    reaches its terminal skip, and a subsequent message is handled (and fails
-    fast) without a hang. After the provider recovers and the cooldown elapses,
-    the next message succeeds and the trial closes the breaker.
-    """
     clock = FakeClock()
     breaker = _breaker("resend", clock, threshold=2)
     client = FakeResendClient(
@@ -341,13 +303,11 @@ async def test_open_breaker_fails_delivery_fast_into_bounded_retries() -> None:
     ):
         assert secret not in email.last_error
 
-    # Two provider calls (the threshold); the third attempt failed fast.
     assert client.calls == 2
     assert sleeper.delays == [0.5, 1.0]
     assert outcomes[DeliveryChannel.SLACK].status is DeliveryStatus.SKIPPED
     assert breaker.state is BreakerState.OPEN
 
-    # The consumer keeps processing: the next message is terminal without I/O.
     second = await service.handle(
         _intent(event_id="evt_breaker_2"), RECIPIENT, MESSAGE, NOW
     )
@@ -359,7 +319,6 @@ async def test_open_breaker_fails_delivery_fast_into_bounded_retries() -> None:
     assert client.calls == 2
     assert sleeper.delays == [0.5, 1.0, 0.5, 1.0]
 
-    # Recovery: the half-open trial is a real send and closes the breaker.
     client.error = None
     clock.advance(30.0)
     third = await service.handle(

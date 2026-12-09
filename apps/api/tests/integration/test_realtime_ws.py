@@ -1,14 +1,3 @@
-"""WS handshake denial tests — a denied upgrade delivers zero application frames.
-
-`starlette.testclient.TestClient` drives the ASGI app (upgrades included) in
-its own portal loop. Both denial paths are deliberately pre-DB: a missing
-cookie short-circuits inside `get_socket_identity` before any query, and the
-role denial is injected through a dependency override — so the shared
-integration session's event loop is never entered (the fixture note in the
-T4 plan). A full in-process happy path would need a per-loop session override
-and is covered end-to-end by the e2e suite instead.
-"""
-
 import pytest
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect

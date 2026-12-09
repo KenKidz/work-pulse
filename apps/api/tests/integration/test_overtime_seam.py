@@ -1,20 +1,3 @@
-"""The ADR 0018 overtime seam: real adapter, guard and payroll integration (T6).
-
-`PostgresOvertimeHoursPort` is payroll's only window into overtime rows. These
-tests prove, against real PostgreSQL:
-
-1. `verified_hours` returns exactly the month's `hr_verified` rows, excluding
-   included ones and out-of-month rows;
-2. `mark_included` flips exactly those rows and stores the run handle;
-3. a second flip under a different `run_id` counts 0; a same-run replay is an
-   idempotent success (the at-most-one-finalized-run guard);
-4. with zero verified rows payroll's overtime term stays `0.00`;
-5. verified rows reach the timesheet's `overtime_hours` and finalize flips
-   them through the real service and real adapter;
-6. a row un-verified after calculation makes finalize roll back with
-   `PayrollRunStaleError` (ADR 0018 decision 4).
-"""
-
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -171,7 +154,7 @@ async def test_verified_hours_returns_only_the_months_verified_rows(
     await _add_overtime(
         session,
         UUID("00000000-0000-4000-8000-0000000000a3"),
-        work_date=date(2026, 10, 1),  # outside the period
+        work_date=date(2026, 10, 1),
     )
     await _add_overtime(
         session,
@@ -233,9 +216,7 @@ async def test_a_row_is_counted_by_at_most_one_finalized_run(
     row = (await port.verified_hours(TENANT_A, PERIOD))[0]
 
     assert await port.mark_included(TENANT_A, [row], RUN_ID) == 1
-    # A different finalized run cannot count the row again.
     assert await port.mark_included(TENANT_A, [row], OTHER_RUN_ID) == 0
-    # A same-run replay is idempotent: no state change, still a success.
     assert await port.mark_included(TENANT_A, [row], RUN_ID) == 1
 
     stored = (
@@ -254,7 +235,6 @@ async def test_mark_included_chunks_large_handle_sets(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A run larger than one bind-parameter batch flips and replays in chunks."""
     monkeypatch.setattr(payroll_facts, "_OVERTIME_FLIP_CHUNK", 2)
     await _seed_world(client_factory, session)
     overtime_ids = [
@@ -271,7 +251,6 @@ async def test_mark_included_chunks_large_handle_sets(
     rows = await port.verified_hours(TENANT_A, PERIOD)
     assert len(rows) == 5
     assert await port.mark_included(TENANT_A, rows, RUN_ID) == 5
-    # The same-run replay counts every row again, across the same chunks.
     assert await port.mark_included(TENANT_A, rows, RUN_ID) == 5
     assert await port.verified_hours(TENANT_A, PERIOD) == []
 
@@ -341,7 +320,6 @@ async def test_unverifying_after_calculation_rolls_the_finalize_back(
         run_id = UUID(await _create_salary_and_run(admin))
 
     await _real_payroll_service(session).calculate_run(run_id, NOW)
-    # HR un-verifies (rejects) the counted row after the calculation.
     await session.execute(
         update(overtime_orm.OvertimeRequest)
         .where(overtime_orm.OvertimeRequest.id == OVERTIME_A)

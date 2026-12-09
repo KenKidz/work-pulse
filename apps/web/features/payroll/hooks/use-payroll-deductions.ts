@@ -1,16 +1,11 @@
 "use client";
 
-/**
- * Deduction-line hooks. The list is a bare array (the contract pins no
- * pagination); writes invalidate it and toast the mapped outcome.
- */
-
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useCreatePayrollDeduction,
   useListPayrollDeductions,
   useUpdatePayrollDeduction,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/payroll";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 

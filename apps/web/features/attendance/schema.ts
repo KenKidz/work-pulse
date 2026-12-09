@@ -1,16 +1,7 @@
-/**
- * Form schemas for the attendance feature (react-hook-form + zod).
- * The server stays the authority — these mirror the pinned API contract
- * (`.ai/features/attendance.md`): server time only (Decision #3), so no
- * timestamp field exists anywhere in the forms. Notes are 1..500 when present;
- * a blank note is the same as no note.
- */
-
 import { z } from "zod";
 
 type NoteValidation = (key: "noteMin" | "noteMax") => string;
 
-/** Sentinel for the "default for all locations" option (`location_id: null`). */
 export const DEFAULT_LOCATION = "__default__";
 
 export function checkInFormSchema(t: NoteValidation) {

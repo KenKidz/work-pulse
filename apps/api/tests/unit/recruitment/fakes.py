@@ -1,21 +1,3 @@
-"""In-memory fakes for the Recruitment unit tests (T2–T5).
-
-No I/O anywhere (`.ai/testing.md` — these tests pass with `postgres-test`
-stopped). The fake honors tenant scope, the pinned job/candidate/interview
-filters, the conditional transition guards and the interview-derived visibility
-maps, so the service is exercised against the same rules as the Postgres
-adapter without simulating transactions.
-
-Every transition returns `None` when its observed source state no longer
-matches — exactly the backstop the service maps to the pinned wrong-state
-error. `lose_next_transition`, `lose_next_candidate_transition` and
-`lose_next_interview_transition` simulate the concurrent-editor race: the next
-conditional update loses even though the service's pre-check passed. Candidate
-creates/edits enforce the `(tenant_id, job_id, email)` uniqueness the real
-adapter backs with an index; `interviewers` is the tenant-scoped
-active/terminated directory `interviewer_facts` reads.
-"""
-
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -50,15 +32,11 @@ _EDITABLE = (JobStatus.DRAFT, JobStatus.OPEN)
 
 
 class FakeRecruitmentRepo:
-    """Tenant-scoped in-memory implementation of `RecruitmentRepository`."""
-
     def __init__(self) -> None:
         self.jobs: dict[tuple[UUID, UUID], Job] = {}
         self.candidates: dict[tuple[UUID, UUID], Candidate] = {}
         self.interviews: dict[tuple[UUID, UUID], Interview] = {}
-        # (tenant, employee) → active? The `interviewer_facts` directory.
         self.interviewers: dict[tuple[UUID, UUID], bool] = {}
-        # (tenant, interviewer employee) → the ids their interviews expose.
         self.visible_jobs: dict[tuple[UUID, UUID], set[UUID]] = {}
         self.visible_candidates: dict[tuple[UUID, UUID], set[UUID]] = {}
         self.calls: list[str] = []
@@ -66,34 +44,28 @@ class FakeRecruitmentRepo:
         self.lose_next_candidate_transition = False
         self.lose_next_hired_transition = False
         self.lose_next_interview_transition = False
-        # Simulates a concurrent HR reassignment landing after the service's
-        # permission read but before its conditional completion update.
         self.reassign_next_complete_to: UUID | None = None
         self._created = 0
 
     def _race_lost(self) -> bool:
-        """Consume a one-shot simulated lost race (the UPDATE matched 0 rows)."""
         if not self.lose_next_transition:
             return False
         self.lose_next_transition = False
         return True
 
     def _candidate_race_lost(self) -> bool:
-        """Consume a one-shot simulated lost candidate race."""
         if not self.lose_next_candidate_transition:
             return False
         self.lose_next_candidate_transition = False
         return True
 
     def _hired_race_lost(self) -> bool:
-        """Consume a one-shot simulated lost hire transition."""
         if not self.lose_next_hired_transition:
             return False
         self.lose_next_hired_transition = False
         return True
 
     def _interview_race_lost(self) -> bool:
-        """Consume a one-shot simulated lost interview transition."""
         if not self.lose_next_interview_transition:
             return False
         self.lose_next_interview_transition = False
@@ -102,7 +74,6 @@ class FakeRecruitmentRepo:
     def _email_taken(
         self, tenant_id: UUID, job_id: UUID, email: str, *, exclude_id: UUID | None
     ) -> bool:
-        """The `(tenant, job, email)` unique guard, exact-match (risk 5)."""
         return any(
             row.tenant_id == tenant_id
             and row.job_id == job_id
@@ -115,8 +86,6 @@ class FakeRecruitmentRepo:
         self._created += 1
         return CREATED_AT + timedelta(seconds=self._created)
 
-    # --- visibility ----------------------------------------------------------
-
     async def visible_job_ids(
         self, tenant_id: UUID, employee_id: UUID
     ) -> Sequence[UUID]:
@@ -128,8 +97,6 @@ class FakeRecruitmentRepo:
     ) -> Sequence[UUID]:
         self.calls.append("visible_candidate_ids")
         return sorted(self.visible_candidates.get((tenant_id, employee_id), set()))
-
-    # --- jobs ----------------------------------------------------------------
 
     async def create_job(
         self,
@@ -253,8 +220,6 @@ class FakeRecruitmentRepo:
         )
         self.jobs[key] = updated
         return updated
-
-    # --- candidates ----------------------------------------------------------
 
     async def create_candidate(
         self,
@@ -417,8 +382,6 @@ class FakeRecruitmentRepo:
         self.candidates[key] = updated
         return updated
 
-    # --- interviews ----------------------------------------------------------
-
     async def interviewer_facts(
         self, tenant_id: UUID, employee_id: UUID
     ) -> InterviewerFacts | None:
@@ -542,8 +505,6 @@ class FakeRecruitmentRepo:
         key = (tenant_id, interview_id)
         row = self.interviews.get(key)
         if self.reassign_next_complete_to is not None and row is not None:
-            # The concurrent writer landed first: change the assignment, then
-            # the guarded update matches nothing.
             self.interviews[key] = row.model_copy(
                 update={"interviewer_id": self.reassign_next_complete_to}
             )
@@ -595,13 +556,6 @@ class FakeRecruitmentRepo:
 
 
 class FakeEmployeeHirePort:
-    """Recording `EmployeeHirePort` fake with a settable seam failure.
-
-    On success it returns `employee_id`; setting `error` makes the next and
-    every later call raise it unchanged (the service must propagate seam
-    errors and leave the candidate untouched).
-    """
-
     def __init__(self) -> None:
         self.employee_id: UUID = uuid7()
         self.error: WorkPulseError | None = None
@@ -621,8 +575,6 @@ class FakeEmployeeHirePort:
 
 
 class FakeOrgRefs:
-    """Organizations reader fake — a set of known ids plus the error to raise."""
-
     def __init__(self, error: type[WorkPulseError]) -> None:
         self.error = error
         self.ids: set[UUID] = set()

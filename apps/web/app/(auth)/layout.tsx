@@ -4,12 +4,6 @@ import { getTranslations } from "next-intl/server";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 
-/**
- * The `(auth)` route group: a quiet centered stage on the same paper surface
- * as the dashboard — the product's front door, not a marketing page. Each
- * page owns its card; this shell owns the column, the grouped utility chrome
- * and the one-line product footer that anchors it. Server Component.
- */
 export default async function AuthLayout({ children }: { children: ReactNode }) {
   const t = await getTranslations("auth");
 

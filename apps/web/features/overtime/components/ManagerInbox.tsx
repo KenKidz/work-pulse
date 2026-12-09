@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * The manager-step inbox — overtime claims that reached `requested` in the
- * actor's scope (a manager's team, or the whole tenant for HR/admin). The
- * requester's own claim is listed without actions because the server refuses
- * self-decision; it waits for someone else. The list polls while rows are open
- * so a freshly submitted claim lands without a manual refresh. Client leaf.
- */
-
 import { CircleAlert, Inbox } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -88,15 +80,9 @@ function ManagerInboxTable({ currentEmployeeId }: { currentEmployeeId: string | 
           <div className="p-4">
             <Alert variant="destructive">
               <CircleAlert aria-hidden="true" />
-              <AlertTitle>
-                {denied ? t("manager.deniedTitle") : t("manager.errorTitle")}
-              </AlertTitle>
+              <AlertTitle>{denied ? t("manager.deniedTitle") : t("manager.errorTitle")}</AlertTitle>
               <AlertDescription>
-                <p>
-                  {denied
-                    ? t("manager.denied")
-                    : t("manager.loadError")}
-                </p>
+                <p>{denied ? t("manager.denied") : t("manager.loadError")}</p>
                 {!denied ? (
                   <Button
                     variant="outline"
@@ -112,20 +98,14 @@ function ManagerInboxTable({ currentEmployeeId }: { currentEmployeeId: string | 
           </div>
         ) : requests.length === 0 ? (
           <div className="p-4">
-            <EmptyState
-              icon={Inbox}
-              message={t("manager.empty")}
-            />
+            <EmptyState icon={Inbox} message={t("manager.empty")} />
           </div>
         ) : (
           <>
             <p className="px-4 py-2 text-xs text-muted-foreground sm:hidden">
               {t("manager.swipe")}
             </p>
-            <Table
-              aria-label={t("manager.label")}
-              containerLabel={t("manager.containerLabel")}
-            >
+            <Table aria-label={t("manager.label")} containerLabel={t("manager.containerLabel")}>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="pl-3">{t("manager.columns.employee")}</TableHead>

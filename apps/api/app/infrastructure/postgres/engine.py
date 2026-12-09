@@ -1,10 +1,3 @@
-"""Async engine + session factory, created lazily from settings.
-
-Lazy creation keeps `app.main` importable without a reachable database
-(unit tests, OpenAPI export). One engine per process; `dispose_engine()` for
-clean shutdown and tests.
-"""
-
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,

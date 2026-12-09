@@ -1,9 +1,3 @@
-/**
- * Payroll error-code mapping (T10). Stable codes are pinned by the feature
- * spec; the UI must render a sentence for each of the six `409` lifecycle
- * codes and never echo a raw `payroll_*` code.
- */
-
 import { createTranslator } from "use-intl";
 import { describe, expect, it } from "vitest";
 
@@ -45,15 +39,11 @@ describe("payrollErrorMessage", () => {
   });
 
   it("maps a forbidden response when the body carries no mapped code", () => {
-    expect(payrollErrorMessage(new ApiError(403, null, "Forbidden"), t)).toBe(
-      t("forbidden"),
-    );
+    expect(payrollErrorMessage(new ApiError(403, null, "Forbidden"), t)).toBe(t("forbidden"));
   });
 
   it("maps an unknown payroll id to a not-found sentence", () => {
-    expect(payrollErrorMessage(new ApiError(404, null, "Not found"), t)).toBe(
-      t("payrollNotFound"),
-    );
+    expect(payrollErrorMessage(new ApiError(404, null, "Not found"), t)).toBe(t("payrollNotFound"));
   });
 
   it("returns the generic sentence for a non-API failure", () => {
@@ -80,25 +70,31 @@ describe("payroll error classification", () => {
 
 describe("field-level error mapping", () => {
   it("puts create-run lifecycle errors on the period field", () => {
-    expect(runFieldErrors(new ApiError(409, "payroll_period_not_closed", "not closed"), t)).toEqual({
-      period: expect.stringContaining("closed"),
-    });
+    expect(runFieldErrors(new ApiError(409, "payroll_period_not_closed", "not closed"), t)).toEqual(
+      {
+        period: expect.stringContaining("closed"),
+      },
+    );
     expect(runFieldErrors(new ApiError(409, "payroll_period_open", "open"), t)).toEqual({
       period: expect.stringContaining("open"),
     });
   });
 
   it("maps salary and deduction conflicts to the field that caused them", () => {
-    expect(salaryFieldErrors(new ApiError(409, "salary_effective_date_taken", "taken"), t)).toEqual({
-      effective_from: expect.stringContaining("effective"),
-    });
+    expect(salaryFieldErrors(new ApiError(409, "salary_effective_date_taken", "taken"), t)).toEqual(
+      {
+        effective_from: expect.stringContaining("effective"),
+      },
+    );
     expect(
       deductionFieldErrors(new ApiError(409, "payroll_deduction_code_taken", "taken"), t),
     ).toEqual({ code: expect.stringContaining("code") });
   });
 
   it("maps a bonus for a non-member to the employee field", () => {
-    expect(bonusFieldErrors(new ApiError(409, "payroll_employee_not_in_run", "missing"), t)).toEqual({
+    expect(
+      bonusFieldErrors(new ApiError(409, "payroll_employee_not_in_run", "missing"), t),
+    ).toEqual({
       employee_id: expect.stringContaining("part of this run"),
     });
   });

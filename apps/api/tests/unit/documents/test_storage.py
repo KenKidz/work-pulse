@@ -1,16 +1,3 @@
-"""Unit tests for the `DocumentStorage` port and MinIO adapter (T2).
-
-No network: a fake S3 client records every presign/HEAD/copy/delete call and
-raises the same `ClientError` shape boto3 produces. The presign policy and the
-TTL caps are the security surface under test (ADR 0022) — a longer-lived URL or
-a policy that lets the browser pick another key/content-type/size is a
-regression, not a style choice.
-
-The `MinioDocumentStorage` conformance to the port is checked statically
-(`S3Client`/`DocumentStorage` annotations); these tests prove the adapter's
-behavior.
-"""
-
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
@@ -47,8 +34,6 @@ BUCKET = "documents-test"
 
 
 class FakeS3Client:
-    """Records calls; returns canned presign/HEAD responses (no network)."""
-
     def __init__(
         self,
         *,
@@ -142,8 +127,6 @@ def _storage(
 
 
 class FakeClock:
-    """Monotonic clock driven explicitly by tests — no wall-clock sleeps."""
-
     def __init__(self, now: float = 100.0) -> None:
         self.now = now
 
@@ -260,7 +243,6 @@ async def test_presign_download_is_fresh_and_clamped() -> None:
             "ExpiresIn": int(MAX_DOWNLOAD_TTL.total_seconds()),
         },
     ]
-    # A fresh URL per call (the spec forbids server-side caching).
     assert first.url != second.url
     assert first.expires_at != second.expires_at
 
@@ -284,8 +266,6 @@ async def test_stat_propagates_other_storage_errors() -> None:
 
 
 async def test_stat_does_not_hide_a_missing_bucket() -> None:
-    # A missing bucket is a misconfiguration, not an abandoned upload: it must
-    # surface instead of becoming `409 document_upload_not_completed`.
     client = FakeS3Client(head_error=_client_error("NoSuchBucket", status=404))
     storage = _storage(client)
 
@@ -298,7 +278,6 @@ async def test_stat_maps_size_type_and_user_metadata() -> None:
         head={
             "ContentLength": 2048,
             "ContentType": "image/png",
-            # Boto3 lowercases user metadata; the adapter normalizes anyway.
             "Metadata": {"Filename": "id.png", "Claimed-Size": "2048"},
         }
     )
@@ -331,7 +310,6 @@ async def test_copy_and_delete_use_the_private_bucket() -> None:
 
 
 async def test_copy_missing_source_raises_object_missing() -> None:
-    """A lost staging-purge race is a port-level 409 signal, not a 500."""
     client = FakeS3Client(copy_error=_client_error("NoSuchKey", status=404))
     storage = _storage(client)
 
@@ -364,7 +342,6 @@ def test_keys_never_include_a_filename() -> None:
 
 
 def test_create_document_storage_sets_bounded_timeouts() -> None:
-    """One hung MinIO call must be bounded before the breaker can help (T3)."""
     storage = create_document_storage(
         Settings(
             storage_connect_timeout_seconds=2.5,
@@ -375,12 +352,10 @@ def test_create_document_storage_sets_bounded_timeouts() -> None:
 
     assert config.connect_timeout == 2.5
     assert config.read_timeout == 12.0
-    # Timeouts are per attempt: pin one attempt so they bound the whole call.
     assert config.retries["total_max_attempts"] == 1
 
 
 async def test_adapter_breaker_opens_after_the_threshold_and_fails_fast() -> None:
-    """A failing store trips the breaker; the next call does no client I/O."""
     clock = FakeClock()
     client = FakeS3Client(
         head_error=_client_error("InternalError", status=500),
@@ -395,11 +370,10 @@ async def test_adapter_breaker_opens_after_the_threshold_and_fails_fast() -> Non
 
     with pytest.raises(CircuitOpenError):
         await storage.stat("staging/k")
-    assert len(client.head_calls) == 3  # no outbound I/O while open
+    assert len(client.head_calls) == 3
 
 
 async def test_adapter_breaker_recovers_after_the_cooldown_trial() -> None:
-    """A successful single half-open trial closes the breaker again."""
     clock = FakeClock()
     client = FakeS3Client(head_error=_client_error("InternalError", status=500))
     breaker = _breaker(clock, threshold=1)
@@ -410,10 +384,8 @@ async def test_adapter_breaker_recovers_after_the_cooldown_trial() -> None:
     assert breaker.state is BreakerState.OPEN
 
     clock.advance(30.0)
-    client._head_error = None  # the store recovered
+    client._head_error = None
 
-    # Presigning is offline: it must fail fast while not closed, but it can
-    # neither consume the half-open permit nor "prove" recovery.
     with pytest.raises(CircuitOpenError):
         await storage.create_upload(
             TENANT_ID, UPLOAD_ID, content_type="application/pdf", size_bytes=1
@@ -425,7 +397,6 @@ async def test_adapter_breaker_recovers_after_the_cooldown_trial() -> None:
 
 
 async def test_missing_objects_do_not_trip_the_breaker() -> None:
-    """An abandoned upload is a protocol answer, not a dependency failure."""
     clock = FakeClock()
     client = FakeS3Client(head_error=_client_error("NoSuchKey", status=404))
     breaker = _breaker(clock, threshold=1)
@@ -439,14 +410,13 @@ async def test_missing_objects_do_not_trip_the_breaker() -> None:
 
 
 async def test_presign_success_does_not_reset_the_failure_streak() -> None:
-    """Offline presigning is guarded but never a dependency-health signal."""
     clock = FakeClock()
     client = FakeS3Client(head_error=_client_error("InternalError", status=500))
     breaker = _breaker(clock, threshold=2)
     storage = _storage(client, breaker=breaker)
 
     with pytest.raises(ClientError):
-        await storage.stat("staging/k")  # failure 1
+        await storage.stat("staging/k")
 
     for _ in range(3):
         upload = await storage.create_upload(
@@ -455,11 +425,11 @@ async def test_presign_success_does_not_reset_the_failure_streak() -> None:
         assert upload.url
 
     with pytest.raises(ClientError):
-        await storage.stat("staging/k")  # failure 2: the presigns did not reset
+        await storage.stat("staging/k")
     assert breaker.state is BreakerState.OPEN
 
     with pytest.raises(CircuitOpenError):
         await storage.create_upload(
             TENANT_ID, UPLOAD_ID, content_type="application/pdf", size_bytes=1
         )
-    assert len(client.post_calls) == 3  # the guard did no I/O
+    assert len(client.post_calls) == 3

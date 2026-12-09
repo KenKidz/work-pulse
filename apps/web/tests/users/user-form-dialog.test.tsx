@@ -1,17 +1,9 @@
-/**
- * UserFormDialog feature tests (AC12) — create pins the full `CreateUser`
- * shape; edit PATCHes email/role/link only. Server errors render as visible
- * field errors keyed by the pinned codes (`user_email_taken` → email,
- * `employee_link_taken` → employee) and keep the dialog open. The pinned
- * 10-character password minimum is enforced client-side.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useCreateUser, useUpdateUser } from "@workpulse/api-client";
+import { useCreateUser, useUpdateUser } from "@workpulse/api-client/users";
 import type { User } from "@workpulse/api-client/index.schemas";
 import { toast } from "sonner";
 
@@ -28,9 +20,12 @@ vi.mock("@/features/employees/hooks/use-employees", () => ({
   useEmployees: vi.fn(),
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  getListUsersQueryKey: () => ["/api/v1/users"],
+vi.mock("@workpulse/api-client/auth", () => ({
   getGetCurrentUserQueryKey: () => ["/api/v1/auth/me"],
+}));
+
+vi.mock("@workpulse/api-client/users", () => ({
+  getListUsersQueryKey: () => ["/api/v1/users"],
   useListUsers: vi.fn(),
   useCreateUser: vi.fn(),
   useUpdateUser: vi.fn(),
@@ -183,9 +178,7 @@ describe("UserFormDialog (create)", () => {
     await user.type(screen.getByLabelText("Password"), "x".repeat(129));
     await user.click(screen.getByRole("button", { name: "Create user" }));
 
-    expect(
-      await screen.findByText("Password must be at most 128 characters"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Password must be at most 128 characters")).toBeInTheDocument();
     expect(createUser).not.toHaveBeenCalled();
 
     const pw = screen.getByLabelText("Password");

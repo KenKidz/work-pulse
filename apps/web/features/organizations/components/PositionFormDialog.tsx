@@ -1,10 +1,5 @@
 "use client";
 
-/**
- * Create/edit dialog for a single position — title + description, RHF + zod,
- * server errors rendered as visible field errors. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -44,7 +39,6 @@ import type { Position } from "../types";
 type PositionFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `null` = create mode; a position = edit mode. */
   position: Position | null;
 };
 

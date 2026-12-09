@@ -1,20 +1,3 @@
-"""CDC projection sink entry point — `python -m workers.cdc_sink.main`.
-
-Runs inside the `apps/api` uv environment (`make dev-cdc-sink`), reading the
-same settings/`.env` as the API. The worker is the CDC landing layer's only
-writer: it applies the idempotent ClickHouse DDL to its target database
-(strictly — it cannot project without tables), warms the leave-type reference
-dictionary from the capture stream, and consumes the six
-`workpulse.cdc.<table>` topics plus Debezium's heartbeat topic from `earliest`
-with the stable `workpulse-cdc-sink` group (ADR 0024 D1/D7).
-
-SIGINT/SIGTERM ask the consumer to stop gracefully: the in-flight change
-finishes (map, write, commit); everything else stays unconsumed for the next
-run. Broker hiccups are the loop's to handle (ids-only log + backoff); a
-ClickHouse outage is retried head-of-line with the offset held. Only
-configuration/schema errors exit loudly — restart policy is Phase 8's.
-"""
-
 import asyncio
 import contextlib
 import signal
@@ -54,8 +37,6 @@ _log = get_logger("cdc_sink.main")
 
 
 class StartableSource(Protocol):
-    """The `start()` slice of `AIOKafkaConsumer` the startup wait needs."""
-
     async def start(self) -> None: ...
 
 
@@ -65,15 +46,6 @@ async def _start_source_with_retry(
     backoff_base: float,
     backoff_max: float,
 ) -> None:
-    """Start the consumer, waiting for the connector to create the topics.
-
-    `AIOKafkaConsumer.start()` waits on metadata for every subscribed topic
-    and raises `UnknownTopicOrPartitionError` after the request timeout when
-    the broker disables auto-topic-creation. Sink-first startup is documented
-    and supported: retry with bounded backoff instead of killing the worker;
-    the connector creates the seven topics when it registers. A broker that is
-    truly down raises a different error and fails the worker loudly.
-    """
     failures = 0
     while True:
         try:
@@ -94,14 +66,6 @@ async def _start_source_with_retry(
 
 
 async def _is_fresh_group(source: AIOKafkaConsumer, topics: Sequence[str]) -> bool:
-    """Whether the stable group has no committed offsets on any data topic.
-
-    A fresh group is fenced before its first fetch (D5). A metadata/coordinator
-    hiccup is treated as "not fresh": re-fencing a healthy projection on a
-    transient error would serve `503`s until the next snapshot evidence, while
-    `ops/cdc/register.sh` already fences a brand-new connector. The consumer
-    still notices a `ready = 0` fence on its first evidence message.
-    """
     try:
         for topic in topics:
             committed = await source.committed(TopicPartition(topic, 0))
@@ -116,12 +80,6 @@ async def _is_fresh_group(source: AIOKafkaConsumer, topics: Sequence[str]) -> bo
 async def _warm_leave_types(
     settings: Settings, book: LeaveTypeBook, topic: str
 ) -> None:
-    """Replay the leave-types topic so a restarted sink starts with a warm book.
-
-    The topic is tiny (seeded reference rows) and the replay is bounded by its
-    current end offset. A missing topic is normal before the connector's first
-    snapshot and simply leaves the book empty; the snapshot fills it.
-    """
     consumer = AIOKafkaConsumer(
         bootstrap_servers=settings.kafka_bootstrap_servers,
         group_id=None,
@@ -162,8 +120,6 @@ async def _run() -> None:
 
     writer = ClickhouseCdcWriter.connect(settings.cdc_projection_database)
     try:
-        # The sink cannot project without its tables: a failure here stops the
-        # worker loudly (ADR 0019 decision 11's worker-side contract).
         writer.apply_schema()
 
         leave_types = LeaveTypeBook()
@@ -172,9 +128,6 @@ async def _run() -> None:
             HEARTBEAT_TOPIC,
             bootstrap_servers=settings.kafka_bootstrap_servers,
             group_id=settings.cdc_sink_consumer_group,
-            # A first start replays the retained capture stream; restarts
-            # resume committed offsets. The connector's snapshot covers
-            # pre-existing rows (D5).
             auto_offset_reset="earliest",
             enable_auto_commit=False,
         )
@@ -221,9 +174,6 @@ async def _run() -> None:
         run_task = asyncio.create_task(consumer.run())
         started_task = asyncio.create_task(consumer.started.wait())
         try:
-            # Readiness is the first completed fetch round — group joined and
-            # the `earliest` position pinned — never a sleep (ADR 0013
-            # decision 4). A stop arriving first simply skips the line.
             await asyncio.wait(
                 {run_task, started_task}, return_when=asyncio.FIRST_COMPLETED
             )

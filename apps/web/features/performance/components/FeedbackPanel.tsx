@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * Feedback the reviewer may read: every comment for the author and HR, the
- * caller's own for a nominated peer. Mounted only for a viewer with feedback
- * standing — the subject never gets this surface. A `403` is explained inline
- * (a manager who can see the review but is neither its author nor a provider),
- * never leaked as data. Client leaf.
- */
-
 import { CircleAlert, MessageSquare } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -15,7 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
-import { useListReviewFeedback } from "@workpulse/api-client";
+import { useListReviewFeedback } from "@workpulse/api-client/performance";
 
 import { formatPerformanceTimestamp } from "../dates";
 import { employeeLabel, isForbiddenError } from "../labels";

@@ -1,5 +1,3 @@
-"""Unit tests for `AttendanceService.list_records` — filters and visibility."""
-
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -23,12 +21,12 @@ from tests.unit.attendance.fakes import FakeAttendanceRepo
 async def test_employee_role_is_scoped_to_self_and_out_of_scope_filter_is_404(
     service: AttendanceService, attendance_repo: FakeAttendanceRepo
 ) -> None:
-    seed_employee(attendance_repo)  # ACTOR
+    seed_employee(attendance_repo)
     seed_employee(attendance_repo, employee_id=REPORT)
     await seed_record(attendance_repo, employee_id=REPORT)
 
     own = await service.list_records(identity(role=Role.EMPLOYEE), page=PageParams())
-    assert own.items == []  # another employee's record is never visible
+    assert own.items == []
 
     with pytest.raises(EmployeeNotFoundError) as exc:
         await service.list_records(
@@ -58,7 +56,7 @@ async def test_manager_sees_self_and_direct_reports_only(
 async def test_hr_sees_all_and_filters_apply(
     service: AttendanceService, attendance_repo: FakeAttendanceRepo
 ) -> None:
-    seed_employee(attendance_repo)  # ACTOR
+    seed_employee(attendance_repo)
     seed_employee(attendance_repo, employee_id=REPORT)
     await seed_record(
         attendance_repo,

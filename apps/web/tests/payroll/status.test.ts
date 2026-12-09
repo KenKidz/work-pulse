@@ -1,9 +1,3 @@
-/**
- * Payroll status gating (AC14). Finalize is only available on `calculated`;
- * recalculate only on `calculated`/`failed`; bonuses only while a run still has
- * a provisional payslip set; queued/calculating runs are the only polled ones.
- */
-
 import { describe, expect, it } from "vitest";
 
 import {

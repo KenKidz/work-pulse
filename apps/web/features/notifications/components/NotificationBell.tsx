@@ -1,17 +1,5 @@
 "use client";
 
-/**
- * Header bell + unread badge + recent-notifications dropdown.
- *
- * Person-addressed by design (ADR 0015): the API only ever returns the caller's
- * own rows, so this component needs no role gate. The badge is pull-based —
- * `useUnreadCount` refetches on focus and every read-state mutation invalidates
- * the count, so the number settles without a reload (spec rule 8). A failed
- * count query degrades quietly: no badge, no toast, the menu still opens.
- *
- * Client leaf: mounted in the app-shell header, one per page.
- */
-
 import { Bell, CheckCheck } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
@@ -32,7 +20,6 @@ import { formatNotificationTime } from "../dates";
 import { useMarkAllReadAction, useNotifications, useUnreadCount } from "../hooks/use-notifications";
 import type { NotificationItem } from "../types";
 
-/** The dropdown is a glance, not the inbox: the most recent handful. */
 export const BELL_PAGE_SIZE = 6;
 
 function previewClassName(notification: NotificationItem): string {
@@ -49,10 +36,7 @@ export function NotificationBell() {
   const unreadCount = unreadQuery.data?.status === 200 ? unreadQuery.data.data.unread_count : 0;
   const showBadge = !unreadQuery.isError && unreadCount > 0;
   const badgeText = unreadCount > 99 ? "99+" : String(unreadCount);
-  const label =
-    unreadCount > 0
-      ? t("bell.unreadLabel", { count: unreadCount })
-      : t("bell.label");
+  const label = unreadCount > 0 ? t("bell.unreadLabel", { count: unreadCount }) : t("bell.label");
 
   const items = recentQuery.data?.status === 200 ? recentQuery.data.data.items : [];
 
@@ -146,8 +130,6 @@ export function NotificationBell() {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           disabled={unreadCount === 0 || markAll.isPending}
-          // Keep the menu open while the mutation settles; the badge and the
-          // preview rows update in place.
           onSelect={(event) => {
             event.preventDefault();
             markAll.mutate();

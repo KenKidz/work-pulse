@@ -1,10 +1,3 @@
-/**
- * NotificationsList — the `/notifications` inbox: stored message of record,
- * unread/read distinction, per-item and bulk read actions, pagination, and the
- * empty/error states. The generated client is mocked; hooks and component are
- * the real thing.
- */
-
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +7,7 @@ import {
   useListNotifications,
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/notifications";
 import { toast } from "sonner";
 
 import { NotificationsList } from "@/features/notifications/components/NotificationsList";
@@ -33,7 +26,7 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/notifications", () => ({
   getListNotificationsQueryKey: () => ["/api/v1/notifications"],
   getGetNotificationUnreadCountQueryKey: () => ["/api/v1/notifications/unread-count"],
   useListNotifications: vi.fn(),

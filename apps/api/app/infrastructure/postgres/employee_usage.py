@@ -1,11 +1,3 @@
-"""Real `DepartmentUsagePort` implementation (organizations Risk 1, ADR 0007).
-
-Counts employees with an OPEN employment period in the department whose status
-is `active` or `on_leave`. Infrastructure implements the port defined by the
-Organizations domain — no domain imports another domain's internals
-(`NullDepartmentUsage` remains the unit-test fake only).
-"""
-
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -16,8 +8,6 @@ from app.domains.employees.schemas import EmployeeStatus
 
 
 class PostgresEmployeeUsage:
-    """`domains/organizations/repository.py::DepartmentUsagePort` over Postgres."""
-
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 

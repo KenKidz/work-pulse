@@ -1,13 +1,5 @@
-/**
- * Form schemas for the employees feature (react-hook-form + zod).
- * The server stays the authority — these mirror the pinned API contract
- * (`.ai/features/employees.md`): profile PATCH fields only on the employee
- * form; assignment changes go through transfers.
- */
-
 import { z } from "zod";
 
-/** Edit (PATCH) touches profile fields only — pinned PATCH scope. */
 type EmployeeValidation = (
   key:
     | "firstNameRequired"
@@ -35,7 +27,6 @@ export function employeeProfileSchema(t: EmployeeValidation) {
 
 export type EmployeeProfileValues = z.infer<ReturnType<typeof employeeProfileSchema>>;
 
-/** Create pins the full `CreateEmployee` shape (assignment + hire data). */
 export function employeeCreateSchema(t: EmployeeValidation) {
   return employeeProfileSchema(t).extend({
     department_id: z.string().uuid(t("departmentRequired")),
@@ -49,12 +40,6 @@ export function employeeCreateSchema(t: EmployeeValidation) {
 
 export type EmployeeCreateValues = z.infer<ReturnType<typeof employeeCreateSchema>>;
 
-/**
- * Transfer form — position/location/manager hold the sentinel values
- * `"keep"` (inherit the current period) and `"none"` (clear the manager)
- * until submit converts them to omitted fields / explicit null. The API
- * rejects explicit null for position/location, so "keep" must omit the key.
- */
 type TransferValidation = (
   key: "departmentRequired" | "effectiveRequired" | "reasonTooLong",
 ) => string;
@@ -70,9 +55,7 @@ export function transferFormSchema(t: TransferValidation) {
   });
 }
 
-/** "Keep the current assignment" sentinel (field is omitted on submit). */
 export const TRANSFER_KEEP = "keep";
-/** "No manager" sentinel — submitted as an explicit null manager. */
 export const TRANSFER_NO_MANAGER = "none";
 
 export type TransferFormValues = z.infer<ReturnType<typeof transferFormSchema>>;

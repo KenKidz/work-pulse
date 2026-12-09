@@ -1,5 +1,3 @@
-"""Readiness probe logic (deployment T1) — no database required."""
-
 import asyncio
 import time
 
@@ -58,7 +56,6 @@ async def test_probe_maps_connection_failure_to_house_503(
         await main_module.check_database_ready(timeout_seconds=1.0)
 
     assert excinfo.value.code == "dependency_unavailable"
-    # Driver/DSN text is never echoed to the caller.
     assert "secret" not in str(excinfo.value)
     assert "db-internal" not in str(excinfo.value)
 

@@ -1,16 +1,5 @@
 "use client";
 
-/**
- * The HR-step queue — manager-approved claims awaiting verification, plus
- * verified rows still inside payroll's un-verify window (`hr_verified` can be
- * rejected by HR before a finalize counts it, PO Decision 6). Verify accepts
- * the requested hours exactly; reject is the only way to change a claim. Each
- * section paginates independently, so a long backlog never hides actionable
- * rows. The requester's own row is listed without actions (self-decision is
- * `403`). Decision queries poll while mounted (fast when pending, slow for the
- * payroll-bound window). Client leaf.
- */
-
 import { CircleAlert, Inbox } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -117,15 +106,9 @@ function HrVerificationQueueTable({ currentEmployeeId }: { currentEmployeeId: st
           <div className="p-4">
             <Alert variant="destructive">
               <CircleAlert aria-hidden="true" />
-              <AlertTitle>
-                {denied ? t("hr.deniedTitle") : t("hr.errorTitle")}
-              </AlertTitle>
+              <AlertTitle>{denied ? t("hr.deniedTitle") : t("hr.errorTitle")}</AlertTitle>
               <AlertDescription>
-                <p>
-                  {denied
-                    ? t("hr.denied")
-                    : t("hr.loadError")}
-                </p>
+                <p>{denied ? t("hr.denied") : t("hr.loadError")}</p>
                 {!denied ? (
                   <Button variant="outline" size="sm" className="mt-2" onClick={retry}>
                     {common("retry")}
@@ -136,10 +119,7 @@ function HrVerificationQueueTable({ currentEmployeeId }: { currentEmployeeId: st
           </div>
         ) : pending.length === 0 && verified.length === 0 ? (
           <div className="p-4">
-            <EmptyState
-              icon={Inbox}
-              message={t("hr.empty")}
-            />
+            <EmptyState icon={Inbox} message={t("hr.empty")} />
           </div>
         ) : (
           <>
@@ -232,9 +212,7 @@ function QueueTable({
         <p className="px-4 pb-4 text-sm text-muted-foreground sm:px-5">{emptyMessage}</p>
       ) : (
         <>
-          <p className="px-4 py-2 text-xs text-muted-foreground sm:hidden">
-            {t("swipe")}
-          </p>
+          <p className="px-4 py-2 text-xs text-muted-foreground sm:hidden">{t("swipe")}</p>
           <Table
             aria-label={tableLabel}
             containerLabel={`${tableLabel}. Scroll horizontally to read all columns.`}
@@ -265,7 +243,9 @@ function QueueTable({
                     data-status={request.status}
                   >
                     <TableCell className="pl-3 font-medium">{name}</TableCell>
-                    <TableCell className="tabular-nums">{formatDate(request.work_date, locale)}</TableCell>
+                    <TableCell className="tabular-nums">
+                      {formatDate(request.work_date, locale)}
+                    </TableCell>
                     <TableCell className="font-mono tabular-nums">
                       {formatHours(request.hours, locale)}
                     </TableCell>
@@ -294,9 +274,7 @@ function QueueTable({
                     </TableCell>
                     <TableCell className="pr-3 text-right">
                       {own ? (
-                        <span className="text-xs text-muted-foreground">
-                          {t("ownRequest")}
-                        </span>
+                        <span className="text-xs text-muted-foreground">{t("ownRequest")}</span>
                       ) : (
                         <div className="flex justify-end gap-2">
                           {pending ? (

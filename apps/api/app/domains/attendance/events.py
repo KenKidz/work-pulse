@@ -1,14 +1,3 @@
-"""Event payload builders for the Attendance domain (Phase 1).
-
-The contracts live under `contracts/events/attendance/` (T2 — contracts before
-any producer/consumer). These are pure functions returning full
-envelope-shaped dicts; `AttendanceService` appends them to the transactional
-outbox (ADR 0012) and the relay publishes committed rows. The contract test
-(`tests/contract/test_attendance_events.py`) proves the shapes builders emit
-match the schemas, and that no PII-shaped key (notes included) can slip into a
-payload.
-"""
-
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -29,12 +18,6 @@ def _envelope(
     occurred_at: datetime,
     data: dict[str, Any],
 ) -> dict[str, Any]:
-    """Wrap a validated domain payload in the shared v1 envelope.
-
-    `occurred_at` is the domain time of the fact (RFC 3339 date-time in UTC);
-    the router-injected `now` clock (conventions) flows into it so builders
-    stay deterministic — Phase 3's publisher must not re-stamp.
-    """
     return {
         "event_id": f"evt_{uuid7()}",
         "event_type": event_type,
@@ -58,12 +41,6 @@ def attendance_checked_in(
     late: bool,
     minutes_late: int | None,
 ) -> dict[str, Any]:
-    """Envelope for `attendance.checked_in` — identifiers, date and flags only.
-
-    `minutes_late` is the board's whole minutes past shift start + grace when
-    `late` is true, `null` otherwise (ADR 0013's additive extension — the key
-    is always present so the realtime consumer stays stateless).
-    """
     return _envelope(
         "attendance.checked_in",
         tenant_id,
@@ -92,13 +69,6 @@ def attendance_checked_out(
     late: bool,
     minutes_late: int | None,
 ) -> dict[str, Any]:
-    """Envelope for `attendance.checked_out` — derived duration, no times.
-
-    `late` mirrors the closed record's immutable flag; `minutes_late` is
-    recomputed at emit time from the record's shift (`null` when not late or
-    the shift no longer resolves) — ADR 0013's additive extension, always
-    present.
-    """
     return _envelope(
         "attendance.checked_out",
         tenant_id,
@@ -126,7 +96,6 @@ def attendance_late(
     shift_id: UUID,
     minutes_late: int,
 ) -> dict[str, Any]:
-    """Envelope for `attendance.late` — the shift and whole minutes past it."""
     return _envelope(
         "attendance.late",
         tenant_id,

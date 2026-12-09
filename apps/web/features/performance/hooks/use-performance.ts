@@ -1,15 +1,7 @@
 "use client";
 
-/**
- * Performance data hooks — thin wrappers over the generated client hooks.
- *
- * The API is the authority for scope (own / self + direct reports / tenant):
- * the access hook only decides which controls render. Every mutation
- * invalidates its URL-keyed lists so a transition lands without a reload;
- * `ApiError.code` maps back to the dialog that caused it.
- */
-
 import { useQueryClient } from "@tanstack/react-query";
+import { useGetCurrentEmployee, useListEmployees } from "@workpulse/api-client/employees";
 import {
   useActivateGoal,
   useArchiveSkill,
@@ -20,9 +12,7 @@ import {
   useCreateGoal,
   useCreateReview,
   useCreateSkill,
-  useGetCurrentEmployee,
   useListEmployeeSkills,
-  useListEmployees,
   useListGoals,
   useListReviews,
   useListSkills,
@@ -34,7 +24,7 @@ import {
   useUpdateGoal,
   useUpdateReview,
   useUpdateSkill,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/performance";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -69,7 +59,6 @@ import type {
   ListSkillsParams,
 } from "../types";
 
-/** The web-side performance gate and capability matrix. */
 export function usePerformanceAccess() {
   const { user } = useAuth();
   const canViewTeam = PERFORMANCE_TEAM_ROLES.includes(user.role);
@@ -78,8 +67,6 @@ export function usePerformanceAccess() {
   const canViewFeedback = FEEDBACK_NOMINATE_ROLES.includes(user.role);
   const canManageCatalog = SKILL_CATALOG_ROLES.includes(user.role);
   const canRecordSkills = EMPLOYEE_SKILL_ROLES.includes(user.role);
-  // Employee/Finance (and a manager without an employee link) have no own
-  // record to show; HR/Admin/Super Admin still have the tenant scope.
   const canUseWorkspace = user.employee_id != null || PERFORMANCE_TENANT_ROLES.includes(user.role);
 
   return {
@@ -96,13 +83,6 @@ export function usePerformanceAccess() {
 
 const DIRECTORY_PAGE_SIZE = 100;
 
-/**
- * Employee names and active picker options. The directory is readable by
- * Manager/HR/Admin (the API narrows a manager to direct reports); every role
- * can read its own `/employees/me`, so an Employee/Finance surface still
- * resolves the caller's real name. The list hook is gated so a role that
- * cannot read the directory fires no refused request.
- */
 export function usePerformanceDirectory() {
   const { user } = useAuth();
   const canReadEmployees = PERFORMANCE_TEAM_ROLES.includes(user.role);
@@ -129,8 +109,6 @@ export function usePerformanceDirectory() {
   }
 
   const activeEmployees = employees.filter((employee) => employee.status === "active");
-  // A manager's directory may contain only direct reports; self is always a
-  // valid subject/goal owner, so append the resolved link when it is missing.
   const pickerEmployees =
     me !== null && me.status === "active" && !activeEmployees.some((row) => row.id === me.id)
       ? [...activeEmployees, me]
@@ -163,12 +141,10 @@ export function useSkills(params?: ListSkillsParams) {
   return useListSkills(params);
 }
 
-/** The attach picker: active catalog rows only (archived never appears). */
 export function useActiveSkills() {
   return useListSkills({ page_size: 100 });
 }
 
-/** Employee-skill rows for one subject; an empty subject disables the query. */
 export function useEmployeeSkills(employeeId: string) {
   return useListEmployeeSkills(employeeId, {
     query: { enabled: employeeId !== "" },
@@ -178,11 +154,6 @@ export function useEmployeeSkills(employeeId: string) {
 export type GoalFieldName = "employee_id" | "root";
 export type GoalFieldErrors = Partial<Record<GoalFieldName, string>>;
 
-/**
- * Map a pinned goal failure code to the dialog. The subject picker only
- * renders on create for team roles, so its errors collapse to the dialog root
- * everywhere else (a hidden field must not swallow the sentence).
- */
 export function goalFieldErrors(
   error: unknown,
   t: (key: PerformanceErrorKey) => string,
@@ -231,7 +202,6 @@ export function useGoalUpdate() {
   });
 }
 
-/** `draft → active`; a stale row surfaces `goal_not_draft` as a toast. */
 export function useGoalActivate() {
   const t = useTranslations("performance.toasts");
   const errors = useApiErrorTranslator("performance.errors");
@@ -280,11 +250,6 @@ export function useGoalCancel() {
 export type ReviewFieldName = "employee_id" | "feedback_provider_ids" | "root";
 export type ReviewFieldErrors = Partial<Record<ReviewFieldName, string>>;
 
-/**
- * Map review-form failures onto the field that caused them. The subject picker
- * exists only on create and the provider group only when nomination is
- * editable; a hidden field collapses to the dialog root.
- */
 export function reviewFieldErrors(
   error: unknown,
   t: (key: PerformanceErrorKey) => string,
@@ -366,7 +331,6 @@ export function useReviewCancel() {
   });
 }
 
-/** File the nominated provider's one comment; both review lists refresh. */
 export function useReviewFeedbackSubmit() {
   const t = useTranslations("performance.toasts");
   const errors = useApiErrorTranslator("performance.errors");
@@ -465,11 +429,6 @@ export function useSkillRestore() {
 export type EmployeeSkillFieldName = "skill_id" | "root";
 export type EmployeeSkillFieldErrors = Partial<Record<EmployeeSkillFieldName, string>>;
 
-/**
- * Attach failures land on the skill picker; an archived/lost skill or a
- * duplicate row is something the user changes there. On edit the skill is
- * fixed, so the sentence belongs at the dialog root.
- */
 export function employeeSkillFieldErrors(
   error: unknown,
   t: (key: PerformanceErrorKey) => string,

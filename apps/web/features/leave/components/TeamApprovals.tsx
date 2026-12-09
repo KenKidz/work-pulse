@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * The approval inbox — pending requests the actor may decide (manager:
- * self + direct reports; HR/admin/super admin: tenant-wide). Own requests are
- * listed but never actionable: the API refuses self-approval with a 403, and
- * the dialog renders that refusal as a visible error state. Names are joined
- * client-side from the employee directory; the wire carries identifiers only.
- * Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert, Inbox } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";

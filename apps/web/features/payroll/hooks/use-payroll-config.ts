@@ -1,13 +1,7 @@
 "use client";
 
-/**
- * Payroll configuration hooks — thin wrappers over the generated client.
- * A save refreshes the config cache and toasts the mapped outcome; a failure
- * never surfaces the raw code (`labels.ts` owns the sentences).
- */
-
 import { useQueryClient } from "@tanstack/react-query";
-import { useGetPayrollConfig, useUpdatePayrollConfig } from "@workpulse/api-client";
+import { useGetPayrollConfig, useUpdatePayrollConfig } from "@workpulse/api-client/payroll";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 

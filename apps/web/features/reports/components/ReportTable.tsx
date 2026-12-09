@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * The exact rows behind the chart — period, group path and every metric.
- * Numbers are mono tabular so live-length values never shift the grid; the
- * scrollable table region is keyboard reachable via `containerLabel`.
- */
-
 import { useLocale, useTranslations } from "next-intl";
 
 import {
@@ -21,7 +15,6 @@ import type { ReportInterval } from "../types";
 import type { NormalizedReport } from "../utils";
 import { formatBucket, formatMetricValue, groupPath } from "../utils";
 
-/** Keep the initial DOM bounded; the note says exactly what is hidden. */
 const MAX_TABLE_ROWS = 200;
 
 export function ReportTable({
@@ -40,10 +33,7 @@ export function ReportTable({
   return (
     <>
       <p className="text-sm text-muted-foreground sm:hidden">{t("tableSwipe")}</p>
-      <Table
-        data-testid="reports-table"
-        containerLabel={t("tableContainer")}
-      >
+      <Table data-testid="reports-table" containerLabel={t("tableContainer")}>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead>{t("period")}</TableHead>

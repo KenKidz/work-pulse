@@ -1,12 +1,3 @@
-"""Repository integration tests for Notifications (T3, T2 inbox).
-
-Real PostgreSQL: the two unique keys are dedupe guarantees in both directions
-(same key → one row, another recipient → its own row), every statement is
-tenant-scoped, delivery status transitions persist, and the inbox read side
-orders/paginates one recipient's rows while writing only `read_at`. No
-provider or broker is involved.
-"""
-
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -69,7 +60,6 @@ async def _notification_rows(session: AsyncSession) -> int:
 async def test_get_or_create_dedupes_per_event_and_recipient(
     session: AsyncSession,
 ) -> None:
-    """AC: `(event_id, recipient)` is the key; a different person is a new row."""
     repo = PostgresNotificationRepository(session)
 
     first, created = await repo.get_or_create(_new_notification(TENANT_A))
@@ -79,7 +69,6 @@ async def test_get_or_create_dedupes_per_event_and_recipient(
     assert first.recipient_employee_id == MANAGER
     assert first.tenant_id == TENANT_A
 
-    # Redelivery: the existing row wins, content included — never a second row.
     replay, created = await repo.get_or_create(
         _new_notification(
             TENANT_A,
@@ -93,7 +82,6 @@ async def test_get_or_create_dedupes_per_event_and_recipient(
     assert replay.body == first.body
     assert await _notification_rows(session) == 1
 
-    # The same event addressed to a different person fans out to its own row.
     other, created = await repo.get_or_create(
         _new_notification(TENANT_A, recipient_employee_id=EMPLOYEE)
     )
@@ -105,7 +93,6 @@ async def test_get_or_create_dedupes_per_event_and_recipient(
 async def test_tenant_scoping_hides_rows_in_both_directions(
     session: AsyncSession,
 ) -> None:
-    """AC: tenant B sees none of tenant A's rows; a forged event id leaks nothing."""
     repo = PostgresNotificationRepository(session)
     notification, _ = await repo.get_or_create(_new_notification(TENANT_A))
     delivery = await repo.add_delivery(
@@ -118,7 +105,6 @@ async def test_tenant_scoping_hides_rows_in_both_directions(
         )
     )
 
-    # Reads and writes scoped to tenant B cannot reach A's delivery.
     assert await repo.list_deliveries(TENANT_B, notification.id) == []
     with pytest.raises(LookupError):
         await repo.set_delivery_status(
@@ -133,12 +119,10 @@ async def test_tenant_scoping_hides_rows_in_both_directions(
     unchanged = await repo.list_deliveries(TENANT_A, notification.id)
     assert [row.status for row in unchanged] == [DeliveryStatus.PENDING]
 
-    # A replayed `event_id` from another tenant must raise, not return A's row.
     with pytest.raises(LookupError):
         await repo.get_or_create(_new_notification(TENANT_B))
     assert await _notification_rows(session) == 1
 
-    # Tenant B's own event is stored under B and is invisible to A's reads.
     other, created = await repo.get_or_create(
         _new_notification(TENANT_B, event_id="evt_notifications_0002")
     )
@@ -150,7 +134,6 @@ async def test_tenant_scoping_hides_rows_in_both_directions(
 async def test_delivery_unique_key_and_status_transitions(
     session: AsyncSession,
 ) -> None:
-    """One row per `(notification, channel)`; terminal transitions persist."""
     repo = PostgresNotificationRepository(session)
     notification, _ = await repo.get_or_create(_new_notification(TENANT_A))
 
@@ -172,7 +155,7 @@ async def test_delivery_unique_key_and_status_transitions(
             created_at=NOW,
         )
     )
-    assert duplicate.id == email.id  # conflict-tolerant dedupe, not an error
+    assert duplicate.id == email.id
 
     slack = await repo.add_delivery(
         NewDelivery(
@@ -233,7 +216,6 @@ async def test_delivery_unique_key_and_status_transitions(
 async def test_list_for_recipient_orders_and_paginates_one_inbox(
     session: AsyncSession,
 ) -> None:
-    """AC: own rows only, newest first, paginated, with `read_at` mapped."""
     repo = PostgresNotificationRepository(session)
     oldest, _ = await repo.get_or_create(
         _new_notification(TENANT_A, event_id="evt_inbox_0001")
@@ -252,8 +234,6 @@ async def test_list_for_recipient_orders_and_paginates_one_inbox(
             created_at=NOW + timedelta(minutes=2),
         )
     )
-    # Another person in the same tenant and the same person in another tenant
-    # must never appear in this inbox.
     await repo.get_or_create(
         _new_notification(
             TENANT_A,
@@ -287,7 +267,6 @@ async def test_list_for_recipient_orders_and_paginates_one_inbox(
 async def test_mark_read_is_idempotent_and_updates_unread_count(
     session: AsyncSession,
 ) -> None:
-    """AC: the first mark sets `read_at`; the second keeps the timestamp."""
     repo = PostgresNotificationRepository(session)
     notification, _ = await repo.get_or_create(
         _new_notification(TENANT_A, event_id="evt_inbox_0001")
@@ -307,7 +286,7 @@ async def test_mark_read_is_idempotent_and_updates_unread_count(
     assert await repo.mark_read(TENANT_A, notification.id, read_at=later) is False
     reread = await repo.get(TENANT_A, notification.id)
     assert reread is not None
-    assert reread.read_at == NOW  # the original timestamp wins
+    assert reread.read_at == NOW
     assert await repo.count_unread(TENANT_A, MANAGER) == 1
 
     unchanged = await repo.get(TENANT_A, other.id)
@@ -320,7 +299,6 @@ async def test_mark_read_is_idempotent_and_updates_unread_count(
 async def test_mark_all_read_marks_only_the_currently_unread_rows(
     session: AsyncSession,
 ) -> None:
-    """AC: k unread → k writes; read timestamps are kept; a later row stays unread."""
     repo = PostgresNotificationRepository(session)
     already_read, _ = await repo.get_or_create(
         _new_notification(TENANT_A, event_id="evt_inbox_0001")
@@ -355,7 +333,6 @@ async def test_mark_all_read_marks_only_the_currently_unread_rows(
     assert by_id[second_unread.id].read_at == marked_at
     assert await repo.count_unread(TENANT_A, MANAGER) == 0
 
-    # A row created after the statement is not covered by it.
     late, _ = await repo.get_or_create(
         _new_notification(
             TENANT_A,
@@ -372,7 +349,6 @@ async def test_mark_all_read_marks_only_the_currently_unread_rows(
 async def test_read_side_is_tenant_and_recipient_scoped(
     session: AsyncSession,
 ) -> None:
-    """AC: foreign tenants and other recipients cannot see or mark an inbox."""
     repo = PostgresNotificationRepository(session)
     own, _ = await repo.get_or_create(
         _new_notification(TENANT_A, event_id="evt_inbox_0001")
@@ -388,13 +364,11 @@ async def test_read_side_is_tenant_and_recipient_scoped(
         _new_notification(TENANT_B, event_id="evt_inbox_0003")
     )
 
-    # Tenant scoping: another tenant cannot load or mark the row.
     assert await repo.get(TENANT_B, own.id) is None
     assert await repo.mark_read(TENANT_B, own.id, read_at=NOW) is False
     stored = await repo.get(TENANT_A, own.id)
     assert stored is not None and stored.read_at is None
 
-    # Recipient scoping: list/count/read-all see exactly one inbox each.
     page, total = await repo.list_for_recipient(
         TENANT_A, MANAGER, PageParams(page=1, page_size=10)
     )
@@ -404,7 +378,6 @@ async def test_read_side_is_tenant_and_recipient_scoped(
     assert await repo.count_unread(TENANT_A, EMPLOYEE) == 1
     assert await repo.count_unread(TENANT_B, MANAGER) == 1
 
-    # Read-all is recipient-scoped: the other person stays unread.
     assert await repo.mark_all_read(TENANT_A, MANAGER, read_at=NOW) == 1
     own_after = await repo.get(TENANT_A, own.id)
     other_after = await repo.get(TENANT_A, other_person.id)
@@ -413,6 +386,5 @@ async def test_read_side_is_tenant_and_recipient_scoped(
     assert other_after is not None and other_after.read_at is None
     assert foreign_after is not None and foreign_after.read_at is None
 
-    # Foreign tenant read-all is a no-op.
     assert await repo.mark_all_read(TENANT_B, EMPLOYEE, read_at=NOW) == 0
     assert await repo.count_unread(TENANT_B, MANAGER) == 1

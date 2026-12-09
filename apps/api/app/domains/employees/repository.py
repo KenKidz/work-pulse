@@ -1,20 +1,3 @@
-"""Data-access abstractions for the Employees domain.
-
-Protocols only — the domain never imports infrastructure. Every method takes
-`tenant_id` explicitly: tenant scoping is enforced in repository
-implementations (`WHERE tenant_id = :tenant`), never in routers or services.
-Repositories speak the wire schemas (`schemas.py`); ORM translation happens
-inside the Postgres adapters.
-
-`update(**changes)` semantics: only the keys present are written. Allowed keys:
-`first_name`, `last_name`, `email`, `phone`, `manager_id`, `department_id`,
-`position_id`, `location_id`, `status`, `terminated_at`, `employment_type`.
-
-The organization reference checks on create/transfer go through the
-organizations services (conventions: go through the other domain's service);
-this module stays free of cross-domain ports.
-"""
-
 from collections.abc import Sequence
 from datetime import date
 from typing import Any, Protocol
@@ -32,8 +15,6 @@ from app.shared.pagination import PageParams
 
 
 class EmployeeFilters(BaseModel):
-    """List filters (pinned contract: q + one filter per reference/state)."""
-
     q: str | None = None
     department_id: UUID | None = None
     position_id: UUID | None = None
@@ -51,14 +32,7 @@ class EmployeeRepository(Protocol):
 
     async def code_taken(self, tenant_id: UUID, employee_code: str) -> bool: ...
 
-    async def next_employee_code(self, tenant_id: UUID) -> str:
-        """Next auto code for the tenant: `EMP-` + (max numeric suffix + 1).
-
-        Non-numeric overrides (`EMP-TEMP`) are ignored by the scan; concurrent
-        creates may pick the same code and are mapped to `employee_code_taken`
-        by the unique constraint (accepted Phase-1 race, spec Risk 3).
-        """
-        ...
+    async def next_employee_code(self, tenant_id: UUID) -> str: ...
 
     async def list(
         self, tenant_id: UUID, filters: EmployeeFilters, page: PageParams
@@ -91,21 +65,19 @@ class EmployeeRepository(Protocol):
         self, tenant_id: UUID, manager_id: UUID
     ) -> Sequence[Employee]: ...
 
-    async def clear_manager(self, tenant_id: UUID, manager_id: UUID) -> Sequence[UUID]:
-        """Null `manager_id` on every direct report; returns the report ids."""
-        ...
+    async def clear_manager(
+        self, tenant_id: UUID, manager_id: UUID
+    ) -> Sequence[UUID]: ...
 
 
 class EmploymentRepository(Protocol):
-    """The append-only employment history. `close` is the only mutation."""
+    async def current(
+        self, tenant_id: UUID, employee_id: UUID
+    ) -> Employment | None: ...
 
-    async def current(self, tenant_id: UUID, employee_id: UUID) -> Employment | None:
-        """The open period (`effective_to IS NULL`), if any."""
-        ...
-
-    async def history(self, tenant_id: UUID, employee_id: UUID) -> Sequence[Employment]:
-        """All periods, newest first."""
-        ...
+    async def history(
+        self, tenant_id: UUID, employee_id: UUID
+    ) -> Sequence[Employment]: ...
 
     async def add(
         self,

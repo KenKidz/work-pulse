@@ -1,24 +1,3 @@
-"""MinIO/S3 adapter for the `DocumentStorage` port (T2, ADR 0022).
-
-boto3 is synchronous; every call crosses `anyio.to_thread.run_sync` so the API
-event loop is never blocked (the notification senders' precedent). The bucket
-is private: the only access paths are the presigned POST/GET URLs minted here.
-
-The presigned POST policy is the security boundary (ADR 0022 decision 2):
-
-- `eq $key` — the exact `staging/{tenant_id}/{upload_id}` key;
-- `eq $Content-Type` — the claim checked by the service at intent time;
-- `eq $x-amz-meta-claimed-size` — the claim re-checked at confirm time;
-- `starts-with $x-amz-meta-filename ""` — the filename channel (percent-encoded
-  UTF-8, at most 255 decoded characters);
-- `content-length-range 1 <size_bytes>` — a body larger than the claim is
-  refused by storage, belt-and-braces with the confirm re-check.
-
-Configured TTLs are clamped to the domain maxima (`MAX_UPLOAD_TTL` /
-`MAX_DOWNLOAD_TTL`) so no configuration can mint a longer-lived URL than the
-feature spec allows. Keys, filenames and URLs are never logged here.
-"""
-
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -45,16 +24,12 @@ from app.shared.circuit_breaker import CircuitBreaker
 
 T = TypeVar("T")
 
-#: MinIO ignores the region, but SigV4 requires a value (the S3 default).
 _REGION = "us-east-1"
 
-#: `head_object` returns one of these shapes for a missing object.
 _NOT_FOUND_CODES = frozenset({"404", "NoSuchKey", "NotFound"})
 
 
 class S3Client(Protocol):
-    """The subset of the boto3 S3 client this adapter uses (injectable)."""
-
     def generate_presigned_post(
         self,
         *,
@@ -63,51 +38,25 @@ class S3Client(Protocol):
         Fields: dict[str, str],
         Conditions: list[Any],
         ExpiresIn: int,
-    ) -> dict[str, Any]:
-        """Return `{"url": ..., "fields": {...}}` for a browser POST."""
-        ...
+    ) -> dict[str, Any]: ...
 
     def generate_presigned_url(
         self,
         ClientMethod: str,
         Params: dict[str, Any],
         ExpiresIn: int,
-    ) -> str:
-        """Return a presigned URL for one S3 operation."""
-        ...
+    ) -> str: ...
 
-    def head_object(self, *, Bucket: str, Key: str) -> dict[str, Any]:
-        """Return object metadata or raise `ClientError`."""
-        ...
+    def head_object(self, *, Bucket: str, Key: str) -> dict[str, Any]: ...
 
     def copy_object(
         self, *, Bucket: str, Key: str, CopySource: dict[str, str]
-    ) -> dict[str, Any]:
-        """Server-side copy into `Key`."""
-        ...
+    ) -> dict[str, Any]: ...
 
-    def delete_object(self, *, Bucket: str, Key: str) -> dict[str, Any]:
-        """Delete one object (idempotent on S3-compatible stores)."""
-        ...
+    def delete_object(self, *, Bucket: str, Key: str) -> dict[str, Any]: ...
 
 
 class MinioDocumentStorage(DocumentStorage):
-    """`DocumentStorage` over a private MinIO/S3 bucket.
-
-    Every client call runs through the `minio` circuit breaker (Phase 7, ADR
-    0025): once the breaker is open the adapter raises `CircuitOpenError`
-    without touching the network, and the house handler renders the pinned
-    `503 dependency_unavailable`. Expected missing-object answers are resolved
-    inside the operation, so an abandoned upload never counts as a dependency
-    failure.
-
-    Presigning is offline SigV4 work that never contacts MinIO. Those calls are
-    guarded (fail fast while the breaker is not closed) but deliberately do not
-    record health: a presign succeeding during an outage must not reset the
-    failure streak or close a half-open trial. `stat`, `copy` and `delete` are
-    the only health-observing operations.
-    """
-
     def __init__(
         self,
         *,
@@ -124,15 +73,9 @@ class MinioDocumentStorage(DocumentStorage):
         self._breaker = breaker or CircuitBreaker.from_settings("minio")
 
     async def _call(self, operation: Callable[[], T]) -> T:
-        """Run one blocking client call off the loop through the breaker.
-
-        Only dependency-exercising operations use this; their outcome is the
-        breaker's health signal.
-        """
         return await self._breaker.call(lambda: anyio.to_thread.run_sync(operation))
 
     async def _presign(self, operation: Callable[[], T]) -> T:
-        """Run one offline presign off the loop; guard only, never health."""
         self._breaker.guard()
         return await anyio.to_thread.run_sync(operation)
 
@@ -185,8 +128,6 @@ class MinioDocumentStorage(DocumentStorage):
                 return self._client.head_object(Bucket=self._bucket, Key=key)
             except ClientError as exc:
                 if _is_missing(exc):
-                    # A protocol answer, not a dependency failure: the breaker
-                    # must not open because uploads were abandoned.
                     missing = True
                     return {}
                 raise
@@ -217,9 +158,6 @@ class MinioDocumentStorage(DocumentStorage):
                 )
             except ClientError as exc:
                 if _is_missing(exc):
-                    # A concurrent confirm purged staging after this call's
-                    # HEAD. The service maps this to the pinned 409, never a
-                    # 500; like stat, a lost race is not a dependency failure.
                     missing = True
                     return
                 raise
@@ -250,7 +188,6 @@ class MinioDocumentStorage(DocumentStorage):
 
 
 def create_document_storage(settings: Settings | None = None) -> MinioDocumentStorage:
-    """Build the adapter from settings (a boto3 client is created lazily)."""
     resolved = settings or get_settings()
     client = cast(
         S3Client,
@@ -261,11 +198,6 @@ def create_document_storage(settings: Settings | None = None) -> MinioDocumentSt
             aws_secret_access_key=resolved.storage_secret_key,
             region_name=_REGION,
             use_ssl=resolved.storage_endpoint.lower().startswith("https://"),
-            # MinIO is addressed path-style (localhost:9000/bucket/key); the
-            # same client works against a real S3 deployment later (ADR 0022).
-            # Timeouts are per attempt, so retries are pinned to one attempt:
-            # the breaker's fail-fast window must equal the configured
-            # connect/read bound (ADR 0025).
             config=Config(
                 signature_version="s3v4",
                 s3={"addressing_style": "path"},
@@ -288,7 +220,6 @@ _storage: MinioDocumentStorage | None = None
 
 
 def get_document_storage() -> MinioDocumentStorage:
-    """Return the process-wide adapter, creating it on first use."""
     global _storage
     if _storage is None:
         _storage = create_document_storage()
@@ -298,18 +229,11 @@ def get_document_storage() -> MinioDocumentStorage:
 def _ttl_seconds(
     ttl: timedelta | None, default_seconds: int, maximum: timedelta
 ) -> int:
-    """Resolve a TTL to whole seconds, clamped to `1..maximum`."""
     requested = default_seconds if ttl is None else int(ttl.total_seconds())
     return max(1, min(requested, int(maximum.total_seconds())))
 
 
 def _is_missing(exc: ClientError) -> bool:
-    """Whether a `ClientError` is the store's missing-object answer.
-
-    Deliberately code-based: a missing *bucket* (`NoSuchBucket`, also a 404)
-    is a misconfiguration and must surface, not masquerade as an incomplete
-    upload.
-    """
     error = exc.response.get("Error") or {}
     return str(error.get("Code", "")) in _NOT_FOUND_CODES
 

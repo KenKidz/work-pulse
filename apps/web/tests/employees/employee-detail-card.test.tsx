@@ -1,9 +1,3 @@
-/**
- * EmployeeDetailCard tests — RBAC gating (HR/Admin vs Manager), manager name
- * resolution & link gating, translated back link, error retry state, and
- * same-day EmploymentHistory ordering.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -12,15 +6,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useGetCurrentEmployee,
   useGetEmployee,
-  useListDepartments,
   useListEmployees,
-  useListLocations,
-  useListPositions,
   useCreateEmployee,
   useUpdateEmployee,
   useTransferEmployee,
   useTerminateEmployee,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/employees";
+import {
+  useListDepartments,
+  useListLocations,
+  useListPositions,
+} from "@workpulse/api-client/organizations";
 
 import { EmployeeDetailCard } from "@/features/employees/components/EmployeeDetailCard";
 import { useEmployeeDirectory } from "@/features/employees/hooks/use-employee-directory";
@@ -54,13 +50,10 @@ vi.mock("@/features/employees/hooks/use-employee-directory", () => ({
   useEmployeeDirectory: vi.fn(),
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/employees", () => ({
   getListEmployeesQueryKey: () => ["/api/v1/employees"],
   getGetEmployeeQueryKey: (id: string) => [`/api/v1/employees/${id}`],
   getListEmploymentsQueryKey: (id: string) => [`/api/v1/employees/${id}/employments`],
-  getListDepartmentsQueryKey: () => ["/api/v1/departments"],
-  getListPositionsQueryKey: () => ["/api/v1/positions"],
-  getListLocationsQueryKey: () => ["/api/v1/locations"],
   getGetCurrentEmployeeQueryKey: () => ["/api/v1/employees/me"],
   useListEmployees: vi.fn(),
   useGetCurrentEmployee: vi.fn(),
@@ -69,6 +62,12 @@ vi.mock("@workpulse/api-client", () => ({
   useUpdateEmployee: vi.fn(),
   useTransferEmployee: vi.fn(),
   useTerminateEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/organizations", () => ({
+  getListDepartmentsQueryKey: () => ["/api/v1/departments"],
+  getListPositionsQueryKey: () => ["/api/v1/positions"],
+  getListLocationsQueryKey: () => ["/api/v1/locations"],
   useListDepartments: vi.fn(),
   useListPositions: vi.fn(),
   useListLocations: vi.fn(),
@@ -155,7 +154,6 @@ const WORKER_DETAIL: EmployeeDetail = {
     created_at: "2026-01-05T00:00:00Z",
   },
   employments: [
-    // Intentionally place closed same-day period first to prove client sort puts open period first.
     {
       id: "01900000-0000-7000-8000-00000000e001",
       tenant_id: DEPT_A.tenant_id,
@@ -258,7 +256,6 @@ describe("EmployeeDetailCard", () => {
       role: "manager",
       employee_id: MANAGER_EMP.id,
     };
-    // Manager's directory only contains direct reports, not the manager themself.
     wireQuery(useEmployeeDirectory, {
       data: [],
       isPending: false,

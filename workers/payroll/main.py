@@ -1,22 +1,3 @@
-"""Payroll worker entry point — `python -m workers.payroll.main` (T8).
-
-Runs inside the `apps/api` uv environment (`make dev-payroll`), reading the same
-settings/`.env` as the API and the other workers. Each job opens a fresh
-database session that carries the payroll repository and service; the session
-commits only after the calculation's state transition, payslips, event
-envelope and audit entry are all written (ADR 0012/0018). SIGINT/SIGTERM ask
-the worker to stop gracefully: the in-flight run finishes, everything else
-stays queued for the next start. Database hiccups are the loop's to handle
-(ids-only log + backoff); only configuration errors exit loudly for a
-supervisor to act on — restart policy is Phase 8's.
-
-Every seam port is the real adapter (ADR 0018), including the overtime
-read/flip seam: a calculation consumes the month's `hr_verified` rows and
-persists their handles for finalize exactly as the API's finalize path expects.
-`build_job_unit` is the one composition root for that wiring, exported so the
-worker path can be tested directly.
-"""
-
 import asyncio
 import signal
 from collections.abc import AsyncIterator
@@ -49,12 +30,10 @@ _log = get_logger("payroll.main")
 
 
 def _utc_now() -> datetime:
-    """The worker's injected clock (time is a parameter, conventions)."""
     return datetime.now(UTC)
 
 
 def build_job_unit(session: AsyncSession) -> PayrollJobUnit:
-    """The production job unit: real repository, seams and commit boundary."""
     repo = PostgresPayrollRepository(session)
     return PayrollJobUnit(
         repo=repo,
@@ -79,7 +58,6 @@ async def _run() -> None:
 
     @asynccontextmanager
     async def unit() -> AsyncIterator[PayrollJobUnit]:
-        """One job's session: repository, service and the commit boundary."""
         async with session_factory() as session:
             yield build_job_unit(session)
 
@@ -100,8 +78,6 @@ async def _run() -> None:
     run_task = asyncio.create_task(worker.run())
     started_task = asyncio.create_task(worker.started.wait())
     try:
-        # Readiness is the first completed poll round (the database accepted a
-        # queued-run query), never a sleep. A stop arriving first skips the line.
         await asyncio.wait(
             {run_task, started_task}, return_when=asyncio.FIRST_COMPLETED
         )

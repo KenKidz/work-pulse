@@ -1,14 +1,9 @@
-/**
- * TerminateDialog tests — the confirm flow closes the open period, and the
- * pinned double-termination 409 renders a visible root error.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useTerminateEmployee } from "@workpulse/api-client";
+import { useTerminateEmployee } from "@workpulse/api-client/employees";
 import { toast } from "sonner";
 
 import { TerminateDialog } from "@/features/employees/components/TerminateDialog";
@@ -20,21 +15,22 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  // Query keys used by the feature invalidation helpers.
+vi.mock("@workpulse/api-client/employees", () => ({
   getListEmployeesQueryKey: () => ["/api/v1/employees"],
   getGetEmployeeQueryKey: (id: string) => [`/api/v1/employees/${id}`],
   getListEmploymentsQueryKey: (id: string) => [`/api/v1/employees/${id}/employments`],
-  getListDepartmentsQueryKey: () => ["/api/v1/departments"],
-  getListPositionsQueryKey: () => ["/api/v1/positions"],
-  getListLocationsQueryKey: () => ["/api/v1/locations"],
-  // Hooks.
   useListEmployees: vi.fn(),
   useGetEmployee: vi.fn(),
   useCreateEmployee: vi.fn(),
   useUpdateEmployee: vi.fn(),
   useTransferEmployee: vi.fn(),
   useTerminateEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/organizations", () => ({
+  getListDepartmentsQueryKey: () => ["/api/v1/departments"],
+  getListPositionsQueryKey: () => ["/api/v1/positions"],
+  getListLocationsQueryKey: () => ["/api/v1/locations"],
   useListDepartments: vi.fn(),
   useListPositions: vi.fn(),
   useListLocations: vi.fn(),

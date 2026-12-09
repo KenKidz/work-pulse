@@ -1,10 +1,3 @@
-/**
- * Cache-key coverage for self-service payslips (T11). Finalize must refresh
- * both the list key and a per-payslip detail key, which the generated client
- * shapes differently — the list key is a URL element plus params, while the
- * detail key is one URL string containing the id.
- */
-
 import { describe, expect, it } from "vitest";
 
 import { isPayrollPayslipQueryKey } from "@/features/payroll/api";

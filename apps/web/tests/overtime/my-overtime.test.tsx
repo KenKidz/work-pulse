@@ -1,16 +1,11 @@
-/**
- * MyOvertimeTable — own claims with status/hours/notes, withdraw on the
- * pre-verification states only, the status/date filters, the `409
- * overtime_not_open` failure as a visible alert, and the missing employee link
- * (leave MyRequestsTable pattern). The generated api-client is mocked; hooks
- * and components are the real thing.
- */
-
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useListOvertimeRequests, useWithdrawOvertimeRequest } from "@workpulse/api-client";
+import {
+  useListOvertimeRequests,
+  useWithdrawOvertimeRequest,
+} from "@workpulse/api-client/overtime";
 import { toast } from "sonner";
 
 import { MyOvertimeTable } from "@/features/overtime/components/MyOvertimeTable";
@@ -49,11 +44,14 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  getListOvertimeRequestsQueryKey: () => ["/api/v1/overtime/requests"],
-  useListOvertimeRequests: vi.fn(),
+vi.mock("@workpulse/api-client/employees", () => ({
   useListEmployees: vi.fn(),
   useGetCurrentEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/overtime", () => ({
+  getListOvertimeRequestsQueryKey: () => ["/api/v1/overtime/requests"],
+  useListOvertimeRequests: vi.fn(),
   useCreateOvertimeRequest: vi.fn(),
   useApproveOvertimeRequest: vi.fn(),
   useVerifyOvertimeRequest: vi.fn(),

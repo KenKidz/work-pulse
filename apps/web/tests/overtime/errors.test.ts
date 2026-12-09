@@ -1,9 +1,3 @@
-/**
- * Overtime error-code mapping (T7). Every pinned submit/decision/withdraw code
- * must render a sentence — never the raw code — and field-level refusals must
- * land on the field that caused them.
- */
-
 import { createTranslator } from "use-intl";
 import { describe, expect, it } from "vitest";
 
@@ -64,9 +58,9 @@ describe("field-level error mapping", () => {
     expect(overtimeFieldErrors(apiError(409, "overtime_overlaps"), t).work_date).toBe(
       t("overlaps"),
     );
-    expect(
-      overtimeFieldErrors(apiError(409, "overtime_work_date_in_future"), t).work_date,
-    ).toBe(t("futureDate"));
+    expect(overtimeFieldErrors(apiError(409, "overtime_work_date_in_future"), t).work_date).toBe(
+      t("futureDate"),
+    );
   });
 
   it("puts inactive/missing employee failures on the dialog root", () => {

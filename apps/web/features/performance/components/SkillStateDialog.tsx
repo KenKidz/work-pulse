@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Catalog archive/restore confirmation (ADR 0007 soft delete). Archiving never
- * blocks history: employees keep the skill and can still edit their level; only
- * new assignment stops. Both actions are no-ops on an already-target-state row
- * (the API returns 200 without an audit entry). Client leaf.
- */
-
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";

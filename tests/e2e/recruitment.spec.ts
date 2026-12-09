@@ -1,24 +1,3 @@
-/**
- * Recruitment e2e — the cross-surface promise of the feature (T9):
- *
- * 1. HR creates a job through `/recruitment`, opens it, adds a candidate and
- *    advances it to `interviewing`. Re-adding the same email to the same job is
- *    refused with the pinned `409 candidate_already_applied` message.
- * 2. HR schedules an interview for the seeded manager. The manager opens
- *    "My interviews" in a second browser context, files `rating=4` and the row
- *    flips to `completed` without a reload.
- * 3. HR advances the candidate to `offered`, hires it (the Employees seam
- *    creates the employee), and the new employee is visible in Employees.
- * 4. An Employee session never sees the Recruitment nav and a direct
- *    `/recruitment` URL redirects to the dashboard.
- *
- * Jobs/candidates/interviews and the employees a hire creates are mutable
- * through the UI, so `full-hop.sh` resets the seeded tenant's recruitment
- * fixtures before Playwright starts, and this spec repeats that reset so a
- * Playwright retry starts clean against the same dev database
- * (`.ai/testing.md` rule 6 — synthetic data only).
- */
-
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
@@ -40,7 +19,6 @@ const LAST_NAME = `Hire-${RUN}`;
 const FULL_NAME = `${FIRST_NAME} ${LAST_NAME}`;
 const EMAIL = `e2e.recruitment.${RUN}@workpulse.test`;
 
-// Seed organizations and the seeded manager interviewer.
 const DEPARTMENT = "Backend";
 const POSITION = "Software Engineer";
 const LOCATION = "Ho Chi Minh Office";
@@ -50,17 +28,14 @@ const API_DIR = join(process.cwd(), "apps/api");
 const RESET_SCRIPT = join(API_DIR, "scripts", "reset_recruitment_fixtures.py");
 const API_PYTHON = join(API_DIR, ".venv", "bin", "python");
 
-/** Port-agnostic path comparison for the API responses this spec waits on. */
 function apiPath(url: string): string {
   return new URL(url).pathname;
 }
 
-/** The server's UTC hire date (the form's default and max). */
 function utcToday(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-/** A `datetime-local` value in the browser's local zone, a few days out. */
 function localDateTime(offsetDays: number): string {
   const date = new Date();
   date.setDate(date.getDate() + offsetDays);
@@ -71,11 +46,6 @@ function localDateTime(offsetDays: number): string {
   )}:${pad(date.getMinutes())}`;
 }
 
-/**
- * A retry starts from a clean recruitment slate. `full-hop.sh` resets once
- * before Playwright, but a CI retry re-enters this test without rerunning the
- * hop.
- */
 function resetRecruitmentFixtures(): void {
   execFileSync(API_PYTHON, [RESET_SCRIPT], {
     cwd: API_DIR,
@@ -84,7 +54,6 @@ function resetRecruitmentFixtures(): void {
   });
 }
 
-/** Fresh context + real UI login — independent cookie jars per role. */
 async function loggedIn(
   browser: Browser,
   email: string,
@@ -95,7 +64,6 @@ async function loggedIn(
   return { context, page };
 }
 
-/** Radix selects render their options in a body portal once the trigger opens. */
 async function selectOption(page: Page, scope: Locator, label: string, option: string) {
   await scope.getByLabel(label).click();
   await page.getByRole("option", { name: option, exact: true }).click();
@@ -124,7 +92,6 @@ test.describe.serial("recruitment", () => {
     const hr = await loggedIn(browser, HR_EMAIL);
     const interviewAt = localDateTime(2);
 
-    // --- HR: create a draft job and open it ------------------------------
     await hr.page.goto("/recruitment");
     await expect(
       hr.page.getByRole("heading", { name: "Recruitment", exact: true }),
@@ -176,7 +143,6 @@ test.describe.serial("recruitment", () => {
     await expect(openDialog).toBeHidden();
     await expect(jobRow.locator("[data-status='open']")).toBeVisible();
 
-    // --- HR: add a candidate and move it to interviewing -----------------
     await hr.page.getByRole("tab", { name: "Candidates", exact: true }).click();
     await hr.page.getByRole("button", { name: "New candidate" }).click();
     let candidateDialog = hr.page.getByRole("dialog");
@@ -200,7 +166,6 @@ test.describe.serial("recruitment", () => {
     await expect(candidateRow).toContainText(FULL_NAME);
     await expect(candidateRow.locator("[data-status='applied']")).toBeVisible();
 
-    // --- Failure case: the same email re-applied to the same job ---------
     await hr.page.getByRole("button", { name: "New candidate" }).click();
     candidateDialog = hr.page.getByRole("dialog");
     await fillCandidate(hr.page, candidateDialog, JOB_TITLE, `Duplicate-${RUN}`);
@@ -224,7 +189,6 @@ test.describe.serial("recruitment", () => {
       .click();
     await expect(candidateRow.locator("[data-status='interviewing']")).toBeVisible();
 
-    // --- HR: schedule the interview for the seeded manager ---------------
     await hr.page.getByRole("tab", { name: "Interviews", exact: true }).click();
     await hr.page.getByRole("button", { name: "Schedule interview" }).click();
     const scheduleDialog = hr.page.getByRole("dialog");
@@ -254,7 +218,6 @@ test.describe.serial("recruitment", () => {
       .filter({ hasText: FULL_NAME });
     await expect(interviewRow.locator("[data-status='scheduled']")).toBeVisible();
 
-    // --- The manager files feedback from "My interviews" -----------------
     const manager = await loggedIn(browser, MANAGER_EMAIL);
     await manager.page.goto("/recruitment");
     await expect(manager.page.getByRole("tab", { name: "My interviews", exact: true })).toBeVisible();
@@ -284,11 +247,9 @@ test.describe.serial("recruitment", () => {
     expect(completed.status(), await completed.text()).toBe(200);
     expect(((await completed.json()) as { status: string }).status).toBe("completed");
     await expect(feedbackDialog).toBeHidden();
-    // No reload: the mutation invalidates the list and the row flips.
     await expect(myRow).toHaveAttribute("data-status", "completed");
     await expect(myRow).toContainText("4 / 5");
 
-    // --- HR: offered → hired through the seam ----------------------------
     await hr.page.reload();
     await hr.page.getByRole("tab", { name: "Interviews", exact: true }).click();
     await expect(
@@ -328,7 +289,6 @@ test.describe.serial("recruitment", () => {
     await expect(hireDialog).toBeHidden();
     await expect(candidateRow.locator("[data-status='hired']")).toBeVisible();
 
-    // The new employee exists and is visible in the Employees workspace.
     await candidateRow.getByRole("link", { name: `View employee ${FULL_NAME}` }).click();
     await expect(hr.page).toHaveURL(/\/employees\/[0-9a-f-]{36}$/);
     await expect(hr.page.getByRole("heading", { name: FULL_NAME })).toBeVisible();
@@ -338,7 +298,6 @@ test.describe.serial("recruitment", () => {
     const employeeRow = hr.page.getByRole("row").filter({ hasText: EMAIL });
     await expect(employeeRow).toContainText(FULL_NAME);
 
-    // --- Denied surface: an Employee never sees Recruitment --------------
     const worker = await loggedIn(browser, WORKER_EMAIL);
     await expect(worker.page.getByRole("link", { name: "Recruitment" })).toHaveCount(0);
 

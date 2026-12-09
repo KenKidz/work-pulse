@@ -1,16 +1,3 @@
-/**
- * Employees e2e — the cross-surface flow this feature promised (AC12):
- * create via the UI → list → detail → transfer → the new period in history,
- * plus a duplicate-email create that must render the 409 as a visible error.
- *
- * Runs against the seeded dev database (`make check-e2e` brings PostgreSQL
- * up, migrates and seeds first); the organizations it reads are seed data
- * (`database/postgres/seeds/001_organizations.sql`). Employment records are
- * append-only and never hard-deleted, so every run namespaces its synthetic
- * employee with a per-run suffix to keep the suite repeatable against the
- * dev database (`.ai/testing.md` rule 6 — synthetic people only).
- */
-
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { ADMIN_EMAIL, uiLogin } from './auth';
@@ -20,17 +7,14 @@ const FIRST_NAME = 'Avery';
 const LAST_NAME = `Stone-${RUN}`;
 const EMAIL = `e2e.avery.${RUN}@workpulse.test`;
 
-// Fixed past dates: transfer requires `>= hired_at` and `<= today`.
 const HIRE_DATE = '2026-08-01';
 const TRANSFER_DATE = '2026-08-15';
 
-// Seed organizations.
 const FROM_DEPARTMENT = 'Engineering';
 const TO_DEPARTMENT = 'People Ops';
 const POSITION = 'Software Engineer';
 const LOCATION = 'Ho Chi Minh Office';
 
-/** Radix selects render their options in a body portal once the trigger opens. */
 async function selectOption(page: Page, scope: Locator, label: string, option: string) {
   await scope.getByLabel(label).click();
   await page.getByRole('option', { name: option, exact: true }).click();
@@ -48,7 +32,6 @@ async function fillCreateForm(page: Page, dialog: Locator, lastName: string) {
 
 test.describe.serial('employees', () => {
   test.beforeEach(async ({ page }) => {
-    // Real login through the UI (Phase 2 authN, decision 5's end state).
     await uiLogin(page, ADMIN_EMAIL);
   });
 
@@ -56,7 +39,6 @@ test.describe.serial('employees', () => {
     await page.goto('/employees');
     await expect(page.getByRole('heading', { name: 'Employees' })).toBeVisible();
 
-    // Create (UI form → API → DB).
     await page.getByRole('button', { name: 'New employee' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: 'New employee' })).toBeVisible();
@@ -64,13 +46,11 @@ test.describe.serial('employees', () => {
     await dialog.getByRole('button', { name: 'Create employee' }).click();
     await expect(dialog).toBeHidden();
 
-    // The fresh record is listed and searchable.
     await page.getByLabel('Search employees').fill(EMAIL);
     const row = page.getByRole('row').filter({ hasText: EMAIL });
     await expect(row).toContainText(`${FIRST_NAME} ${LAST_NAME}`);
     await expect(row).toContainText('Active');
 
-    // Detail: profile + the single open employment period.
     await row.getByRole('link', { name: `${FIRST_NAME} ${LAST_NAME}` }).click();
     await expect(page).toHaveURL(/\/employees\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { name: `${FIRST_NAME} ${LAST_NAME}` })).toBeVisible();
@@ -81,7 +61,6 @@ test.describe.serial('employees', () => {
     await expect(periods.first()).toContainText('Present');
     await expect(periods.first()).toContainText('Current');
 
-    // Transfer: closes the open period and appends a new one (append-only).
     await page.getByRole('button', { name: 'Transfer employee' }).click();
     const transferDialog = page.getByRole('dialog');
     await expect(transferDialog.getByRole('heading', { name: 'Transfer employee' })).toBeVisible();
@@ -90,7 +69,6 @@ test.describe.serial('employees', () => {
     await transferDialog.getByRole('button', { name: 'Record transfer' }).click();
     await expect(transferDialog).toBeHidden();
 
-    // History holds the closed period plus the new open one, newest first.
     await expect(periods).toHaveCount(2);
     await expect(periods.first()).toContainText(TO_DEPARTMENT);
     await expect(periods.first()).toContainText('Present');
@@ -107,7 +85,6 @@ test.describe.serial('employees', () => {
     await fillCreateForm(page, dialog, `Duplicate-${RUN}`);
     await dialog.getByRole('button', { name: 'Create employee' }).click();
 
-    // The dialog stays open and the conflict is visible, not swallowed (AC12).
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText('An employee with this email already exists.')).toBeVisible();
   });

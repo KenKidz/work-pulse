@@ -1,5 +1,3 @@
-"""AC8 + the T1 role matrix — attendance role enforcement at the HTTP edge."""
-
 from datetime import date
 from uuid import UUID
 
@@ -54,7 +52,7 @@ async def test_board_denied_for_employee_and_finance(
     async with client_factory(identity(role=Role(role))) as client:
         response = await client.get("/api/v1/attendance/board")
 
-    assert response.status_code == 403  # T1: employee/finance → 403
+    assert response.status_code == 403
     assert response.json()["error"]["code"] == "forbidden"
 
 
@@ -93,7 +91,7 @@ async def test_employee_records_are_self_scoped_and_foreign_filter_is_404(
 
     assert listed.status_code == 200
     assert [item["id"] for item in listed.json()["items"]] == [mine["id"]]
-    assert foreign.status_code == 404  # AC8: never 403, never a leak
+    assert foreign.status_code == 404
     assert foreign.json()["error"]["code"] == "employee_not_found"
 
 
@@ -102,7 +100,7 @@ async def test_manager_records_scope_is_self_and_direct_reports(
 ) -> None:
     async with client_factory() as admin:
         refs = await create_org_refs(admin)
-    await _seed_actor(session, refs)  # the actor must exist to be a manager
+    await _seed_actor(session, refs)
 
     async with client_factory() as admin:
         report = (
@@ -142,7 +140,7 @@ async def test_manager_records_scope_is_self_and_direct_reports(
     assert [item["id"] for item in listed.json()["items"]] == [report_record["id"]]
     assert foreign.status_code == 404
     assert foreign.json()["error"]["code"] == "employee_not_found"
-    assert board.status_code == 200  # managers may read the board
+    assert board.status_code == 200
 
 
 @pytest.mark.parametrize("role", ["employee", "finance", "manager"])

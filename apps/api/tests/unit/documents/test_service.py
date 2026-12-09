@@ -1,21 +1,3 @@
-"""Unit tests for `DocumentService` (T4).
-
-No database and no object store: the fakes in `fakes.py` implement the ports
-with the same tenant/employee scope, soft-delete visibility and conditional
-write rules as the Postgres adapter. The tests pin the behaviors the spec
-assigns to the service layer:
-
-- upload intent validates the claim before minting a URL (AC1/AC2);
-- confirm re-checks the staged object, copies then purges, and writes the row,
-  audit entry and identifiers-only event together (AC3/AC4);
-- denied writes stop before any storage or database write (AC5);
-- reads resolve the manager/owner scope first, then 404 for unknown/deleted
-  rows (AC6/AC7);
-- delete purges first, then soft-deletes, and a second delete is 404 (AC8);
-- metadata edits audit `document.updated` and emit no event (AC9);
-- cross-tenant reads are `404` and storage is untouched (AC10).
-"""
-
 from collections.abc import Mapping
 from datetime import date
 from uuid import UUID
@@ -136,7 +118,6 @@ def _staged(
     claimed_size: int | None = None,
     metadata: Mapping[str, str] | None = None,
 ) -> str:
-    """Put one object at the staging key; return the key."""
     key = staging_key(tenant_id, upload_id)
     meta = (
         dict(metadata)
@@ -184,9 +165,6 @@ async def _seed_document(
         uploaded_by=USER,
         now=NOW,
     )
-
-
-# --- upload intent -----------------------------------------------------------
 
 
 async def test_create_upload_presigns_the_staging_key(
@@ -242,7 +220,7 @@ async def test_create_upload_requires_an_employee_in_the_tenant(
     with pytest.raises(EmployeeNotFoundError):
         await service.create_upload(
             identity(Role.HR),
-            OTHER,  # exists only in TENANT_B
+            OTHER,
             DocumentUploadCreate(content_type="application/pdf", size_bytes=1024),
         )
     assert storage.uploads == []
@@ -259,9 +237,6 @@ async def test_create_upload_denied_for_non_management(
             DocumentUploadCreate(content_type="application/pdf", size_bytes=1024),
         )
     assert storage.uploads == []
-
-
-# --- confirm -----------------------------------------------------------------
 
 
 async def test_confirm_copies_purges_and_writes_row_audit_and_event(
@@ -536,9 +511,6 @@ async def test_write_paths_require_an_employee_in_the_tenant(
     assert outbox.envelopes == []
 
 
-# --- reads -------------------------------------------------------------------
-
-
 async def test_manager_lists_self_and_direct_reports_only(
     service: DocumentService, repo: FakeDocumentRepo
 ) -> None:
@@ -684,9 +656,6 @@ async def test_denied_download_mints_no_url(
     assert storage.downloads == []
 
 
-# --- metadata update ---------------------------------------------------------
-
-
 async def test_update_audits_title_without_its_value_and_emits_no_event(
     service: DocumentService,
     repo: FakeDocumentRepo,
@@ -815,9 +784,6 @@ async def test_update_denied_for_non_management(
     assert audit.entries == []
 
 
-# --- delete ------------------------------------------------------------------
-
-
 async def test_delete_purges_the_object_before_soft_deleting(
     service: DocumentService,
     repo: FakeDocumentRepo,
@@ -894,9 +860,6 @@ async def test_delete_denied_for_non_management(
     assert storage.deleted == []
     assert (TENANT_A, SELF, document.id) not in repo.deleted
     assert audit.entries == []
-
-
-# --- tenant isolation --------------------------------------------------------
 
 
 async def test_a_foreign_tenant_cannot_reach_a_document(

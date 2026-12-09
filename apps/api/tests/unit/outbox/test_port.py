@@ -1,13 +1,3 @@
-"""T3 unit tests — the outbox port's write-time gate (no I/O).
-
-`EventEnvelope` is the port's contract check: every one of the 7 catalogued
-builders' outputs must pass, and anything that is not a valid v1 envelope —
-missing `event_id`, no message-key field (`employee_id` / `run_id` /
-`candidate_id` / `job_id` / `interview_id`; ADR 0012 and its amendments),
-unknown fields — must be rejected before any row could be written. No DB, no
-bus: these tests pass with every container stopped (`.ai/testing.md`).
-"""
-
 import traceback
 from collections.abc import Callable
 from datetime import UTC, date, datetime
@@ -25,8 +15,8 @@ from app.infrastructure.postgres.outbox import PostgresEventOutbox
 from app.shared.outbox import EventEnvelope, InvalidEnvelopeError, kafka_message_key
 
 TENANT_ID = UUID("00000000-0000-4000-8000-00000000000a")
-USER_ID = UUID("00000000-0000-4000-8000-000000000031")  # the acting user id
-EMPLOYEE_ID = UUID("00000000-0000-4000-8000-000000000002")  # its employee link
+USER_ID = UUID("00000000-0000-4000-8000-000000000031")
+EMPLOYEE_ID = UUID("00000000-0000-4000-8000-000000000002")
 DEPARTMENT_ID = UUID("00000000-0000-4000-8000-000000000003")
 POSITION_ID = UUID("00000000-0000-4000-8000-000000000004")
 LOCATION_ID = UUID("00000000-0000-4000-8000-000000000005")
@@ -150,7 +140,6 @@ def _attendance_late() -> dict[str, Any]:
 
 
 def _payroll_calculated() -> dict[str, Any]:
-    """A run-level event: no employee_id, keyed by `data.run_id`."""
     return {
         "event_id": "evt_019a0000-0000-7000-8000-000000000009",
         "event_type": "payroll.calculated",
@@ -270,7 +259,6 @@ def test_envelope_without_a_message_key_is_rejected() -> None:
 
 
 def test_run_level_envelope_with_run_id_is_accepted() -> None:
-    """`payroll.calculated` has no employee; `run_id` is its key (amendment)."""
     validated = EventEnvelope.model_validate(_payroll_calculated())
 
     assert validated.event_type == "payroll.calculated"
@@ -290,15 +278,11 @@ def test_message_key_prefers_employee_id_over_run_id() -> None:
 
 
 def test_message_key_follows_the_recruitment_fallback_order() -> None:
-    """`employee_id` → `run_id` → `candidate_id` → `job_id` → `interview_id`."""
     assert kafka_message_key(_recruitment_candidate_hired()) == str(EMPLOYEE_ID)
     assert kafka_message_key(_recruitment_candidate_advanced()) == str(CANDIDATE_ID)
     assert kafka_message_key(_recruitment_job_opened()) == str(RECRUITMENT_JOB_ID)
-    # Interview payloads carry both `job_id` and `interview_id`; `candidate_id`
-    # wins so interviews stay ordered with their pipeline aggregate.
     assert kafka_message_key(_recruitment_interview_scheduled()) == str(CANDIDATE_ID)
 
-    # Every fallback step works on its own.
     for field, expected in (
         ("candidate_id", CANDIDATE_ID),
         ("job_id", RECRUITMENT_JOB_ID),
@@ -318,7 +302,6 @@ def test_recruitment_envelopes_pass_the_write_gate() -> None:
 
 
 def test_envelope_with_only_non_key_data_is_rejected() -> None:
-    """A job payload without `job_id` carries no message key — rejected."""
     envelope = _recruitment_job_opened()
     del envelope["data"]["job_id"]
 
@@ -334,8 +317,6 @@ def test_unknown_top_level_field_is_rejected() -> None:
 
 
 class _NeverTouchedSession:
-    """Any attribute access fails — rejection must happen before any I/O."""
-
     def __getattr__(self, name: str) -> Never:
         raise AssertionError(f"session.{name} reached before validation")
 
@@ -356,8 +337,6 @@ async def test_writer_rejects_a_non_envelope_before_any_io() -> None:
 
 
 async def test_writer_rejection_never_echoes_payload_contents() -> None:
-    """Pydantic's detail embeds input values; neither the port's message nor
-    the rendered exception chain may surface payload contents."""
     bad = {**_employee_created(), "note": "Ada Lovelace <ada@example.test>"}
 
     with pytest.raises(InvalidEnvelopeError) as excinfo:

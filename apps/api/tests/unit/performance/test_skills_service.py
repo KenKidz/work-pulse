@@ -1,19 +1,3 @@
-"""Unit tests for `SkillService` — the pinned skill rules (T7).
-
-Every call passes an explicit `NOW`; the service never reads the wall clock
-(`.ai/testing.md`: no wall-time assertions). The fake repository enforces the
-same tenant scope, catalog uniqueness (archived rows included), archive no-ops
-and employee-skill uniqueness as the Postgres adapter, so these tests exercise
-business logic, not I/O.
-
-Covered here (`.ai/features/performance.md` → T7, acceptance criterion 6):
-catalog creation/rename/archive/restore (no-op repeats are silent), name
-uniqueness across archived rows, `q`/`include_archived` listings, employee
-skill attach/update/remove (`409 skill_archived`, `409 employee_skill_exists`),
-role/scope checks (Employee/Manager/Finance), tenant isolation, and the
-audit-only PII rule (no events; notes and descriptions are markers only).
-"""
-
 import json
 from uuid import UUID
 
@@ -75,7 +59,6 @@ def _manager() -> Identity:
 
 
 def _world(repo: FakePerformanceRepo) -> None:
-    """Five active employees with one direct report."""
     seed_employee(repo, employee_id=EMPLOYEE)
     seed_employee(repo, employee_id=MANAGER)
     seed_employee(repo, employee_id=REPORT, manager_id=MANAGER)
@@ -97,9 +80,6 @@ async def _create_skill(
     )
 
 
-# --- catalog -----------------------------------------------------------------
-
-
 async def test_create_skill_audits_without_pii(
     service: SkillService, audit: RecordingAuditWriter
 ) -> None:
@@ -115,7 +95,7 @@ async def test_create_skill_audits_without_pii(
     assert entry.entity_id == skill.id
     assert entry.changes is not None
     assert entry.changes["name"] == {"old": None, "new": "Python"}
-    assert entry.changes["description"] == "changed"  # PII: marker only
+    assert entry.changes["description"] == "changed"
     assert PII_SKILL_DESCRIPTION not in json.dumps(entry.changes)
 
 
@@ -195,7 +175,6 @@ async def test_archive_restore_noops_and_listing_filters(
     assert entry.changes == {"archived_at": {"old": None, "new": NOW.isoformat()}}
     entries_after_archive = len(audit.entries)
 
-    # Already archived: 200-equivalent no-op, no audit entry.
     assert (await service.archive_skill(_hr(), python.id, NOW)).archived_at == NOW
     assert len(audit.entries) == entries_after_archive
 
@@ -244,13 +223,9 @@ async def test_catalog_is_tenant_isolated(
 
     page = PageParams()
     assert (await service.list_skills(tenant_b, page=page)).items == []
-    # A tenant-B rename of the same name is not a conflict.
     other = await service.create_skill(tenant_b, SkillCreate(name="Python"), NOW)
     assert other.name == "Python"
     assert (await service.list_skills(_hr(), page=page)).items[0].id == skill.id
-
-
-# --- employee skills ---------------------------------------------------------
 
 
 async def test_record_employee_skill_audits_without_pii(
@@ -286,7 +261,7 @@ async def test_record_employee_skill_audits_without_pii(
     assert entry.changes["employee_id"] == {"old": None, "new": str(REPORT)}
     assert entry.changes["skill_id"] == {"old": None, "new": str(skill.id)}
     assert entry.changes["proficiency"] == {"old": None, "new": 4}
-    assert entry.changes["note"] == "changed"  # PII: marker only
+    assert entry.changes["note"] == "changed"
     assert PII_NOTE not in json.dumps(entry.changes)
 
 
@@ -366,7 +341,6 @@ async def test_employee_skill_scope_and_roles(
             identity(role=Role.FINANCE), EMPLOYEE, skill.id, NOW
         )
 
-    # Employee self-service and manager team rights; a colleague is out of scope.
     go = await _create_skill(service, name="Go")
     self_row = await service.record_employee_skill(
         identity(role=Role.EMPLOYEE),
@@ -433,7 +407,6 @@ async def test_update_and_remove_employee_skill_are_audited(
     assert "Sharp" not in json.dumps(entry.changes)
 
     entries_after_update = len(audit.entries)
-    # Clearing the note still records the marker, never the value.
     await service.update_employee_skill(
         _hr(),
         EMPLOYEE,
@@ -444,8 +417,6 @@ async def test_update_and_remove_employee_skill_are_audited(
     [entry] = audit.entries[entries_after_update:]
     assert entry.changes == {"proficiency": {"old": 5, "new": 5}}
 
-    # Archived skills keep their existing rows editable (the ADR 0007
-    # divergence): only new assignment is blocked.
     await service.archive_skill(_hr(), skill.id, NOW)
     archived_update = await service.update_employee_skill(
         _hr(),

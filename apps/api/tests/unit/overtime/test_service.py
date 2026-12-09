@@ -1,11 +1,3 @@
-"""Unit tests for `OvertimeService` — the pinned overtime rules (T4).
-
-Every call passes an explicit `NOW`; the service never reads the wall clock
-(`.ai/testing.md`: no wall-time assertions). The fake repository enforces the
-same tenant scope, overlap rule and conditional-transition guards as the
-Postgres adapter, so these tests exercise business logic, not I/O.
-"""
-
 import json
 from datetime import date
 from decimal import Decimal
@@ -108,7 +100,7 @@ async def test_submit_creates_a_requested_claim_with_event_and_audit(
     assert entry.entity_id == request.id
     assert entry.changes is not None
     assert entry.changes["status"] == {"old": None, "new": "requested"}
-    assert entry.changes["reason"] == "changed"  # PII: field marker only
+    assert entry.changes["reason"] == "changed"
     assert "Late deployment" not in json.dumps(entry.changes)
 
 
@@ -133,7 +125,6 @@ async def test_work_date_must_not_be_in_the_future(
     with pytest.raises(OvertimeWorkDateInFutureError):
         await submit(service, work_date=date(2026, 10, 20))
 
-    # Today is the boundary; a past claim is allowed.
     today_request = await submit(service, work_date=TODAY)
     assert today_request.status is REQUESTED
     past_request = await submit(service, work_date=date(2026, 10, 5))
@@ -143,7 +134,6 @@ async def test_work_date_must_not_be_in_the_future(
 async def test_submit_locks_the_employee_before_the_overlap_check(
     service: OvertimeService, overtime_repo: FakeOvertimeRepo
 ) -> None:
-    """The row lock is taken before the overlap read (the race backstop)."""
     seed_employee(overtime_repo)
 
     await submit(service)
@@ -163,7 +153,6 @@ async def test_open_requests_block_a_same_date_claim(
     with pytest.raises(OvertimeOverlapsError):
         await submit(service, work_date=day_one)
     await service.withdraw(identity(), first.id, NOW)
-    # Withdrawn rows never block.
     await submit(service, work_date=day_one)
 
     day_two = date(2026, 10, 13)
@@ -171,7 +160,7 @@ async def test_open_requests_block_a_same_date_claim(
     await approve(service, second.id)
     with pytest.raises(OvertimeOverlapsError):
         await submit(service, work_date=day_two)
-    await reject(service, second.id)  # from manager_approved, HR step
+    await reject(service, second.id)
     await submit(service, work_date=day_two)
 
     day_three = date(2026, 10, 14)
@@ -181,7 +170,6 @@ async def test_open_requests_block_a_same_date_claim(
     with pytest.raises(OvertimeOverlapsError):
         await submit(service, work_date=day_three)
 
-    # Included rows are counted claims: a later additional claim is allowed.
     day_four = date(2026, 10, 15)
     seed_request(
         overtime_repo,
@@ -315,7 +303,6 @@ async def test_reject_from_each_open_state_records_rejected_from_and_note_route(
     seed_employee(overtime_repo, employee_id=MANAGER)
     requester = identity(employee_id=REPORT)
 
-    # From requested: manager-step gate, note → manager_note.
     first = await submit(service, caller=requester, work_date=date(2026, 10, 12))
     audit.entries.clear()
     outbox.envelopes.clear()
@@ -339,7 +326,6 @@ async def test_reject_from_each_open_state_records_rejected_from_and_note_route(
     assert entry.changes["manager_note"] == "changed"
     assert "hr_note" not in entry.changes
 
-    # From manager_approved: HR-step gate, note → hr_note.
     second = await submit(service, caller=requester, work_date=date(2026, 10, 13))
     await approve(service, second.id, caller=manager())
     audit.entries.clear()
@@ -352,7 +338,6 @@ async def test_reject_from_each_open_state_records_rejected_from_and_note_route(
     assert entry.changes["status"] == {"old": "manager_approved", "new": "rejected"}
     assert entry.changes["hr_note"] == "changed"
 
-    # From hr_verified: the ADR 0018 un-verify window; the manager note survives.
     third = await submit(service, caller=requester, work_date=date(2026, 10, 14))
     await approve(service, third.id, caller=manager(), note="Manager kept this")
     await verify(service, third.id, note="Verified once")
@@ -415,7 +400,6 @@ async def test_withdraw_is_own_and_pre_verification_only(
     third = await submit(service, work_date=date(2026, 10, 14))
     await approve(service, third.id)
     await verify(service, third.id)
-    # HR_VERIFIED is payroll-bound — withdrawal is pre-verification only.
     with pytest.raises(OvertimeNotOpenError):
         await service.withdraw(identity(), third.id, NOW)
 
@@ -424,12 +408,10 @@ async def test_withdraw_is_own_and_pre_verification_only(
         caller=identity(employee_id=OTHER),
         work_date=date(2026, 10, 15),
     )
-    # Visible standing but not the owner is a forbidden transition.
     with pytest.raises(ForbiddenError):
         await service.withdraw(
             identity(role=Role.HR, employee_id=MANAGER), other_request.id, NOW
         )
-    # An out-of-scope viewer must not learn the request exists.
     with pytest.raises(OvertimeRequestNotFoundError):
         await service.withdraw(identity(employee_id=REPORT), other_request.id, NOW)
     with pytest.raises(OvertimeRequestNotFoundError):
@@ -454,7 +436,6 @@ async def test_self_decisions_are_forbidden_for_every_decider_role(
     with pytest.raises(ForbiddenError):
         await service.reject(me, request.id, OvertimeDecision(), NOW)
 
-    # Move it past the manager step with an independent decider.
     await approve(service, request.id)
     with pytest.raises(ForbiddenError):
         await service.verify(me, request.id, OvertimeDecision(), NOW)
@@ -487,7 +468,6 @@ async def test_manager_cannot_verify_or_reject_after_approval(
     )
     await service.approve(caller, request.id, OvertimeDecision(), NOW)
 
-    # HR step needs an HR role; a manager without one is denied.
     with pytest.raises(ForbiddenError):
         await service.verify(caller, request.id, OvertimeDecision(), NOW)
     with pytest.raises(ForbiddenError):
@@ -532,7 +512,6 @@ async def test_lost_conditional_updates_raise_the_wrong_state_code(
         await service.approve(decider(), request.id, OvertimeDecision(), NOW)
     stored = await overtime_repo.get_request(TENANT_A, request.id)
     assert stored is not None and stored.status is REQUESTED
-    # The loser appends neither an event nor an audit entry.
     assert outbox.envelopes == [] and audit.entries == []
 
     await approve(service, request.id)
@@ -594,7 +573,6 @@ async def test_list_requests_scopes_by_role_and_filters(
     )
     assert [item.id for item in by_status.items] == [own.id]
 
-    # from/to filter work_date inclusively.
     in_range = await service.list_requests(
         decider(),
         from_date=date(2026, 10, 2),
@@ -623,7 +601,6 @@ async def test_list_requests_scopes_by_role_and_filters(
     with pytest.raises(EmployeeNotFoundError):
         await service.list_requests(manager(), employee_id=OTHER, page=PageParams())
     with pytest.raises(EmployeeNotFoundError):
-        # Tenant-wide viewers still get a 404 for an unknown employee filter.
         await service.list_requests(decider(), employee_id=uuid7(), page=PageParams())
 
     cross_tenant = await service.list_requests(

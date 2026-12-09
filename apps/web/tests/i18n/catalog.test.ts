@@ -1,9 +1,3 @@
-/**
- * Catalog parity — `en` is the source of truth for the message shape and `vi`
- * must mirror it exactly. A missing translation, mismatched ICU placeholder, or
- * invalid ICU syntax is a gate failure, not a silent English leak.
- */
-
 import { createTranslator } from "use-intl";
 import { describe, expect, it } from "vitest";
 
@@ -28,7 +22,9 @@ function leafEntries(tree: Tree, prefix = ""): Array<[string, string]> {
 
 function icuPlaceholders(message: string): Map<string, "number" | "string"> {
   const vars = new Map<string, "number" | "string">();
-  for (const match of message.matchAll(/\{([a-zA-Z0-9_]+)(?:\s*,\s*(plural|selectordinal|number))?/g)) {
+  for (const match of message.matchAll(
+    /\{([a-zA-Z0-9_]+)(?:\s*,\s*(plural|selectordinal|number))?/g,
+  )) {
     const name = match[1];
     if (!name) continue;
     const isNumeric = Boolean(match[2]);

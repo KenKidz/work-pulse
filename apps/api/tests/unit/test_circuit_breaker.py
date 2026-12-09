@@ -1,10 +1,3 @@
-"""Unit tests for the circuit breaker state machine (pure logic, fake clock).
-
-Covers the T2 contract: threshold trip, fail-fast with no I/O while open, the
-single half-open trial (concurrent callers rejected), recovery by success and
-re-open by a failed trial, plus the Settings/disabled/invalid-input edges.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -22,8 +15,6 @@ from app.shared.telemetry import CIRCUIT_BREAKER_STATES
 
 
 class FakeClock:
-    """Monotonic clock driven explicitly by tests — no wall-clock sleeps."""
-
     def __init__(self, now: float = 100.0) -> None:
         self.now = now
 
@@ -80,7 +71,6 @@ def test_success_resets_the_consecutive_failure_count() -> None:
             breaker.call_sync(_fail)
     assert breaker.call_sync(_ok) == "ok"
 
-    # A fresh pair of failures must not reach the threshold of three.
     for _ in range(2):
         with pytest.raises(RuntimeError):
             breaker.call_sync(_fail)
@@ -154,7 +144,6 @@ async def test_half_open_admits_one_trial_and_rejects_concurrent_callers() -> No
     assert await trial == "trial"
     assert breaker.state is BreakerState.CLOSED
 
-    # Once closed, ordinary concurrent traffic flows again.
     assert await breaker.call(slow_trial) == "trial"
 
 
@@ -170,7 +159,6 @@ def test_failed_half_open_trial_reopens_the_breaker() -> None:
         breaker.call_sync(_fail)
     assert breaker.state is BreakerState.OPEN
 
-    # A fresh cooldown is required; the failed trial did not leave it half-open.
     with pytest.raises(CircuitOpenError):
         breaker.call_sync(_ok)
 
@@ -198,7 +186,6 @@ def test_guard_rejects_while_open_without_changing_state() -> None:
         breaker.call_sync(_fail)
     assert breaker.state is BreakerState.OPEN
 
-    # Offline presigning must fail fast while the breaker is not closed.
     with pytest.raises(CircuitOpenError):
         breaker.guard()
     assert breaker.state is BreakerState.OPEN
@@ -209,13 +196,13 @@ def test_guard_does_not_reset_the_failure_streak() -> None:
     breaker = make_breaker(clock, threshold=2)
 
     with pytest.raises(RuntimeError):
-        breaker.call_sync(_fail)  # failure 1
+        breaker.call_sync(_fail)
     for _ in range(5):
-        breaker.guard()  # no health signal: must not reset failure 1
+        breaker.guard()
     assert breaker.state is BreakerState.CLOSED
 
     with pytest.raises(RuntimeError):
-        breaker.call_sync(_fail)  # failure 2 reaches the threshold
+        breaker.call_sync(_fail)
     assert breaker.state is BreakerState.OPEN
 
 

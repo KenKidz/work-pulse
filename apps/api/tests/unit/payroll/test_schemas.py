@@ -1,5 +1,3 @@
-"""Wire-shape tests for payroll schemas (ADR 0017 money rendering)."""
-
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -22,7 +20,6 @@ TENANT = UUID("00000000-0000-4000-8000-00000000000a")
 
 
 def test_money_serializes_as_a_json_number_not_a_string() -> None:
-    """ADR 0017 decision 5: generated clients must see `number`."""
     config = PayrollConfig(
         tenant_id=TENANT,
         currency="USD",
@@ -38,7 +35,6 @@ def test_money_serializes_as_a_json_number_not_a_string() -> None:
     assert dumped["overtime_multiplier"] == 1.5
     assert isinstance(dumped["overtime_multiplier"], float)
 
-    # Orval reads OpenAPI, not our Python serializer: pin the schema too.
     schema = PayrollConfig.model_json_schema()["properties"]
     assert schema["standard_monthly_hours"]["type"] == "number"
     assert schema["overtime_multiplier"]["type"] == "number"
@@ -53,7 +49,6 @@ def test_period_must_be_a_calendar_month() -> None:
 
 
 def test_request_numeric_fields_are_pinned_to_json_numbers() -> None:
-    """Request decimals must not regenerate as `number | string` (ADR 0017)."""
     amount = SalaryCreate.model_json_schema()["properties"]["amount"]
     assert amount["type"] == "number"
     assert amount["minimum"] == 0.01

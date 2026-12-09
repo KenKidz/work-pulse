@@ -1,39 +1,13 @@
 #!/usr/bin/env bash
-# E2E full-hop gate (realtime-consumer D2, ADR 0013 decision 4).
-#
-# The wall's live-delta spec is only meaningful when its only input is the
-# bus, so the e2e gate runs the full hop around Playwright: the outbox relay,
-# the realtime consumer, the payroll calculation worker and the CDC projection
-# sink (real Debezium → kafka-test → ClickHouse canonical test database)
-# against the throwaway kafka-test broker (:9093), Connect-test (:8084) and
-# clickhouse-test store (:8124), while the dev PostgreSQL and Redis — the same
-# services Playwright's uvicorn reads — keep serving the app. `make check-e2e`
-# owns service startup, migrations and seeding; this script owns the worker
-# processes and exposes them as the Playwright run's surroundings.
-#
-# Readiness is deterministic log lines, never sleeps: `relay_started` lands
-# after the publisher connected, `realtime_consumer_started` after the
-# consumer's first completed fetch round pinned its `latest` position (the
-# R6 race the log line closes). Teardown is a bounded SIGTERM the workers
-# handle gracefully, with a KILL fallback.
 
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 API_DIR="$ROOT_DIR/apps/api"
-# `uv run python` resolves to exactly this interpreter — used directly so the
-# recorded PID is the worker itself (no wrapper to forward signals through).
 PYTHON="$API_DIR/.venv/bin/python"
 BOOTSTRAP="localhost:9093" # the kafka-test service the Makefile brings up
-# Reports read and the CDC sink projects the throwaway analytics store. Pin it
-# rather than honoring a caller's CLICKHOUSE_URL: synthetic fixtures must never
-# reach another store, and the Playwright-managed API must read the same
-# database the sink writes (the DSN is the clickhouse-test service). An empty
-# CDC_PROJECTION_DATABASE targets that canonical database after the T9 cutover.
 CLICKHOUSE_URL="http://workpulse:workpulse@127.0.0.1:8124/workpulse_test"
 export CLICKHOUSE_URL
-# The CDC sink reads the real Debezium connector on kafka-test/Connect-test.
-# `cdc-test-up` owns the connector; this run only consumes its topics.
 CDC_PROJECTION_DATABASE=""
 CDC_CONNECT_URL="http://localhost:8084"
 CDC_SLOT_NAME="workpulse_cdc_test"
@@ -55,8 +29,6 @@ REALTIME_PID=""
 PAYROLL_PID=""
 CDC_SINK_PID=""
 
-# Ids-only worker logs: safe to surface when the hop misbehaves (a readiness
-# bug otherwise reads as a product flake — R4).
 dump_logs() {
   echo "full-hop: is kafka-test (:9093) up? (make check-e2e owns its startup)" >&2
   echo "full-hop: relay log (tail):" >&2
@@ -73,8 +45,6 @@ stop_worker() {
   local pid="$1"
   [[ -n "$pid" ]] || return 0
   kill -TERM "$pid" 2>/dev/null || return 0
-  # Watchdog: KILL after ~5s if the graceful stop stalled; the `wait` returns
-  # (and reaps) as soon as the worker exits either way.
   (sleep 5; kill -KILL "$pid" 2>/dev/null) &
   local watchdog=$!
   wait "$pid" 2>/dev/null || true
@@ -90,8 +60,6 @@ cleanup() {
   stop_worker "$PAYROLL_PID"
   stop_worker "$REALTIME_PID"
   stop_worker "$RELAY_PID"
-  # Pre-flight guard failures have no worker logs (and no Kafka dependency to
-  # diagnose); only dump the tails once a worker was actually launched.
   if ((status != 0)) && [[ -n "$RELAY_PID$REALTIME_PID$PAYROLL_PID$CDC_SINK_PID" ]]; then
     dump_logs
   fi
@@ -116,12 +84,6 @@ wait_for_line() {
   done
 }
 
-# The gate shares the dev PostgreSQL/Redis with `make dev-relay` /
-# `make dev-realtime` / `make dev-payroll`. A concurrently running dev worker
-# would race the gate for the same outbox rows or the same queued payroll runs
-# (and can win the mark/claim) or deliver the fact over the same dev Redis (a
-# false green). Refuse before starting our own workers; the check sees only
-# pre-existing processes.
 assert_no_other_workers() {
   local pids filtered pid
   if ! command -v pgrep >/dev/null 2>&1; then
@@ -129,10 +91,6 @@ assert_no_other_workers() {
     exit 1
   fi
   pids="$(pgrep -f 'workers\.(relay|realtime|payroll|cdc_sink)\.main' || true)"
-  # A kind node can share the host PID namespace on Linux, making the deployed
-  # stack's workers (`make deploy-check`) visible here. They read the cluster
-  # database, not this gate's dev database, so ignore processes in a Kubernetes
-  # cgroup. On platforms without /proc every pid is kept (the guard is intact).
   if [[ -n "$pids" && -d /proc ]]; then
     filtered=""
     while IFS= read -r pid; do
@@ -154,11 +112,6 @@ assert_no_other_workers() {
   fi
 }
 
-# Playwright reuses an existing API server outside CI. That server keeps the
-# ClickHouse URL it was started with, while this run's CDC sink writes the
-# pinned test store — the report polls and UI would read a different database.
-# Refuse before anything writes, so the gate can never false-green on stale
-# dev rows or timeout against an empty dev projection.
 assert_no_existing_api() {
   if "$PYTHON" -c 'import socket, sys
 sock = socket.socket()
@@ -172,10 +125,6 @@ sys.exit(0 if sock.connect_ex(("127.0.0.1", 8000)) == 0 else 1)'; then
   fi
 }
 
-# Historical unpublished rows would be republished to kafka-test and marked
-# published in the dev database, and the live check-in would queue behind
-# them — turning the <2s assertion into a backlog-drain measurement. Require a
-# clean outbox; drain it with `make dev-relay` first.
 assert_dev_outbox_is_clean() {
   local unpublished
   if ! unpublished="$(
@@ -227,11 +176,6 @@ PY
   fi
 }
 
-# The leave spec needs the seeded worker free to request a range covering the
-# wall's UTC workday: an approved request is terminal (no cancel/delete API),
-# so a repeat run would otherwise hit `409 leave_overlaps` on that date. Reset
-# only the seeded worker's synthetic leave fixtures (`.ai/testing.md` rule 6 —
-# synthetic data only). Types stay: the service provisions them per tenant.
 reset_leave_fixtures() {
   if ! (
     cd "$API_DIR" || exit 1
@@ -280,12 +224,6 @@ PY
   fi
 }
 
-# The notification-inbox spec asserts an exact badge count, so it starts from a
-# clean, deterministic inbox for the seeded worker: drop the worker's existing
-# rows (and their delivery history) and insert three unread fixtures. The
-# notification worker is deliberately NOT part of the hop — delivery is already
-# proven at the worker level (spec decision 8), so these rows are the only
-# inbox input. Synthetic data only (`.ai/testing.md` rule 6).
 reset_notification_fixtures() {
   if ! (
     cd "$API_DIR" || exit 1
@@ -383,10 +321,6 @@ PY
   fi
 }
 
-# The payroll spec asserts an exact net, so it starts from a clean payroll
-# ledger for the seeded tenant. The shared script is also called by the spec
-# before its finance test, so a Playwright retry starts clean too. Synthetic
-# dev data only (`.ai/testing.md` rule 6).
 reset_payroll_fixtures() {
   if ! (
     cd "$API_DIR" || exit 1
@@ -397,11 +331,6 @@ reset_payroll_fixtures() {
   fi
 }
 
-# Overtime claims are terminal once approved or verified (no delete API), and
-# the overtime spec needs a free work date while the payroll seam hop asserts
-# exact overtime hours. Reset only the two seeded employees' rows. The shared
-# script is also called by both specs before their flows, so a Playwright retry
-# starts clean too. Synthetic dev data only (`.ai/testing.md` rule 6).
 reset_overtime_fixtures() {
   if ! (
     cd "$API_DIR" || exit 1
@@ -412,12 +341,6 @@ reset_overtime_fixtures() {
   fi
 }
 
-# Recruitment rows and the employees a hire creates are mutable through the
-# UI; a repeat run would collide on the unique candidate (tenant, job, email)
-# key and the employees' email/code uniqueness. Reset the seeded tenant's
-# jobs/candidates/interviews and the hires' employees. The shared script is
-# also called by the spec before its flow, so a Playwright retry starts clean
-# too. Synthetic dev data only (`.ai/testing.md` rule 6).
 reset_recruitment_fixtures() {
   if ! (
     cd "$API_DIR" || exit 1
@@ -428,12 +351,6 @@ reset_recruitment_fixtures() {
   fi
 }
 
-# Performance rows are mutable through the UI and the skill name is unique per
-# tenant, so a repeat run would otherwise leave drafts, feedback rows and catalog
-# names behind. The shared script also creates the deterministic peer login the
-# feedback hop nominates (the seeds link only Wendy and Morgan), and the spec
-# calls it again before its flow so a Playwright retry starts clean too.
-# Synthetic dev data only (`.ai/testing.md` rule 6).
 reset_performance_fixtures() {
   if ! (
     cd "$API_DIR" || exit 1
@@ -444,12 +361,6 @@ reset_performance_fixtures() {
   fi
 }
 
-# The reports spec asserts exact, labelled rows, so the OLTP fixture rows are
-# written before the workers start and captured by real Debezium. The
-# projection is truncated first and the synthetic People Ops employee uses
-# fixed dates, so earlier specs and reruns cannot satisfy the assertions or
-# leave a duplicate month-partitioned leave row. Synthetic data only
-# (`.ai/testing.md` rule 6).
 reset_reports_fixtures() {
   if ! (
     cd "$API_DIR" || exit 1
@@ -481,10 +392,6 @@ from app.infrastructure.postgres.repositories.leave import (
 )
 
 TENANT_ID = UUID("00000000-0000-4000-8000-000000000001")
-# A synthetic employee in People Ops, deliberately not the seeded worker that
-# the overtime/payroll/leave specs write to. Fixed fact dates keep reruns on the
-# same rows (including the month-partitioned fact_leave row) no matter when the
-# gate runs; the e2e sets its report window to these dates.
 EMPLOYEE_ID = UUID("00000000-0000-4000-8000-00000000e2e1")
 WORKER_USER_ID = UUID("00000000-0000-4000-8000-000000000013")
 MANAGER_USER_ID = UUID("00000000-0000-4000-8000-000000000014")
@@ -531,8 +438,6 @@ async def reset_oltp_rows() -> UUID:
     synthetic outbox events for data no endpoint created.
     """
     async with get_session_factory()() as session:
-        # Delete children first: the synthetic employee may exist from a prior
-        # run and the captured tables carry employee FKs.
         for model in (LeaveRequest, AttendanceRecord, OvertimeRequest, Employment):
             await session.execute(
                 delete(model).where(
@@ -547,8 +452,6 @@ async def reset_oltp_rows() -> UUID:
             )
         )
 
-        # The leave fact needs its reference row; provisioning is idempotent
-        # and gives the row a stable id across reruns.
         types = await PostgresLeaveRepository(session).ensure_leave_types(TENANT_ID)
         annual = next(item for item in types if str(item.code) == "annual")
 
@@ -570,8 +473,6 @@ async def reset_oltp_rows() -> UUID:
                 terminated_at=None,
             )
         )
-        # The session has no ORM relationships, so flush the parent before the
-        # child rows to satisfy the captured tables' FKs deterministically.
         await session.flush()
         session.add(
             Employment(
@@ -687,8 +588,6 @@ async def run_fixture() -> None:
 
 
 def main() -> None:
-    # Truncation is synchronous (one HTTP round trip per table); the row
-    # writes and the capture wait share one event loop.
     reset_projection()
     asyncio.run(run_fixture())
 
@@ -712,11 +611,6 @@ reset_recruitment_fixtures
 reset_performance_fixtures
 reset_reports_fixtures
 
-# All workers run inside the apps/api uv environment, reading the same
-# settings/.env as uvicorn; only the broker is overridden (kafka-test).
-# Keep the interpreter/PYTHONPATH/module triple in sync with the Makefile's
-# `dev-relay` / `dev-realtime` targets — same command, plus the `exec` that
-# makes the recorded PID the python process itself.
 (
   cd "$API_DIR"
   exec env KAFKA_BOOTSTRAP_SERVERS="$BOOTSTRAP" PYTHONPATH="../..:." \
@@ -731,18 +625,12 @@ RELAY_PID=$!
 ) >"$REALTIME_LOG" 2>&1 &
 REALTIME_PID=$!
 
-# The payroll worker is database-backed (not bus-backed): it polls QUEUED runs
-# and commits calculation, payslips, the event envelope and audit together.
 (
   cd "$API_DIR"
   exec env PYTHONPATH="../..:." "$PYTHON" -m workers.payroll.main
 ) >"$PAYROLL_LOG" 2>&1 &
 PAYROLL_PID=$!
 
-# The CDC sink consumes the real Debezium topics `cdc-test-up` registered on
-# kafka-test and lands them in the canonical test database; the reset above
-# wrote the fixture rows. Its readiness line is the first completed fetch round
-# after the leave-type warm-up.
 (
   cd "$API_DIR"
   exec env KAFKA_BOOTSTRAP_SERVERS="$BOOTSTRAP" CLICKHOUSE_URL="$CLICKHOUSE_URL" \

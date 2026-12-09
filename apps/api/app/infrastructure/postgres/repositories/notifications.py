@@ -1,19 +1,3 @@
-"""Postgres adapter for the Notifications repository protocol (T3, ADR 0015).
-
-Every statement is scoped by `tenant_id` — the worker is a trusted cross-tenant
-consumer, but each row still belongs to (and is read with) the envelope's
-tenant (`.ai/security.md`). The two uniqueness guarantees are implemented as
-`INSERT … ON CONFLICT DO NOTHING` followed by a tenant-scoped read, so a
-redelivered envelope, a racing worker or a crash between the notification and
-delivery inserts converges on the existing row instead of failing:
-
-- `get_or_create` dedupes on `(event_id, recipient_employee_id)`.
-- `add_delivery` dedupes on `(notification_id, channel)`.
-
-A conflict that the tenant-scoped read cannot see (a forged `event_id` from
-another tenant) raises rather than leaking the other tenant's row.
-"""
-
 from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
@@ -38,7 +22,6 @@ from app.shared.pagination import PageParams
 
 
 def _notification(row: NotificationRow) -> Notification:
-    """ORM row → the immutable domain value."""
     return Notification(
         id=row.id,
         tenant_id=row.tenant_id,
@@ -55,7 +38,6 @@ def _notification(row: NotificationRow) -> Notification:
 
 
 def _delivery(row: NotificationDeliveryRow) -> NotificationDelivery:
-    """ORM row → the immutable domain value."""
     return NotificationDelivery(
         id=row.id,
         tenant_id=row.tenant_id,
@@ -71,8 +53,6 @@ def _delivery(row: NotificationDeliveryRow) -> NotificationDelivery:
 
 
 class PostgresNotificationRepository:
-    """Tenant-scoped persistence for the notification worker's rows."""
-
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
@@ -111,8 +91,6 @@ class PostgresNotificationRepository:
             )
         ).scalar_one_or_none()
         if row is None:  # pragma: no cover — the unique key is global
-            # The conflict belongs to another tenant: raise instead of
-            # returning a row the caller has no claim to.
             raise LookupError("notification not visible for tenant")
         return _notification(row), inserted_id is not None
 

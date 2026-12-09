@@ -1,26 +1,3 @@
-"""HTTP integration tests for recruitment candidates (T3).
-
-Every test drives the real router, domain service and PostgreSQL adapter
-through the shared session. The router clock is injected
-(`recruitment_api._now`), so stamps never depend on wall time.
-
-Covered here (`.ai/features/recruitment.md` → T3):
-
-- create on an open job → `201 applied` + audit; `advance` twice →
-  `interviewing`, `offered` with `candidate.created`/`candidate.advanced`
-  outbox rows (identifiers and state only);
-- pinned failures: duplicate application, `job_not_open`, `job_not_found`,
-  `candidate_stage_conflict`, `candidate_not_open`, `candidate_not_found`,
-  denied roles (`403 recruitment_denied`);
-- contact edits with PII audit markers and the job-scoped email guard;
-- list filters (`job_id`, `status`, `q`), clamped pagination and foreign filter
-  ids `404`;
-- interview-derived manager visibility (`CandidateDetail.interviews` carries
-  the interviewer's own conversation since T5; the scope join is proven with a
-  directly seeded interview row);
-- tenant isolation: B sees and touches nothing of A's.
-"""
-
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -225,7 +202,6 @@ async def test_candidate_lifecycle_events_audit_and_detail(
         "to": "offered",
     }
 
-    # PII never reaches the bus or the audit values.
     rendered = " ".join(str(row.payload) for row in outbox)
     rendered += " ".join(str(row.changes) for row in audit)
     for pii in ("Ada", "Lovelace", "ada@example.test", "7946", "Grace"):
@@ -293,8 +269,6 @@ async def test_candidate_failures_and_denied_roles(
     _assert_error(update_missing, 404, "candidate_not_found")
     _assert_error(advance_missing, 404, "candidate_not_found")
 
-    # Role gates fail before any repository call, so they survive the poisoned
-    # session above (the same isolation trick the employees suites use).
     for role in (Role.EMPLOYEE, Role.MANAGER, Role.FINANCE):
         async with client_factory(identity(role=role)) as client:
             denied_create = await client.post(
@@ -334,12 +308,11 @@ async def test_duplicate_application_is_refused(
     async with client_factory(_hr()) as hr:
         job = await _create_open_job(hr, refs)
         first = await _create_candidate(hr, job["id"])
-        # The unique violation poisons the shared test session: keep it last.
         duplicate = await _create_candidate(hr, job["id"])
 
     assert first.status_code == 201
     _assert_error(duplicate, 409, "candidate_already_applied")
-    assert "ada@example.test" not in duplicate.text  # never echo field values
+    assert "ada@example.test" not in duplicate.text
 
 
 async def test_candidate_update_audits_pii_fields(
@@ -415,7 +388,6 @@ async def test_candidate_update_email_guard_is_job_scoped(
         second = (
             await _create_candidate(hr, job["id"], email="grace@example.test")
         ).json()
-        # The unique violation poisons the shared test session: keep it last.
         duplicate_email = await hr.patch(
             f"/api/v1/recruitment/candidates/{second['id']}",
             json={"email": first["email"]},
@@ -538,7 +510,6 @@ async def test_manager_candidate_scope_comes_from_interview_assignment(
             await _create_candidate(hr, job["id"], email="other@example.test")
         ).json()
 
-    # No schedule API yet (T5): seed the assignment that grants visibility.
     session.add(
         recruitment_models.Interview(
             id=uuid7(),
@@ -569,7 +540,6 @@ async def test_manager_candidate_scope_comes_from_interview_assignment(
     assert listed.status_code == 200
     assert [item["id"] for item in listed.json()["items"]] == [assigned["id"]]
     assert assigned_detail.status_code == 200
-    # The assignment now exposes the interviewer's own conversation (T5).
     assert len(assigned_detail.json()["interviews"]) == 1
     assert assigned_detail.json()["interviews"][0]["interviewer_id"] == str(
         interviewer_id
@@ -624,7 +594,6 @@ async def test_recruitment_candidates_are_tenant_isolated(
         foreign_job = await _create_candidate(
             tenant_b_hr, job["id"], email="other@example.test"
         )
-        # The same email is a separate application in another tenant.
         own_job = await _create_open_job(tenant_b_hr, refs_b, title="B job")
         own = await _create_candidate(
             tenant_b_hr, own_job["id"], email="ada@example.test"

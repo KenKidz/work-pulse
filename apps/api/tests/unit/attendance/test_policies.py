@@ -1,5 +1,3 @@
-"""Unit tests for the Attendance role matrix (`.ai/security.md`, T1)."""
-
 import pytest
 
 from app.domains.attendance.policies import (
@@ -14,7 +12,6 @@ from tests.unit.attendance.conftest import identity
 
 @pytest.mark.parametrize("role", list(Role))
 def test_every_valid_role_can_read_records(role: Role) -> None:
-    """Records are readable by all; employee/finance are scoped in the service."""
     ensure_can_read_records(identity(role=role))
 
 

@@ -1,12 +1,3 @@
-"""T4 — relay telemetry: one root span per outbox row.
-
-The relay publishes rows in order; each attempt is a worker unit with a
-`trace_id`/`span_id`-correlated log line and the bounded
-`workpulse_worker_events_total` / `workpulse_worker_unit_duration_seconds`
-instruments. A failed row is bookkept and retried by the next poll without
-killing the loop (ADR 0023, observability rules 3 and 6).
-"""
-
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -123,7 +114,6 @@ async def test_relay_records_succeeded_and_failed_rows(
     assert repo.failed and repo.published == []
     _assert_metric(telemetry_harness, "attendance.checked_in", "failed")
 
-    # The loop survives: the next poll publishes the same row.
     publisher.error = None
     assert await relay._publish_batch() == (1, False)
     assert repo.published == [row.id]

@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Two balance cells for the dashboard rails — annual and sick first, then
- * whatever else the employee has. Presentational only: the owning card fetches
- * balances and types, so the same shape renders on both dashboards.
- */
-
 import { Wallet } from "lucide-react";
 import { useTranslations } from "next-intl";
 

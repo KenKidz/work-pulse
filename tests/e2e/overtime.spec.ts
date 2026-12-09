@@ -1,31 +1,3 @@
-/**
- * Overtime e2e — the cross-surface promise of the feature (T8):
- *
- * 1. The seeded worker submits a claim through `/overtime`; it lands in "My
- *    requests" as `requested`. A second claim on the same work date is refused
- *    with the pinned `409 overtime_overlaps` message rendered on the field.
- * 2. The manager approves it from the manager inbox. The decision dialog is
- *    held open while the same session approves through the API, so its submit
- *    lands on the wrong state and renders the pinned
- *    `overtime_not_requested` message. The worker's open page then flips to
- *    `manager_approved` through list polling — no reload.
- * 3. HR verifies the claim through the HR queue; the row appears in HR's
- *    verified section and flips to `hr_verified` on the worker's still-open
- *    page (polling, bounded wait). HR then un-verifies it (the ADR 0018
- *    finalize-rollback window) and a stale reject dialog renders the pinned
- *    `overtime_not_open` message.
- * 4. The manager's own claim is listed without action buttons (the surfaces
- *    withhold self-decision); the direct API attempt from the same session
- *    returns the pinned `forbidden` code, and the claim is withdrawn through
- *    the UI.
- *
- * An approved or verified claim is terminal (no delete API), so `full-hop.sh`
- * resets the seeded worker's and manager's overtime rows before Playwright
- * starts, and this spec repeats that reset so a Playwright retry starts clean
- * against the same dev database (`.ai/testing.md` rule 6 — synthetic data
- * only).
- */
-
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
@@ -50,17 +22,12 @@ const API_DIR = join(process.cwd(), "apps/api");
 const RESET_SCRIPT = join(API_DIR, "scripts", "reset_overtime_fixtures.py");
 const API_PYTHON = join(API_DIR, ".venv", "bin", "python");
 
-/** The server's UTC workday (the API's submit rule and the form's max). */
 function utcDate(offsetDays = 0): string {
   const date = new Date();
   date.setUTCDate(date.getUTCDate() + offsetDays);
   return date.toISOString().slice(0, 10);
 }
 
-/**
- * A retry starts from a clean overtime slate. `full-hop.sh` resets once before
- * Playwright, but a CI retry re-enters this test without rerunning the hop.
- */
 function resetOvertimeFixtures(): void {
   execFileSync(API_PYTHON, [RESET_SCRIPT], {
     cwd: API_DIR,
@@ -69,7 +36,6 @@ function resetOvertimeFixtures(): void {
   });
 }
 
-/** Fresh context + real UI login — independent cookie jars per role. */
 async function loggedIn(
   browser: Browser,
   email: string,
@@ -111,7 +77,6 @@ test.describe.serial("overtime", () => {
     const hr = await loggedIn(browser, HR_EMAIL);
     const today = utcDate();
 
-    // --- Worker: submit through the real UI -------------------------------
     await worker.page.goto("/overtime");
     await expect(
       worker.page.getByRole("heading", { name: "Overtime", exact: true }),
@@ -138,7 +103,6 @@ test.describe.serial("overtime", () => {
       .filter({ hasText: WORKER_REASON });
     await expect(workerRow).toHaveAttribute("data-status", "requested");
 
-    // --- Failure case: a second claim on the same work date overlaps ------
     await worker.page.getByRole("button", { name: "Request overtime" }).click();
     dialog = worker.page.getByRole("dialog");
     const [overlap] = await submitClaim(worker.page, dialog, today, "1", "Second claim");
@@ -149,9 +113,6 @@ test.describe.serial("overtime", () => {
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
 
-    // --- Manager: approve, and prove the wrong-state refusal on a stale
-    // dialog. The direct API call is the same authenticated session, so the
-    // button below is a real attempt against a row that already moved.
     await manager.page.goto("/overtime");
     const approvalRow = manager.page
       .getByTestId("manager-inbox-row")
@@ -193,13 +154,10 @@ test.describe.serial("overtime", () => {
     await decision.getByRole("button", { name: "Cancel" }).click();
     await expect(decision).toBeHidden();
 
-    // The worker's open page follows the decision without a reload.
     await expect(workerRow).toHaveAttribute("data-status", "manager_approved", {
       timeout: 10_000,
     });
 
-    // --- Self-decision: the manager's own claim is listed without actions.
-    // A real attempt from the same session is refused with the pinned code.
     await manager.page.getByRole("button", { name: "Request overtime" }).click();
     dialog = manager.page.getByRole("dialog");
     const [ownCreated] = await submitClaim(manager.page, dialog, today, "1", MANAGER_REASON);
@@ -243,7 +201,6 @@ test.describe.serial("overtime", () => {
     expect(withdrawn.status(), await withdrawn.text()).toBe(200);
     await expect(ownRequestRow).toHaveAttribute("data-status", "withdrawn");
 
-    // --- HR: verify through the queue; the row lands on both views ---------
     await hr.page.goto("/overtime");
     const pendingRow = hr.page
       .locator('[data-testid="hr-verification-row"][data-status="manager_approved"]')
@@ -276,12 +233,10 @@ test.describe.serial("overtime", () => {
     await expect(verifiedRow).toBeVisible();
     await expect(verifiedRow).toContainText("HR verified");
 
-    // The worker's open page follows the verification without a reload.
     await expect(workerRow).toHaveAttribute("data-status", "hr_verified", {
       timeout: 10_000,
     });
 
-    // --- HR un-verifies (the ADR 0018 window) and the stale reject refuses -
     await verifiedRow
       .getByRole("button", { name: `Reject overtime request for ${WORKER_NAME}` })
       .click();

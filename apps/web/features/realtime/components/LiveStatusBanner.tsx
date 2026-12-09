@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * Connection-state strip for the wall. Live shows the pulse and the last
- * cache update; the degraded state keeps the snapshot visible and says it
- * refreshes about once a minute while the socket reconnects. The live region
- * wraps the state chip only — the "Updated" clock refreshes with every board
- * patch and must not re-announce the whole strip. Client leaf.
- */
-
 import { CircleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -19,7 +11,6 @@ import { formatClockTime } from "../utils";
 
 type LiveStatusBannerProps = {
   status: PresenceSocketStatus;
-  /** TanStack's `dataUpdatedAt` (ms) — 0 until the first payload lands. */
   updatedAt: number;
 };
 
@@ -41,9 +32,7 @@ export function LiveStatusBanner({ status, updatedAt }: LiveStatusBannerProps) {
           </span>
           {t("label")}
         </span>
-        <span className="text-muted-foreground">
-          {t("description")}
-        </span>
+        <span className="text-muted-foreground">{t("description")}</span>
         {updatedAt > 0 ? (
           <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums">
             {t("updated", { time: formatClockTime(new Date(updatedAt).toISOString(), locale) })}

@@ -1,38 +1,3 @@
-"""ClickHouse implementation of the reports read boundary (T5, ADR 0019).
-
-Every query is read-only, tenant-scoped first, and gated on the rebuild fence
-(`projection_state.ready = 0` → `503 reports_unavailable`). Fact reports are a
-single `GROUP BY` over the current-state tables with `FINAL`, so a forgotten
-dedupe surfaces as doubled aggregates in tests rather than silent drift
-(ADR 0019 decisions 2/4/7). Bucket boundaries are pure date expressions:
-
-- `day` → the work date; `week` → Monday (`toStartOfWeek(…, 1)`);
-- `month` → the month start; `total` → one `bucket = null` group.
-
-Attribution is query-time as-of (CDC decision D3): facts carry no live
-dimension stamps, so every fact row resolves its assignment interval — and its
-tenure anchor from `dim_employee` — at read time, exactly as
-`attribution.resolve_ordered_assignment` does (latest interval starting on or before
-the fact date, earliest-interval fallback, `unknown` when the employee has no
-intervals). A late/backdated `dim_assignment` row therefore corrects
-attribution on the next query with no re-stamp pass, and a fact with no
-dimension history is never dropped.
-
-Seniority is resolved per fact date in SQL (tenure measured at the bucket end,
-clipped to `to`) with the same anniversary thresholds as
-`attribution.seniority_band`; a pre-extension fact (null `hired_at`) groups as
-`unknown`.
-
-Headcount is resolved in Python from the two dimension tables: it needs a
-covering-assignment lookup per bucket that is clearer (and easier to keep
-identical to the as-of join) than a multi-way ClickHouse join. The volume is
-employees, not events; every fact-table query stays in the store.
-
-Any client failure (unreachable store, timeout, broken query) becomes
-`ReportsUnavailableError`; the API answers the house `503` shape and the web
-renders its error state. The write path never depends on this module.
-"""
-
 from collections.abc import Sequence
 from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
@@ -60,7 +25,6 @@ from app.domains.reports.schemas import (
 
 _HUNDREDTH = Decimal("0.01")
 
-#: Trusted date column per fact table (never user input).
 _OVERTIME_DATE = "work_date"
 _ATTENDANCE_DATE = "workday"
 _LEAVE_DATE = "start_date"
@@ -73,25 +37,15 @@ _UUID_KEY_COLUMNS = {
 
 
 def _decimal(value: object) -> Decimal:
-    """Parse a ClickHouse decimal without going through binary float."""
     return Decimal(str(value)).quantize(_HUNDREDTH, rounding=ROUND_HALF_EVEN)
 
 
 class ClickhouseReportsRepository:
-    """`ReportsRepository` over the ADR 0019 ClickHouse projection."""
-
     def __init__(self, client: Client) -> None:
         self._client = client
         self._checked_ready = False
 
-    # --- Rebuild fence -------------------------------------------------
-
     def ensure_ready(self) -> None:
-        """Serve a fresh projection; refuse an in-progress rebuild.
-
-        A missing `reports` marker means the projection has never been fenced
-        (a first start), so it is served normally (ADR 0019 decision 7).
-        """
         if self._checked_ready:
             return
         rows = self._query(
@@ -100,8 +54,6 @@ class ClickhouseReportsRepository:
         if rows and int(rows[0][0]) == 0:
             raise ReportsUnavailableError("Reports are being rebuilt")
         self._checked_ready = True
-
-    # --- Fact aggregates ----------------------------------------------
 
     def overtime_aggregates(self, query: ReportQuery) -> Sequence[OvertimeAggregateRow]:
         if self._empty_scope(query):
@@ -120,11 +72,8 @@ class ClickhouseReportsRepository:
         )
         rows = self._query(sql, parameters)
         if not rows:
-            # No fact rows → no report rows → no denominator query.
             return []
         width = len(query.group_by)
-        # The denominator is the people employed in the group, not the subset
-        # with a claim (PO Decision 6 / plan R4).
         active = self._active_employee_counts(query)
         aggregates: list[OvertimeAggregateRow] = []
         for row in rows:
@@ -144,19 +93,6 @@ class ClickhouseReportsRepository:
     def _active_employee_counts(
         self, query: ReportQuery
     ) -> dict[tuple[date | None, tuple[str, ...]], int]:
-        """Employees whose employment overlaps each bucket, per group row.
-
-        This is the overtime "rate" denominator (PO Decision 6): the report
-        normalizes verified hours by the people employed in the group during
-        the bucket, **not** by the subset who happened to claim overtime. A
-        transfer can put one employee in two groups inside one bucket — their
-        facts split at `effective_from`, and so does the denominator.
-
-        The denominator is a ClickHouse aggregate over a generated bucket spine, not a
-        Python scan of the tenant: the flagship query must stay inside the
-        Phase-4 budget as the workforce grows, and only the groups that already
-        have verified overtime are consumed by the caller.
-        """
         if query.employee_scope is not None and not query.employee_scope:
             return {}
 
@@ -164,10 +100,6 @@ class ClickhouseReportsRepository:
         if not buckets:
             return {}
 
-        # Bucket dates are derived from the validated query range, never raw
-        # request text; interpolating them keeps the `arrayJoin` spine simple.
-        # `total` has no bucket label — a null first tuple element matches the
-        # fact report's `bucket: null`.
         bucket_values = ", ".join(
             f"({_bucket_label_sql(bucket)}, "
             f"toDate('{coverage_start.isoformat()}'), "
@@ -305,24 +237,9 @@ ORDER BY {ordinals}
             for row in rows
         ]
 
-    # --- Headcount -----------------------------------------------------
-
     def headcount_aggregates(
         self, query: ReportQuery
     ) -> Sequence[HeadcountAggregateRow]:
-        """Headcount/joiners/leavers resolved from the dimension tables.
-
-        - active at the bucket's as-of date: hired on or before it and not
-          terminated before it;
-        - joiners: hire anchor in the clipped bucket;
-        - leavers: `terminated_at` in the clipped bucket;
-        - the grouping assignment is the one covering the as-of date, so a
-          transfer moves the employee between groups at `effective_from`;
-          joiners and leavers share that attribution (one employee, one row
-          per bucket);
-        - a pre-extension row (null `hired_at`) uses its first assignment start
-          as the hire anchor, but still groups as `unknown` seniority.
-        """
         if self._empty_scope(query):
             return []
         self.ensure_ready()
@@ -332,7 +249,6 @@ ORDER BY {ordinals}
         by_employee: dict[UUID, list[AssignmentRow]] = {}
         for assignment in assignments:
             by_employee.setdefault(assignment.employee_id, []).append(assignment)
-        # Sort once per employee, not once per bucket visit.
         for employee_assignments in by_employee.values():
             employee_assignments.sort(key=lambda assignment: assignment.effective_from)
 
@@ -438,8 +354,6 @@ ORDER BY {ordinals}
             for row in rows
         ]
 
-    # --- SQL helpers ---------------------------------------------------
-
     def _fact_query(
         self,
         query: ReportQuery,
@@ -449,16 +363,6 @@ ORDER BY {ordinals}
         metrics: str,
         extra_conditions: Sequence[str] = (),
     ) -> tuple[str, dict[str, Any]]:
-        """One grouped aggregate with query-time as-of attribution (D3).
-
-        The fact table joins the `dim_assignment` lookup with `ASOF LEFT JOIN`
-        on the fact's business date. The lookup adds a synthetic pre-history row
-        (`effective_from = 1970-01-01`) per employee carrying the earliest
-        interval's dimensions, so a fact predating the first known interval
-        still resolves to that interval — the same fallback as
-        `attribution.resolve_ordered_assignment`; an employee with no intervals matches
-        nothing and groups as `unknown` rather than disappearing.
-        """
         parameters: dict[str, Any] = {
             "tenant_id": query.tenant_id,
             "start": query.start,
@@ -572,9 +476,6 @@ ORDER BY {ordinals}
             raise ReportsUnavailableError() from exc
 
 
-# --- Pure SQL/date helpers -------------------------------------------------
-
-
 def _keys(values: Sequence[Any]) -> tuple[str, ...]:
     return tuple(str(value) for value in values)
 
@@ -583,30 +484,23 @@ def _bucket_expression(date_column: str, interval: str) -> str:
     if interval == "day":
         return f"toDate({date_column})"
     if interval == "week":
-        # Monday-start weeks (`mode = 1`).
         return f"toStartOfWeek({date_column}, 1)"
     return f"toStartOfMonth({date_column})"
 
 
 def _group_expression(dimension: str, date_column: str, interval: str) -> str:
-    """The SQL group key; dims resolve through the as-of join (`a`), tenure
-    through the employee dimension (`e`), leave type straight off the fact."""
     if dimension in _UUID_KEY_COLUMNS:
         column = _UUID_KEY_COLUMNS[dimension]
         return f"ifNull(toString(a.{column}), '{UNKNOWN_GROUP_KEY}')"
     if dimension == "seniority":
         return _seniority_expression("e.hired_at", date_column, interval)
-    # The leave report's fifth dimension.
     return "f.leave_type_code"
 
 
-#: Tenure thresholds shared by every SQL seniority band (the Python twin lives
-#: in `attribution.seniority_band`; `test_reports_api.py` pins parity at boundaries).
 _SENIORITY_THRESHOLDS = ((5, "5y_plus"), (3, "3_5y"), (1, "1_3y"))
 
 
 def _seniority_band_expression(hired_at: str, tenure_at: str) -> str:
-    """The SQL band expression for a hired-at column and a tenure date."""
     branches = " ".join(
         f"{tenure_at} >= addYears({hired_at}, {years}), '{band}',"
         for years, band in _SENIORITY_THRESHOLDS
@@ -615,18 +509,15 @@ def _seniority_band_expression(hired_at: str, tenure_at: str) -> str:
 
 
 def _denominator_group_expression(dimension: str) -> str:
-    """Group key for the denominator query (aliases `a`, `e`, `b`)."""
     if dimension in _UUID_KEY_COLUMNS:
         column = _UUID_KEY_COLUMNS[dimension]
         return f"ifNull(toString(a.{column}), '{UNKNOWN_GROUP_KEY}')"
     if dimension == "seniority":
         return _seniority_band_expression("e.hired_at", "b.coverage_end")
-    # `leave_type` is leave-only and never reaches the overtime denominator.
     return f"'{UNKNOWN_GROUP_KEY}'"
 
 
 def _seniority_expression(hired_column: str, date_column: str, interval: str) -> str:
-    """SQL twin of `attribution.seniority_band` at the row's bucket end."""
     if interval == "total":
         tenure_at = "{end:Date}"
     elif interval == "day":
@@ -647,12 +538,6 @@ def _bucket_label_sql(bucket: date | None) -> str:
 def _buckets(
     start: date, end: date, interval: str
 ) -> list[tuple[date | None, date, date]]:
-    """`(bucket label, coverage start, coverage end)` for the inclusive range.
-
-    Buckets cover `[start, end]`; the first/last are clipped to the range while
-    the bucket label stays the calendar period start (a mid-month `from` starts
-    that month's bucket mid-way).
-    """
     if interval == "total":
         return [(None, start, end)]
     if interval == "day":

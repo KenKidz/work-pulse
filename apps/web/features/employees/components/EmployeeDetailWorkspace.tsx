@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Employee detail shell — the existing record on Overview and the employee's
- * documents on a second tab. Tabs are the surface's only local state. The
- * Documents panel hides write controls from anyone without the manage
- * capability; the API stays the authority. Client leaf.
- */
-
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -32,8 +25,6 @@ export function EmployeeDetailWorkspace({ id }: { id: string }) {
   const allowed = EMPLOYEE_READ_ROLES.includes(user.role);
 
   useEffect(() => {
-    // Direct visits by non-readers never render the record; the API would 403
-    // for roles outside the directory policy anyway.
     if (!allowed) {
       router.replace("/dashboard");
     }

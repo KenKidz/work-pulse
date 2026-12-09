@@ -1,11 +1,3 @@
-/**
- * AttendanceBoard feature tests (AC12) — the generated api-client layer is
- * mocked; hooks, error mapping and the board composition are the real thing.
- * Covers: counts + activity render, the explicit `?date=` param, the check-in
- * flow (payload + invalidation), the open-record check-out path, and the
- * pinned `409 attendance_already_checked_in` visible error state.
- */
-
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,14 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useGetAttendanceBoard,
   useListAttendanceRecords,
-  useGetCurrentEmployee,
-  useListLocations,
   useCheckIn,
   useCheckOut,
-  useListShifts,
-  useCreateShift,
-  useUpdateShift,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/attendance";
+import { useGetCurrentEmployee } from "@workpulse/api-client/employees";
+import { useListLocations } from "@workpulse/api-client/organizations";
+import { useListShifts, useCreateShift, useUpdateShift } from "@workpulse/api-client/shifts";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { toast } from "sonner";
 
@@ -63,23 +53,32 @@ vi.mock("@/features/auth/components/AuthGate", () => ({
   useAuth: () => authState,
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/attendance", () => ({
   getGetAttendanceBoardQueryKey: () => ["/api/v1/attendance/board"],
+  getListAttendanceRecordsQueryKey: () => ["/api/v1/attendance/records"],
+  useGetAttendanceBoard: vi.fn(),
+  useListAttendanceRecords: vi.fn(),
+  useCheckIn: vi.fn(),
+  useCheckOut: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/employees", () => ({
   getListEmployeesQueryKey: () => ["/api/v1/employees"],
+  getGetEmployeeQueryKey: (id: string) => [`/api/v1/employees/${id}`],
+  getListEmploymentsQueryKey: (id: string) => [`/api/v1/employees/${id}/employments`],
+  getGetCurrentEmployeeQueryKey: () => ["/api/v1/employees/me"],
+  useGetCurrentEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/organizations", () => ({
   getListDepartmentsQueryKey: () => ["/api/v1/departments"],
   getListPositionsQueryKey: () => ["/api/v1/positions"],
   getListLocationsQueryKey: () => ["/api/v1/locations"],
-  getGetEmployeeQueryKey: (id: string) => [`/api/v1/employees/${id}`],
-  getListEmploymentsQueryKey: (id: string) => [`/api/v1/employees/${id}/employments`],
-  getListAttendanceRecordsQueryKey: () => ["/api/v1/attendance/records"],
-  getListShiftsQueryKey: () => ["/api/v1/shifts"],
-  getGetCurrentEmployeeQueryKey: () => ["/api/v1/employees/me"],
-  useGetAttendanceBoard: vi.fn(),
-  useListAttendanceRecords: vi.fn(),
-  useGetCurrentEmployee: vi.fn(),
   useListLocations: vi.fn(),
-  useCheckIn: vi.fn(),
-  useCheckOut: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/shifts", () => ({
+  getListShiftsQueryKey: () => ["/api/v1/shifts"],
   useListShifts: vi.fn(),
   useCreateShift: vi.fn(),
   useUpdateShift: vi.fn(),
@@ -200,8 +199,6 @@ describe("AttendanceBoard", () => {
     const feed = screen.getByTestId("activity-feed");
     expect(feed).toHaveTextContent("checked in");
     expect(feed).toHaveTextContent("checked out");
-    // The uncapped feed is a bounded scroll region, so it must be reachable
-    // from the keyboard (the dashboard's capped feed is not scrollable).
     expect(screen.getByRole("list", { name: "Attendance events" })).toHaveAttribute(
       "tabindex",
       "0",
@@ -359,7 +356,6 @@ describe("AttendanceBoard", () => {
     expect(toast.error).toHaveBeenCalledWith(
       "You are already checked in. Check out of your open record before checking in again.",
     );
-    // The form stays so the user sees the open record after refresh.
     expect(screen.getByRole("button", { name: /check in/i })).toBeInTheDocument();
   });
 
@@ -443,7 +439,6 @@ describe("AttendanceBoard", () => {
   });
 });
 
-/** ApiError with the pinned double-check-in code (AC12's failure fixture). */
 function apiError409(): ApiError {
   return new ApiError(
     409,

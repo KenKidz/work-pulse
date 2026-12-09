@@ -1,28 +1,4 @@
 #!/usr/bin/env bash
-# ops/cdc/register.sh — register the Debezium PostgreSQL connector.
-#
-# Idempotent: creates the connector when absent, updates its config when it
-# already exists. Before creating a connector it writes `projection_state.ready
-# = 0` into the target ClickHouse database so a report read cannot land in the
-# window between connector registration and the sink's own readiness fence
-# (feature D5). An update never re-fences a running projection.
-#
-# Env overrides (defaults match the compose dev services):
-#   CONNECT_URL              Kafka Connect REST base (default http://localhost:8083)
-#   CDC_CONNECTOR_NAME       logical connector name (default workpulse-cdc)
-#   CDC_SLOT_NAME            replication slot + publication name (default workpulse_cdc)
-#   CDC_CLICKHOUSE_SERVICE   compose service (default clickhouse; clickhouse-test)
-#   CDC_PROJECTION_DATABASE  target database (default workpulse; cdc-test-up
-#                            uses workpulse_test)
-#   CDC_CLICKHOUSE_USER      ClickHouse user (default workpulse)
-#   CDC_CLICKHOUSE_PASSWORD  ClickHouse password (default workpulse)
-#   CDC_POSTGRES_PASSWORD    PostgreSQL password for the connector (default:
-#                            the value in connector.json; the in-cluster deploy
-#                            passes the Secret's POSTGRES_PASSWORD)
-#   CDC_FENCE_ENABLED        "0" skips the compose ClickHouse readiness fence;
-#                            the deployed CDC sink owns its own D5 fence
-#
-# `cdc-test-up` passes the test values; dev and production use the defaults.
 
 set -euo pipefail
 
@@ -34,9 +10,6 @@ CLICKHOUSE_SERVICE="${CDC_CLICKHOUSE_SERVICE:-clickhouse}"
 PROJECTION_DATABASE="${CDC_PROJECTION_DATABASE:-workpulse}"
 CLICKHOUSE_USER="${CDC_CLICKHOUSE_USER:-workpulse}"
 CLICKHOUSE_PASSWORD="${CDC_CLICKHOUSE_PASSWORD:-workpulse}"
-# Empty keeps the tracked connector.json value (compose/dev and tests). The
-# in-cluster deploy passes the generated POSTGRES_PASSWORD so the connector
-# never reuses the dev credential.
 CONNECTOR_PASSWORD="${CDC_POSTGRES_PASSWORD:-}"
 FENCE_ENABLED="${CDC_FENCE_ENABLED:-1}"
 CONNECTOR_FILE="$ROOT_DIR/ops/cdc/connector.json"
@@ -52,9 +25,6 @@ if [[ ! "$PROJECTION_DATABASE" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
   exit 1
 fi
 
-# The API venv is the normal interpreter; fall back to a system Python for a
-# standalone ops run. Python parses the JSON so formatting cannot affect the
-# connector config or the test slot/publication override.
 PYTHON="${PYTHON:-$ROOT_DIR/apps/api/.venv/bin/python}"
 if [[ ! -x "$PYTHON" ]]; then
   PYTHON="$(command -v python3 || true)"
@@ -64,13 +34,7 @@ if [[ -z "$PYTHON" || ! -x "$PYTHON" ]]; then
   exit 1
 fi
 
-# --- connector registration ------------------------------------------------
 
-# The file is the Connect create payload (name + config). Read the config as
-# JSON and set the slot/publication structurally: the test Connect instance
-# reads the same dev PostgreSQL and must not share the dev replication slot.
-# The password travels in the child's environment, never in argv: process
-# arguments are visible to other local users through /proc and `ps`.
 config_json="$(CDC_CONNECTOR_PASSWORD="$CONNECTOR_PASSWORD" \
   "$PYTHON" - "$CONNECTOR_FILE" "$SLOT_NAME" <<'PY'
 import json
@@ -112,14 +76,6 @@ if [[ "$status" == "200" ]]; then
     "$CONNECT_URL/connectors/$CONNECTOR_NAME/config" >/dev/null
   echo "cdc: updated connector '$CONNECTOR_NAME' at $CONNECT_URL"
 else
-  # Readiness fence: only a new connector group can land in a half-built
-  # projection. The reports gate reads projection_state FINAL, so seed ready=0
-  # before the connector exists. `schema.sql` is the single DDL source; it is
-  # idempotent and gives the target database its full projection schema.
-  #
-  # In the kind deployment there is no compose service to exec into and the
-  # CDC sink's own D5 fence (a fresh consumer group writes ready=0 before its
-  # first fetch) owns this; `deploy.sh` passes CDC_FENCE_ENABLED=0.
   if [[ "$FENCE_ENABLED" == "1" ]]; then
     if docker compose --project-directory "$ROOT_DIR" ps --status running --services 2>/dev/null \
       | grep -qx "$CLICKHOUSE_SERVICE"; then
@@ -135,11 +91,6 @@ else
         --database "$PROJECTION_DATABASE" \
         --multiquery \
         < "$SCHEMA_FILE"
-      # clickhouse-client's INSERT path keeps its data stream open until stdin
-      # reaches EOF. `exec -T` wires stdin to the caller's terminal, which never
-      # sends EOF, so this call blocks forever when run interactively (the server
-      # gives up first with Code: 209 "Timeout exceeded while receiving data from
-      # client"). Redirecting stdin from /dev/null makes the call deterministic.
       docker compose --project-directory "$ROOT_DIR" exec -T "$CLICKHOUSE_SERVICE" \
         clickhouse-client \
         --user "$CLICKHOUSE_USER" \
@@ -164,9 +115,6 @@ VALUES ('reports', 0, now64(6))" </dev/null
   echo "cdc: created connector '$CONNECTOR_NAME' at $CONNECT_URL"
 fi
 
-# Create/update can answer before the connector is running. Poll until the
-# connector and every task report RUNNING; a FAILED component makes the
-# registration fail instead of printing a green-looking status.
 deadline=$((SECONDS + 120))
 while true; do
   if status_json="$(curl -fsS "$CONNECT_URL/connectors/$CONNECTOR_NAME/status" 2>/dev/null)"; then

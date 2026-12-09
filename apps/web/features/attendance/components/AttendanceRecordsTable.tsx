@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * Attendance records table — filters (employee, workday date range, late),
- * chips for mode/late/duration, pagination. Clearing a filter drops the
- * parameter (`undefined`), never `null`: the generated client serializes null
- * as the literal string "null" → the API 422s (employees regression pattern).
- * Client leaf.
- */
-
 import { CircleAlert, ClipboardList } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -144,9 +136,7 @@ export function AttendanceRecordsTable({
   canFilterEmployee = false,
 }: {
   directory?: EmployeeDirectory;
-  /** Initial date range, e.g. the attendance board's selected day. */
   date?: string;
-  /** Show the employee filter (roles that may read more than their own). */
   canFilterEmployee?: boolean;
 } = {}) {
   const t = useTranslations("attendance.records");
@@ -166,8 +156,6 @@ export function AttendanceRecordsTable({
   const page = listResponse && listResponse.status === 200 ? listResponse.data.page : null;
 
   function clearAll() {
-    // Clear returns to the section's default scope (the board's day), not to
-    // every record ever written.
     setParams({ page: 1, page_size: RECORDS_PAGE_SIZE, from: date, to: date });
   }
 

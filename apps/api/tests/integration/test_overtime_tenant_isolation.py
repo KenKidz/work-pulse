@@ -1,11 +1,3 @@
-"""Tenant isolation for overtime (T5) — B never sees or touches A's data.
-
-Tenant scoping is enforced in the Postgres repository (`WHERE tenant_id = ...`
-first). This suite proves the HTTP surface: lists are empty, detail/decide/
-withdraw are `404`, and a foreign `employee_id` filter is the pinned
-`employee_not_found` `404`.
-"""
-
 from datetime import UTC, date, datetime
 from uuid import UUID
 

@@ -1,20 +1,10 @@
 "use client";
 
-/**
- * Employee / finance dashboard: the check-in is the primary action, followed
- * by the caller's own request trail. Balances and the latest payslip sit in
- * the right rail. Finance accounts without an employee link get the quick
- * actions instead of an unusable check-in form.
- */
-
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import {
-  useListAttendanceRecords,
-  useListLeaveBalances,
-  useListLeaveTypes,
-  useListMyPayslips,
-} from "@workpulse/api-client";
+import { useListAttendanceRecords } from "@workpulse/api-client/attendance";
+import { useListLeaveBalances, useListLeaveTypes } from "@workpulse/api-client/leave";
+import { useListMyPayslips } from "@workpulse/api-client/payroll";
 import type { User } from "@workpulse/api-client/index.schemas";
 
 import { PageHeader } from "@/components/page-header";

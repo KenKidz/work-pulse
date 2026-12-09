@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Feedback dialog — the assigned interviewer's completion step. Submitting
- * files the rating (1..5) and optional notes, moving the interview to
- * `completed`; the candidate's stage stays untouched (HR-driven). Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";

@@ -1,19 +1,3 @@
-"""Projection row and report DTOs for Analytics & Reports (T4/T5, ADR 0019/0024).
-
-These are internal value types, not the HTTP contract (T5 owns the pinned
-request/response models). The row types mirror the ADR 0019 ClickHouse tables
-one-to-one; `updated_at` is deliberately absent because it is the CDC writer's
-bookkeeping version (the source commit timestamp), never a report fact.
-
-Two invariants live here:
-
-- Rows carry identifiers, dates, counts and hours only — no names, emails,
-  salaries or leave reasons (`.ai/security.md`). Display labels are resolved at
-  query time through a read-only port (ADR 0019 decision 8).
-- Seniority bands are a closed vocabulary (`SENIORITY_BANDS`), so the SQL
-  expression and the read-side Python twin cannot drift on band codes.
-"""
-
 import calendar
 from dataclasses import dataclass
 from datetime import date
@@ -32,10 +16,6 @@ from pydantic import (
     model_validator,
 )
 
-#: Overtime states the projection can observe. `included_in_payroll` is
-#: deliberately absent: payroll's flip emits no domain event (ADR 0018
-#: decision 6), and the CDC sink maps the OLTP state back to `hr_verified`
-#: (ADR 0024 D6), so a paid claim is counted exactly once.
 OVERTIME_STATUSES = (
     "requested",
     "manager_approved",
@@ -44,13 +24,10 @@ OVERTIME_STATUSES = (
     "withdrawn",
 )
 
-#: Seniority band codes, ordered youngest tenure first.
 SENIORITY_BANDS = ("lt_1y", "1_3y", "3_5y", "5y_plus")
 
-#: No tenure anchor (a pre-extension `employee.created`) degrades honestly.
 UNKNOWN_SENIORITY_BAND = "unknown"
 
-#: Human labels for the report envelope and the web surface (T5/T7).
 SENIORITY_BAND_LABELS: dict[str, str] = {
     "lt_1y": "< 1 year",
     "1_3y": "1–<3 years",
@@ -59,21 +36,15 @@ SENIORITY_BAND_LABELS: dict[str, str] = {
     "unknown": "Unknown",
 }
 
-#: The group-by dimensions every report accepts (the leave report additionally
-#: accepts `leave_type`; the API validates that in T5).
 GROUP_BY_DIMENSIONS = ("department", "location", "position", "seniority")
 LEAVE_GROUP_BY_DIMENSIONS = (*GROUP_BY_DIMENSIONS, "leave_type")
 
-#: Report time bucketing. `total` produces a single `bucket = None` row.
 REPORT_INTERVALS = ("day", "week", "month", "total")
-#: The empty dimension-key placeholder (missing/unresolvable dimension).
 UNKNOWN_GROUP_KEY = "unknown"
 
 
 @dataclass(frozen=True, slots=True)
 class EmployeeRow:
-    """One `dim_employee` row (current identity/employment state)."""
-
     tenant_id: UUID
     employee_id: UUID
     hired_at: date | None = None
@@ -82,8 +53,6 @@ class EmployeeRow:
 
 @dataclass(frozen=True, slots=True)
 class AssignmentRow:
-    """One `dim_assignment` interval; periods are half-open `[from, to)`."""
-
     tenant_id: UUID
     employee_id: UUID
     effective_from: date
@@ -95,8 +64,6 @@ class AssignmentRow:
 
 @dataclass(frozen=True, slots=True)
 class OvertimeFact:
-    """One `fact_overtime` row: one overtime request, current state."""
-
     tenant_id: UUID
     overtime_id: UUID
     employee_id: UUID
@@ -111,8 +78,6 @@ class OvertimeFact:
 
 @dataclass(frozen=True, slots=True)
 class AttendanceFact:
-    """One `fact_attendance` row: `checked_in` + `checked_out` merged."""
-
     tenant_id: UUID
     attendance_id: UUID
     employee_id: UUID
@@ -128,8 +93,6 @@ class AttendanceFact:
 
 @dataclass(frozen=True, slots=True)
 class LeaveFact:
-    """One `fact_leave` row: one approved leave request (whole days)."""
-
     tenant_id: UUID
     leave_request_id: UUID
     employee_id: UUID
@@ -142,18 +105,8 @@ class LeaveFact:
     hired_at: date | None = None
 
 
-# --- Read-side aggregate boundary (implemented by the T5 service) ---------
-
-
 @dataclass(frozen=True, slots=True)
 class ReportQuery:
-    """One validated report query, already policy-scoped.
-
-    `employee_scope` is the manager's self + direct-reports set; `None` means
-    company-wide (HR/Finance/Admin/Super Admin). An empty tuple is a real
-    scope with no employees and must return no rows, never company-wide data.
-    """
-
     tenant_id: UUID
     start: date
     end: date
@@ -167,8 +120,6 @@ class ReportQuery:
 
 @dataclass(frozen=True, slots=True)
 class OvertimeAggregateRow:
-    """Verified overtime aggregates for one bucket × group row."""
-
     bucket: date | None
     keys: tuple[str, ...]
     verified_hours: Decimal
@@ -179,8 +130,6 @@ class OvertimeAggregateRow:
 
 @dataclass(frozen=True, slots=True)
 class AttendanceAggregateRow:
-    """Attendance aggregates; the service derives `late_rate`/`avg_minutes_late`."""
-
     bucket: date | None
     keys: tuple[str, ...]
     checkin_count: int
@@ -192,8 +141,6 @@ class AttendanceAggregateRow:
 
 @dataclass(frozen=True, slots=True)
 class LeaveAggregateRow:
-    """Approved leave aggregates for one bucket × group row."""
-
     bucket: date | None
     keys: tuple[str, ...]
     approved_day_count: int
@@ -202,8 +149,6 @@ class LeaveAggregateRow:
 
 @dataclass(frozen=True, slots=True)
 class HeadcountAggregateRow:
-    """Headcount metrics at the bucket's as-of date."""
-
     bucket: date | None
     keys: tuple[str, ...]
     headcount: int
@@ -211,12 +156,7 @@ class HeadcountAggregateRow:
     leavers: int
 
 
-# --- HTTP contract (pinned in `.ai/features/analytics-reports.md`) ---------
-
-
 class ReportDimension(StrEnum):
-    """Every `group_by` dimension the four reports accept."""
-
     DEPARTMENT = "department"
     LOCATION = "location"
     POSITION = "position"
@@ -225,8 +165,6 @@ class ReportDimension(StrEnum):
 
 
 class ReportInterval(StrEnum):
-    """Time bucketing; `week` starts Monday, `total` has `bucket = null`."""
-
     DAY = "day"
     WEEK = "week"
     MONTH = "month"
@@ -234,16 +172,9 @@ class ReportInterval(StrEnum):
 
 
 def _decimal_string(value: Decimal) -> str:
-    """Render a Decimal at its quantized scale (ADR 0019 decision 9)."""
     return str(value)
 
 
-# ADR 0019 decision 9 pins the report wire format: fixed-scale decimal
-# **strings** (hours 2dp, `late_rate` 4dp, `avg_minutes_late` 1dp). ADR 0017's
-# JSON-number rule is the money wire rule and is deliberately untouched — these
-# are hours and rates, not amounts. `Decimal` stays exact in the service and the
-# repository/derived-metric code quantizes before construction, so `str`
-# preserves trailing zeros for the typed client and the web's formatting.
 ReportDecimal = Annotated[
     Decimal,
     PlainSerializer(_decimal_string, return_type=str, when_used="json"),
@@ -252,7 +183,6 @@ ReportDecimal = Annotated[
 
 
 def add_months(value: date, months: int) -> date:
-    """Calendar-month addition, clamping a short month (Jan 31 + 1 → Feb 28)."""
     month_index = value.month - 1 + months
     year = value.year + month_index // 12
     month = month_index % 12 + 1
@@ -261,13 +191,6 @@ def add_months(value: date, months: int) -> date:
 
 
 def parse_group_by(value: str) -> tuple[str, ...]:
-    """Parse and validate the comma-separated `group_by` list.
-
-    One to three distinct dimensions, in row order. Unknown names and
-    duplicates are rejected here so every report kind shares one parser; the
-    report-specific vocabulary (`leave_type` is leave-only) is enforced by
-    `ReportQueryParams.allowed_dimensions`.
-    """
     parts = tuple(part.strip() for part in value.split(","))
     if not parts or any(not part for part in parts):
         raise ValueError("group_by must list 1 to 3 dimensions")
@@ -281,16 +204,8 @@ def parse_group_by(value: str) -> tuple[str, ...]:
 
 
 class ReportQueryParams(BaseModel):
-    """The shared query surface of the four report endpoints.
-
-    `from`/`to` are aliases of `start`/`end` (the pinned wire names). The range
-    is inclusive and capped at 24 calendar months. The service turns a validated
-    instance into a `ReportQuery`; policy scoping happens there, never here.
-    """
-
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
-    #: Dimensions accepted by this report kind (leave adds `leave_type`).
     allowed_dimensions: ClassVar[frozenset[str]] = frozenset(GROUP_BY_DIMENSIONS)
 
     start: date = Field(alias="from")
@@ -317,27 +232,20 @@ class ReportQueryParams(BaseModel):
 
     @property
     def dimensions(self) -> tuple[str, ...]:
-        """The validated dimension names, in row order."""
         return self._dimensions
 
 
 class LeaveReportParams(ReportQueryParams):
-    """The leave report additionally groups by `leave_type` (PO Decision 8)."""
-
     allowed_dimensions: ClassVar[frozenset[str]] = frozenset(LEAVE_GROUP_BY_DIMENSIONS)
 
 
 class ReportGroup(BaseModel):
-    """One group-by dimension value on a report row."""
-
     dimension: ReportDimension
     key: str
     label: str
 
 
 class OvertimeReportRow(BaseModel):
-    """Verified-overtime metrics for one bucket × group."""
-
     bucket: date | None
     groups: list[ReportGroup]
     verified_hours: ReportDecimal
@@ -348,8 +256,6 @@ class OvertimeReportRow(BaseModel):
 
 
 class AttendanceReportRow(BaseModel):
-    """Attendance/lateness metrics for one bucket × group."""
-
     bucket: date | None
     groups: list[ReportGroup]
     checkin_count: int
@@ -361,8 +267,6 @@ class AttendanceReportRow(BaseModel):
 
 
 class LeaveReportRow(BaseModel):
-    """Approved-leave metrics for one bucket × group."""
-
     bucket: date | None
     groups: list[ReportGroup]
     approved_day_count: int
@@ -370,8 +274,6 @@ class LeaveReportRow(BaseModel):
 
 
 class HeadcountReportRow(BaseModel):
-    """Workforce metrics at the bucket's as-of date."""
-
     bucket: date | None
     groups: list[ReportGroup]
     headcount: int
@@ -380,8 +282,6 @@ class HeadcountReportRow(BaseModel):
 
 
 class _ReportEnvelope(BaseModel):
-    """Fields shared by the four report envelopes."""
-
     model_config = ConfigDict(populate_by_name=True)
 
     start: date = Field(alias="from")
@@ -391,24 +291,16 @@ class _ReportEnvelope(BaseModel):
 
 
 class OvertimeReport(_ReportEnvelope):
-    """`GET /api/v1/reports/overtime` response."""
-
     rows: list[OvertimeReportRow]
 
 
 class AttendanceReport(_ReportEnvelope):
-    """`GET /api/v1/reports/attendance` response."""
-
     rows: list[AttendanceReportRow]
 
 
 class LeaveReport(_ReportEnvelope):
-    """`GET /api/v1/reports/leave` response."""
-
     rows: list[LeaveReportRow]
 
 
 class HeadcountReport(_ReportEnvelope):
-    """`GET /api/v1/reports/headcount` response."""
-
     rows: list[HeadcountReportRow]

@@ -1,9 +1,3 @@
-"""Contract drift gate — the checked-in OpenAPI file must equal the live app.
-
-`make gen-api` regenerates `contracts/openapi/openapi.json`; if a router or
-schema changes without regeneration, this test fails and web/API cannot drift.
-"""
-
 import json
 from pathlib import Path
 

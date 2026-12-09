@@ -1,20 +1,3 @@
-/**
- * Analytics & Reports e2e — the projection hop and the role-scoped surface.
- *
- * The CDC sink runs in `full-hop.sh` beside the relay/realtime/payroll
- * workers; `full-hop.sh` writes the deterministic OLTP fixture rows before it
- * starts, and real Debezium captures them into the projection. The fixture uses
- * a synthetic employee in the seeded People Ops department and fixed dates, so
- * earlier specs' Backend facts cannot satisfy these assertions and a rerun
- * converges on the same rows.
- *
- * The spec waits on the API (bounded poll) rather than a fixed sleep: an empty
- * response is a projection that has not caught up yet, and the first HR view
- * must show the same exact fixture rows. The second half proves the access
- * boundary: the seeded employee role never sees the Reports nav, a direct visit
- * renders the API's 403 as the surface's denied state, and the API answers 403.
- */
-
 import { expect, test, type APIRequestContext, type Browser } from "@playwright/test";
 
 import { API_URL, HR_EMAIL, WORKER_EMAIL, apiLogin, uiLogin } from "./auth";
@@ -24,7 +7,6 @@ const ATTENDANCE_REPORT = "/api/v1/reports/attendance";
 const LEAVE_REPORT = "/api/v1/reports/leave";
 const HEADCOUNT_REPORT = "/api/v1/reports/headcount";
 
-/** Must match `reset_reports_fixtures` in `full-hop.sh`. */
 const FIXTURE_DEPARTMENT = "People Ops";
 const FIXTURE_FROM = "2026-01-01";
 const FIXTURE_TO = "2026-07-31";
@@ -90,9 +72,6 @@ async function loggedIn(browser: Browser, email: string) {
 
 test.describe.serial("reports", () => {
   test("HR reads the projected reports; an employee is denied", async ({ browser }) => {
-    // The CDC pipeline may still be landing the fixtures when Playwright
-    // starts. Wait for the fixture's exact metrics in all four families on the
-    // real API — the same request the web surface makes — instead of sleeping.
     const hrApi = await apiLogin(HR_EMAIL);
     await expect
       .poll(() => fixtureProjected(hrApi), {
@@ -102,15 +81,12 @@ test.describe.serial("reports", () => {
       })
       .toBe(true);
 
-    // --- HR: the surface shows the same fixture rows ---------------------
     const hr = await loggedIn(browser, HR_EMAIL);
     await hr.page.goto("/reports");
     await expect(
       hr.page.getByRole("heading", { name: "Reports", exact: true }),
     ).toBeVisible();
 
-    // Pin the window to the fixture dates so the assertions stay stable as the
-    // calendar moves; the default window is unit-tested in the web suite.
     const [rangeResponse] = await Promise.all([
       hr.page.waitForResponse(
         (candidate) =>
@@ -136,8 +112,6 @@ test.describe.serial("reports", () => {
       "2.50",
     );
 
-    // Switching tabs refetches the newly visible report and keeps the fixed
-    // window; each tab shows its own fixture metric.
     for (const [tab, path, metricId, expected] of [
       ["Attendance", ATTENDANCE_REPORT, "report-metric-worked_minutes", "7h 30m"],
       ["Leave", LEAVE_REPORT, "report-metric-approved_day_count", "2"],
@@ -162,7 +136,6 @@ test.describe.serial("reports", () => {
       await expect(tabRow.getByTestId(metricId)).toHaveText(expected);
     }
 
-    // A filter change is a new query: the interval select re-asks the API.
     await hr.page.getByRole("tab", { name: "Overtime", exact: true }).click();
     const [totalResponse] = await Promise.all([
       hr.page.waitForResponse(
@@ -181,7 +154,6 @@ test.describe.serial("reports", () => {
 
     await hr.context.close();
 
-    // --- Employee: no nav entry, a denied direct visit, an API 403 --------
     const worker = await loggedIn(browser, WORKER_EMAIL);
     await expect(
       worker.page
@@ -198,8 +170,6 @@ test.describe.serial("reports", () => {
     ).toBeVisible();
     await expect(worker.page.getByTestId("reports-table")).toHaveCount(0);
 
-    // `page.request` has no API base URL (the browser is on :3000), so the
-    // absolute URL is required — the 403 is the API policy, not a 404 route.
     const denied = await worker.page.request.get(
       `${API_URL}${reportUrl(OVERTIME_REPORT)}`,
     );

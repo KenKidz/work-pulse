@@ -1,9 +1,3 @@
-/**
- * Shell navigation tests — the grouped sidebar (desktop + collapsed), the
- * mobile sheet, and the ⌘K palette. Auth, the viewport and the router are
- * mocked; destinations and their role gates are the real catalog.
- */
-
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";

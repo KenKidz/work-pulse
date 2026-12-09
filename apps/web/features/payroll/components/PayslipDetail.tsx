@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * One of the caller's own payslips, line by line. The API returns a payslip
- * only to its owner (or a company-wide payroll viewer), so a foreign or
- * unknown id is the same not-found state — existence is never leaked. Amounts
- * carry no currency symbol because employees cannot read the tenant payroll
- * config; the page states the tenant currency instead. Client leaf.
- */
-
 import { ArrowLeft, CircleAlert, Info, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
@@ -110,13 +102,9 @@ export function PayslipDetail({ payslipId }: { payslipId: string }) {
       />
 
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-        <Badge variant={payslipStatusVariant[payslip.status]}>
-          {statusT(payslip.status)}
-        </Badge>
+        <Badge variant={payslipStatusVariant[payslip.status]}>{statusT(payslip.status)}</Badge>
         {payslip.issued_at === null || payslip.issued_at === undefined ? null : (
-          <span>
-            {t("issued", { time: formatPayrollTimestamp(payslip.issued_at, locale) })}
-          </span>
+          <span>{t("issued", { time: formatPayrollTimestamp(payslip.issued_at, locale) })}</span>
         )}
         <span>{t("currencyNote")}</span>
       </div>
@@ -180,13 +168,7 @@ function SummaryCard({
   );
 }
 
-function DeductionLines({
-  lines,
-  locale,
-}: {
-  lines: PayslipDeductionLine[];
-  locale: string;
-}) {
+function DeductionLines({ lines, locale }: { lines: PayslipDeductionLine[]; locale: string }) {
   const t = useTranslations("payroll.payslipDetail");
   const kinds = useTranslations("payroll.kinds");
 

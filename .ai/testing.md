@@ -6,12 +6,16 @@
 
 | Gate | Command | Covers |
 | --- | --- | --- |
-| all | `make check` | every gate below except Deploy (that one has its own footprint, see its row) — run before claiming done |
-| API | `make check-api` | Ruff + Pyright + `uv run pytest` in `apps/api` (ADR 0006) |
+| all | `make check` | every gate below except Deploy (that one has its own footprint, see its row) — PR / CI gate |
+| fast | `make check-fast` | `check-api-fast` + `check-web` (no Docker) — fast local gate before finishing |
+| API | `make check-api` | Ruff + Pyright + `uv run pytest` in `apps/api` (ADR 0006, incl. Docker integration) |
+| API fast | `make check-api-fast` | Ruff + Pyright + `uv run pytest tests/unit tests/contract` (no Docker) |
 | Web | `make check-web` | `tsc --noEmit` + ESLint + Vitest in `apps/web` |
 | E2E | `make check-e2e` | Playwright against web + api + seeded dev db — part of `make check` since 2026-09-29 (decision 3) |
 | Load | `make check-load` | k6 smoke: 60s at 25 check-ins/s + board reads, p95 < 300ms, 0 errors — part of `make check` since 2026-11-02 (ADR 0025) |
 | Deploy | `make deploy-check` | kind proof: both images loaded, infra Ready, migration Job gates the app rollout, every workload Ready, single-replica assertion, login → check-in → board smoke — **not** part of `make check` (needs Docker + `kind`/`kubectl`, ~4 CPU / 8 GB RAM) |
+
+Three-tier verification flow: run targeted domain/feature tests (`uv run pytest tests/unit/test_<domain>*`, `pnpm exec vitest run tests/<feature>/`) during the inner edit loop, `make check-fast` before finishing local tasks (plus `make check-api` when changing repositories, DB queries, or migrations), and `make check` for full PR/CI proof.
 
 `make check` grows as phases land (contract validation, e2e, lint). Since
 2026-11-03 the four functional gates above also run in GitHub Actions on every

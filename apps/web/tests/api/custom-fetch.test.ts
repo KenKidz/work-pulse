@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getHealthzHealthzGetUrl } from "@workpulse/api-client";
+import { getHealthzHealthzGetUrl } from "@workpulse/api-client/meta";
 import { ApiError, customFetch } from "@workpulse/api-client/mutator/custom-fetch";
 
 const fetchMock = vi.fn();

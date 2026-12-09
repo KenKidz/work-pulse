@@ -1,5 +1,3 @@
-"""Repository-level integration tests: tenant scoping, filters, pagination, races."""
-
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -52,8 +50,8 @@ async def test_department_tenant_scoping_both_directions(
     await departments.add(TENANT_B, id_b, "Engineering", None)
 
     assert (await departments.get(TENANT_A, id_a)) is not None
-    assert await departments.get(TENANT_B, id_a) is None  # A's row invisible to B
-    assert await departments.get(TENANT_A, id_b) is None  # B's row invisible to A
+    assert await departments.get(TENANT_B, id_a) is None
+    assert await departments.get(TENANT_A, id_b) is None
 
     items_a, total_a = await departments.list(
         TENANT_A, DepartmentFilters(), PageParams()
@@ -182,7 +180,6 @@ async def test_department_ancestor_ids(
 
     assert list(ancestors) == [mid_id, root_id]
     assert await departments.ancestor_ids(TENANT_A, root_id) == []
-    # Tenant-scoped walk: B sees no ancestors for A's department.
     assert await departments.ancestor_ids(TENANT_B, leaf_id) == []
 
 

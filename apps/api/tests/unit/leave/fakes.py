@@ -1,14 +1,3 @@
-"""In-memory fakes for the Leave domain unit tests.
-
-No I/O anywhere (`.ai/testing.md` — these tests pass with `postgres-test`
-stopped). The fake honors tenant scope, the pinned filters, inclusive overlap
-semantics, conditional status transitions and the race-safe deduction guard, so
-the service is exercised against the same rules as the Postgres adapter without
-simulating transactions. `deduct_balance` returns `False` instead of overdrawing
-and `transition_request` returns `None` when the conditional `from_status` no
-longer matches — exactly the two backstops the service maps to domain errors.
-"""
-
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -31,7 +20,6 @@ CREATED_AT = datetime(2026, 9, 1, tzinfo=UTC)
 
 
 def _type_id(tenant_id: UUID, code: LeaveTypeCode) -> UUID:
-    """Stable per-tenant id, mirroring the seeded rows' stability."""
     return uuid5(NAMESPACE_URL, f"leave-type/{tenant_id}/{code.value}")
 
 
@@ -44,8 +32,6 @@ class FakeLeaveRepo:
         self.requests: dict[tuple[UUID, UUID], LeaveRequest] = {}
         self.calls: list[str] = []
         self._created = 0
-
-    # --- reference data ------------------------------------------------------
 
     async def ensure_leave_types(self, tenant_id: UUID) -> Sequence[LeaveType]:
         for seeded in SEEDED_LEAVE_TYPES:
@@ -67,15 +53,12 @@ class FakeLeaveRepo:
         ]
         return sorted(rows, key=lambda row: row.code.value)
 
-    # --- employee facts ------------------------------------------------------
-
     async def employee_facts(
         self, tenant_id: UUID, employee_id: UUID
     ) -> EmployeeFacts | None:
         return self.employees.get((tenant_id, employee_id))
 
     async def lock_employee(self, tenant_id: UUID, employee_id: UUID) -> bool:
-        # Unit tests are single-threaded: the lock is a presence check here.
         self.calls.append("lock_employee")
         return (tenant_id, employee_id) in self.employees
 
@@ -91,8 +74,6 @@ class FakeLeaveRepo:
             and (context.id == manager_id or context.manager_id == manager_id)
         ]
         return sorted(visible)
-
-    # --- balances ------------------------------------------------------------
 
     async def get_or_create_balance(
         self,
@@ -158,8 +139,6 @@ class FakeLeaveRepo:
             return False
         self.balances[key] = row.model_copy(update={"used_days": row.used_days + days})
         return True
-
-    # --- requests ------------------------------------------------------------
 
     async def find_overlapping(
         self,

@@ -1,21 +1,3 @@
-"""Postgres repository for the Documents domain (T3).
-
-Every statement carries `WHERE tenant_id = :tenant` first and binds the nested
-`employee_id`, so a document id cannot be reached through another employee's
-path (`.ai/security.md`). Visible reads always add `deleted_at IS NULL`;
-soft-deleted rows exist only for traceability and never serialize.
-
-`soft_delete` is a conditional update on `deleted_at IS NULL` so two concurrent
-deletes cannot both claim the transition: the winner returns `changed=True`,
-the loser sees the row still present and returns `changed=False` (the service
-maps that to the pinned second-delete `404`). `update` is conditional the same
-way, so a deleted row is never edited.
-
-Reads return the pinned wire shape (`schemas.py`); ORM rows never leave this
-module. `populate_existing` keeps a row read after a core UPDATE from serving a
-stale identity-mapped instance within one request.
-"""
-
 from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Any
@@ -34,7 +16,6 @@ from app.shared.pagination import PageParams
 
 
 def _document(row: orm.Document) -> Document:
-    """ORM row → the pinned wire shape."""
     return Document.model_validate(row)
 
 
@@ -50,7 +31,6 @@ class PostgresDocumentRepository:
         *,
         include_deleted: bool = False,
     ) -> orm.Document | None:
-        """One tenant/employee-scoped row, live unless `include_deleted`."""
         conditions = [
             orm.Document.tenant_id == tenant_id,
             orm.Document.employee_id == employee_id,

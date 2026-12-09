@@ -1,8 +1,3 @@
-/**
- * Vietnamese catalog. It must mirror the English key set exactly; the catalog
- * parity test fails the gate when a key drifts.
- */
-
 import attendance from "./attendance.json";
 import auth from "./auth.json";
 import common from "./common.json";

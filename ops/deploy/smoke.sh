@@ -1,21 +1,4 @@
 #!/usr/bin/env bash
-#
-# HTTP smoke for the deployed stack (deployment T6).
-#
-# Reaches the in-cluster API and web through kubectl port-forward (no ingress,
-# TLS or DNS in scope) and proves the product path end to end:
-#
-#   seeded worker logs in -> any open record is closed -> one check-in ->
-#   seeded HR user reads the board for that workday and sees the check-in.
-#
-# Also asserts /healthz (liveness) and /readyz (PostgreSQL readiness), and that
-# the web image serves /login. Failure diagnostics name configuration keys
-# only: strict-boot lines contain a key name, and the api's sole readiness
-# dependency is PostgreSQL (`DATABASE_URL`). Raw logs are never dumped because
-# driver errors can carry DSN text (`.ai/security.md`).
-#
-# Overridables: SMOKE_API_PORT (default 18000), SMOKE_WEB_PORT (default 13000),
-# SMOKE_READY_TIMEOUT (default 180 seconds).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -125,9 +108,6 @@ WORKER_EMPLOYEE_ID="$(jq -r '.employee_id // empty' <<<"$HTTP_BODY")"
   || fail "the worker login returned no linked employee_id"
 log "worker authenticated (employee $WORKER_EMPLOYEE_ID)"
 
-# A reused kind cluster can hold the previous smoke's open record; the API
-# rejects a second open record for the employee, so close it first (the e2e
-# suite uses the same recovery). Closing is idempotent across reruns.
 log "closing any open attendance record for the worker"
 do_request GET "$API_BASE/api/v1/attendance/records?page_size=100" "$WORKER_JAR"
 expect_status 200 "list attendance records"

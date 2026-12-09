@@ -1,11 +1,3 @@
-"""Attendance × Leave integration (Leave spec T5, ADR 0014).
-
-Approved leave is seeded through the leave repository (the leave routers land
-in T6); the attendance surfaces must then refuse check-in on covered days and
-project covered employees as `on_leave`, overriding same-day records and
-excluding `absent`. All clock reads are injected (`attendance_api._now`).
-"""
-
 from datetime import UTC, date, datetime
 from uuid import UUID
 
@@ -51,7 +43,6 @@ def _assert_error(response: Response, status: int, code: str) -> None:
 
 
 async def _seed_actor(session: AsyncSession, refs: tuple[str, str, str]) -> None:
-    """Give the default actor an employee row in tenant A (self check-in)."""
     await PostgresEmployeeRepository(session).add(
         TENANT_A,
         ACTOR,
@@ -78,11 +69,6 @@ async def _add_leave_request(
     start_date: date,
     end_date: date,
 ) -> UUID:
-    """Seed a `PENDING` request directly through the leave repository.
-
-    `unpaid` is used so no balance row is involved — the attendance surfaces
-    only read the status and the date range.
-    """
     repo = PostgresLeaveRepository(session)
     types = await repo.ensure_leave_types(tenant_id)
     unpaid = next(row for row in types if row.code == LeaveTypeCode.UNPAID)
@@ -107,7 +93,6 @@ async def _approve_leave(
     start_date: date,
     end_date: date,
 ) -> None:
-    """Seed an APPROVED request (the only status that reaches the board)."""
     request_id = await _add_leave_request(
         session,
         tenant_id=tenant_id,
@@ -150,7 +135,6 @@ async def test_check_in_on_an_approved_leave_day_is_conflict(
             "/api/v1/attendance/check-ins", json={"work_mode": "onsite"}
         )
 
-    # Leave spec decision 9: `ON_LEAVE` and `PRESENT` are contradictory.
     _assert_error(response, 409, "employee_on_leave")
 
 
@@ -159,7 +143,6 @@ async def test_pending_leave_does_not_block_check_in(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Only `APPROVED` coverage blocks — `PENDING` never reaches the wall."""
     async with client_factory() as client:
         refs = await create_org_refs(client)
     await _seed_actor(session, refs)
@@ -185,7 +168,6 @@ async def test_check_in_allowed_when_the_leave_range_does_not_cover_today(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Range boundaries: ending yesterday / starting tomorrow never count."""
     async with client_factory() as client:
         refs = await create_org_refs(client)
         grace = (
@@ -201,7 +183,6 @@ async def test_check_in_allowed_when_the_leave_range_does_not_cover_today(
         ).json()
     await _seed_actor(session, refs)
     monkeypatch.setattr(attendance_api, "_now", lambda: NOW)
-    # ACTOR's leave ended yesterday; Grace's starts tomorrow.
     await _approve_leave(
         session,
         tenant_id=TENANT_A,
@@ -236,7 +217,6 @@ async def test_board_on_leave_overrides_records_and_excludes_absent(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The coexistence rule (ADR 0014) end to end on the board surfaces."""
     async with client_factory() as client:
         refs = await create_org_refs(client)
         grace = (
@@ -250,7 +230,6 @@ async def test_board_on_leave_overrides_records_and_excludes_absent(
                 ),
             )
         ).json()
-        # An expected shift would make a recordless employee absent at 11:00.
         shift = await client.post(
             "/api/v1/shifts",
             json={
@@ -264,25 +243,24 @@ async def test_board_on_leave_overrides_records_and_excludes_absent(
     await _seed_actor(session, refs)
     monkeypatch.setattr(attendance_api, "_now", lambda: NOW)
 
-    # Grace checks in *before* the approval — a record can pre-date leave.
     async with client_factory(identity(employee_id=UUID(grace["id"]))) as grace_client:
         grace_record = (
             await grace_client.post(
                 "/api/v1/attendance/check-ins", json={"work_mode": "onsite"}
             )
         ).json()
-    assert grace_record["late"] is True  # 11:00 past a 00:00 + 0-grace shift
+    assert grace_record["late"] is True
     await _approve_leave(
         session,
         tenant_id=TENANT_A,
-        employee_id=ACTOR,  # recordless — must not be absent
+        employee_id=ACTOR,
         start_date=BOARD_DATE,
         end_date=BOARD_DATE,
     )
     await _approve_leave(
         session,
         tenant_id=TENANT_A,
-        employee_id=UUID(grace["id"]),  # same-day record — on_leave wins
+        employee_id=UUID(grace["id"]),
         start_date=BOARD_DATE,
         end_date=BOARD_DATE,
     )
@@ -301,11 +279,11 @@ async def test_board_on_leave_overrides_records_and_excludes_absent(
         ).json()
 
     assert wire["counts"] == {
-        "present": 0,  # Grace's record contributes no record-based count
+        "present": 0,
         "remote": 0,
-        "late": 0,  # her late flag rides the overridden record, not the board
+        "late": 0,
         "on_leave": 2,
-        "absent": 0,  # ACTOR is covered, never absent
+        "absent": 0,
         "checked_out": 0,
     }
 
@@ -324,7 +302,6 @@ async def test_board_on_leave_overrides_records_and_excludes_absent(
         assert row.minutes_late is None
         assert row.since is None
         assert row.attendance_id is None
-    # `counts == recount(rows)` holds with coverage in play.
     assert detail.counts.model_dump() == {
         "present": sum(row.status == "present" for row in detail.rows),
         "remote": sum(row.status == "remote" for row in detail.rows),
@@ -334,7 +311,6 @@ async def test_board_on_leave_overrides_records_and_excludes_absent(
         "checked_out": sum(row.status == "checked_out" for row in detail.rows),
     }
 
-    # The overridden record stays in the history and closing it stays allowed.
     assert history["page"]["total_items"] == 1
     assert history["items"][0]["id"] == grace_record["id"]
     async with client_factory(identity(employee_id=UUID(grace["id"]))) as grace_client:
@@ -374,14 +350,12 @@ async def test_leave_coverage_is_tenant_scoped(
         end_date=BOARD_DATE,
     )
 
-    # B's own coverage blocks B's employee…
     async with client_factory(
         identity(tenant=TENANT_B, employee_id=UUID(b_employee["id"]))
     ) as b_client:
         b_check_in = await b_client.post(
             "/api/v1/attendance/check-ins", json={"work_mode": "onsite"}
         )
-    # …while tenant A neither sees it in coverage nor on its board.
     async with client_factory() as a_client:
         a_check_in = await a_client.post(
             "/api/v1/attendance/check-ins", json={"work_mode": "onsite"}

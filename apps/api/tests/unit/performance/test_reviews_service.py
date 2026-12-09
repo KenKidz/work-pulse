@@ -1,18 +1,3 @@
-"""Unit tests for `ReviewService` — the pinned review/feedback rules (T6).
-
-Every call passes an explicit `NOW`; the service never reads the wall clock.
-The fake repository enforces the same tenant scope, list filters, conditional
-transitions, nomination churn and unique constraints as the Postgres adapter,
-so these tests exercise business logic, not I/O.
-
-Covered here (`.ai/features/performance.md` → T6, acceptance criteria 3–5):
-the review lifecycle and its pinned failures, role/scope checks, the never-self
-rule, provider nomination/validation, one-shot feedback, the visibility matrix
-(subject completed-only, draft 404, provider shell, `feedback_access_denied`),
-tenant isolation and the audit/event split (field edits emit no event; PII is
-recorded as a marker only).
-"""
-
 import json
 from uuid import UUID
 
@@ -81,7 +66,6 @@ def service(
 
 
 def _world(repo: FakePerformanceRepo) -> None:
-    """Five active employees: actor, manager, report, peer, other + author link."""
     seed_employee(repo, employee_id=EMPLOYEE)
     seed_employee(repo, employee_id=MANAGER)
     seed_employee(repo, employee_id=REPORT, manager_id=MANAGER)
@@ -90,7 +74,6 @@ def _world(repo: FakePerformanceRepo) -> None:
 
 
 def _hr() -> Identity:
-    """HR author without the subject/author employee collision (link: OTHER)."""
     return identity(role=Role.HR, employee_id=OTHER, actor_id=HR_USER)
 
 
@@ -125,7 +108,6 @@ async def _drafted(
     providers: tuple[UUID, ...] = (),
     rating: int | None = 4,
 ) -> Review:
-    """Create + (optionally) fill the rating in, matching AC 3's flow."""
     review = await _create(service, caller=caller, subject=subject, providers=providers)
     if rating is not None:
         review = await service.update_review(
@@ -135,9 +117,6 @@ async def _drafted(
             NOW,
         )
     return review
-
-
-# --- create ------------------------------------------------------------------
 
 
 async def test_create_is_draft_with_event_and_audit(
@@ -186,7 +165,7 @@ async def test_create_is_draft_with_event_and_audit(
         "old": [],
         "new": [str(PEER)],
     }
-    assert entry.changes["period"] == "changed"  # PII: marker only
+    assert entry.changes["period"] == "changed"
     assert PII_PERIOD not in json.dumps(entry.changes)
 
 
@@ -239,11 +218,11 @@ async def test_create_provider_validation_and_dedupe(
     _world(repo)
 
     with pytest.raises(FeedbackProviderInvalidError):
-        await _create(service, providers=(REPORT,))  # the subject
+        await _create(service, providers=(REPORT,))
     with pytest.raises(FeedbackProviderInvalidError):
-        await _create(service, providers=(OTHER,))  # the author's employee link
+        await _create(service, providers=(OTHER,))
     with pytest.raises(EmployeeNotFoundError):
-        await _create(service, providers=(UUID(int=99),))  # unknown/foreign
+        await _create(service, providers=(UUID(int=99),))
 
     seed_employee(repo, employee_id=PEER, active=False)
     with pytest.raises(FeedbackProviderInvalidError):
@@ -255,9 +234,6 @@ async def test_create_provider_validation_and_dedupe(
 
     empty = await _create(service, subject=EMPLOYEE)
     assert empty.feedback_provider_ids == []
-
-
-# --- update ------------------------------------------------------------------
 
 
 async def test_update_audits_pii_as_markers_only(
@@ -286,7 +262,6 @@ async def test_update_audits_pii_as_markers_only(
     assert updated.rating == 5
     assert updated.strengths == PII_STRENGTHS
     assert updated.improvements == PII_IMPROVEMENTS
-    # Field edits are not transitions: no event envelope.
     assert len(outbox.envelopes) == outbox_before
 
     [entry] = audit.entries[1:]
@@ -328,7 +303,6 @@ async def test_update_is_author_or_management_and_draft_only(
     _world(repo)
     review = await _drafted(service)
 
-    # The report's manager did not author this review (HR did): no standing.
     with pytest.raises(PerformanceDeniedError):
         await service.update_review(
             _manager(), review.id, ReviewUpdate(period="Q4"), NOW
@@ -353,7 +327,6 @@ async def test_update_is_author_or_management_and_draft_only(
 async def test_update_cannot_nominate_the_review_author(
     service: ReviewService, repo: FakePerformanceRepo
 ) -> None:
-    """An HR editor must not slip the original author into the peer set."""
     _world(repo)
     manager = _manager()
     review = await _create(service, caller=manager)
@@ -364,7 +337,6 @@ async def test_update_cannot_nominate_the_review_author(
             _hr(), review.id, ReviewUpdate(feedback_provider_ids=[MANAGER]), NOW
         )
 
-    # Even a stale nomination can never be used by the author themselves.
     repo.reviews[(TENANT_A, review.id)] = review.model_copy(
         update={"feedback_provider_ids": [MANAGER]}
     )
@@ -420,9 +392,6 @@ async def test_lost_race_update_and_churn_map_to_review_not_draft(
         await service.update_review(
             _hr(), review.id, ReviewUpdate(feedback_provider_ids=[PEER]), NOW
         )
-
-
-# --- completion / cancellation ----------------------------------------------
 
 
 async def test_complete_requires_rating_and_emits_event_and_audit(
@@ -489,9 +458,6 @@ async def test_lost_race_complete_maps_to_the_pinned_state(
         await service.cancel_review(_hr(), review.id, NOW)
 
 
-# --- feedback ----------------------------------------------------------------
-
-
 async def test_feedback_is_one_immutable_submission_per_provider(
     service: ReviewService,
     repo: FakePerformanceRepo,
@@ -522,7 +488,7 @@ async def test_feedback_is_one_immutable_submission_per_provider(
     assert entry.entity_type == "feedback"
     assert entry.entity_id == feedback.id
     assert entry.changes is not None
-    assert entry.changes["comment"] == "changed"  # PII: marker only
+    assert entry.changes["comment"] == "changed"
     assert PII_COMMENT not in json.dumps(entry.changes)
 
     with pytest.raises(FeedbackAlreadySubmittedError):
@@ -538,14 +504,14 @@ async def test_feedback_is_one_immutable_submission_per_provider(
         )
     with pytest.raises(PerformanceDeniedError):
         await service.submit_feedback(
-            identity(role=Role.EMPLOYEE, employee_id=REPORT),  # the subject
+            identity(role=Role.EMPLOYEE, employee_id=REPORT),
             review.id,
             ReviewFeedbackCreate(comment="self"),
             NOW,
         )
     with pytest.raises(PerformanceDeniedError):
         await service.submit_feedback(
-            identity(role=Role.HR, employee_id=None),  # no employee link
+            identity(role=Role.HR, employee_id=None),
             review.id,
             ReviewFeedbackCreate(comment="unlinked"),
             NOW,
@@ -577,9 +543,6 @@ async def test_feedback_only_while_draft_and_stays_readable_after_cancel(
     assert [item.comment for item in listing.items] == [PII_COMMENT]
 
 
-# --- visibility --------------------------------------------------------------
-
-
 async def test_get_review_visibility_matrix(
     service: ReviewService, repo: FakePerformanceRepo
 ) -> None:
@@ -597,7 +560,6 @@ async def test_get_review_visibility_matrix(
         NOW,
     )
 
-    # Draft: the subject never sees it; the provider sees only the shell.
     with pytest.raises(ReviewNotFoundError):
         await service.get_review(
             identity(role=Role.EMPLOYEE, employee_id=REPORT, actor_id=REPORT_USER),
@@ -615,7 +577,6 @@ async def test_get_review_visibility_matrix(
     assert shell.improvements is None
     assert shell.feedback_provider_ids is None
 
-    # The author and HR/Admin see it in full.
     author_view = await service.get_review(manager, review.id)
     assert author_view.rating == 5
     assert author_view.strengths == PII_STRENGTHS
@@ -626,7 +587,6 @@ async def test_get_review_visibility_matrix(
         )
     ).rating == 5
 
-    # An unrelated manager and an unrelated employee learn nothing.
     with pytest.raises(ReviewNotFoundError):
         await service.get_review(
             identity(role=Role.MANAGER, employee_id=OTHER, actor_id=OTHER_USER),
@@ -651,9 +611,8 @@ async def test_get_review_visibility_matrix(
     assert subject_view.status is ReviewStatus.COMPLETED
     assert subject_view.rating == 5
     assert subject_view.strengths == PII_STRENGTHS
-    assert subject_view.feedback_provider_ids is None  # subject-facing
+    assert subject_view.feedback_provider_ids is None
 
-    # Feedback filing is over; the peer no longer needs the shell.
     with pytest.raises(ReviewNotFoundError):
         await service.get_review(
             identity(role=Role.EMPLOYEE, employee_id=PEER, actor_id=PEER_USER),
@@ -669,8 +628,6 @@ async def test_list_reviews_scope_and_subject_narrowing(
     hr = _hr()
     manager = _manager()
 
-    # Two reviews for the report (one completed), one for the manager, peer,
-    # the acting employee and the HR link; the employee has a draft too.
     report_draft = await _drafted(service, caller=hr, rating=None)
     report_done = await _drafted(service, caller=hr)
     await service.complete_review(hr, report_done.id, NOW)
@@ -682,7 +639,6 @@ async def test_list_reviews_scope_and_subject_narrowing(
     employee_done = await _drafted(service, caller=hr, subject=EMPLOYEE)
     await service.complete_review(hr, employee_done.id, NOW)
 
-    # Employee sees only their own completed rows, even when asking for drafts.
     employee_list = await service.list_reviews(
         identity(role=Role.EMPLOYEE), status=ReviewStatus.DRAFT, page=page
     )
@@ -692,7 +648,6 @@ async def test_list_reviews_scope_and_subject_narrowing(
     finance_list = await service.list_reviews(identity(role=Role.FINANCE), page=page)
     assert [item.id for item in finance_list.items] == [employee_done.id]
 
-    # Manager: direct report in every state + their own completed row only.
     manager_list = await service.list_reviews(manager, page=page)
     assert {item.id for item in manager_list.items} == {
         report_draft.id,
@@ -707,7 +662,6 @@ async def test_list_reviews_scope_and_subject_narrowing(
     with pytest.raises(ReviewNotFoundError):
         await service.get_review(manager, manager_draft.id)
 
-    # Management sees everything.
     hr_list = await service.list_reviews(hr, page=page)
     assert {item.id for item in hr_list.items} == {
         report_draft.id,
@@ -736,12 +690,11 @@ async def test_list_reviews_scope_and_subject_narrowing(
 async def test_management_subject_never_sees_own_non_completed_rows(
     service: ReviewService, repo: FakePerformanceRepo
 ) -> None:
-    """Management visibility never overrides the subject's draft invisibility."""
     _world(repo)
     admin = identity(role=Role.ADMIN, employee_id=None, actor_id=ADMIN_USER)
     own_draft = await _create(service, caller=admin, subject=OTHER)
     peer_draft = await _create(service, caller=admin, subject=PEER)
-    hr_subject = _hr()  # management, employee link = OTHER
+    hr_subject = _hr()
 
     listed = await service.list_reviews(hr_subject, page=PageParams())
     assert {item.id for item in listed.items} == {peer_draft.id}
@@ -768,11 +721,9 @@ async def test_management_subject_never_sees_own_non_completed_rows(
 async def test_author_keeps_their_review_after_the_subject_leaves_the_team(
     service: ReviewService, repo: FakePerformanceRepo
 ) -> None:
-    """The author grant is independent of the current manager scope."""
     _world(repo)
     review = await _drafted(service, caller=_manager())
 
-    # The report moves to another manager: no longer in MANAGER's team scope.
     seed_employee(repo, employee_id=REPORT, manager_id=OTHER)
 
     listed = await service.list_reviews(_manager(), page=PageParams())
@@ -808,7 +759,6 @@ async def test_feedback_worklist_is_draft_only_and_shells_unprivileged_peers(
     assert exc.value.status_code == 422
     assert exc.value.code == "validation_error"
 
-    # An employee without a link has no worklist rather than an error.
     unlinked = await service.list_reviews(
         identity(role=Role.EMPLOYEE, employee_id=None),
         feedback_for_me=True,
@@ -860,11 +810,11 @@ async def test_feedback_visibility_matrix(
         await service.list_review_feedback(
             identity(role=Role.EMPLOYEE, employee_id=REPORT, actor_id=REPORT_USER),
             review.id,
-        )  # the subject
+        )
     with pytest.raises(FeedbackAccessDeniedError):
         await service.list_review_feedback(
             identity(role=Role.ADMIN, employee_id=REPORT), review.id
-        )  # management as the subject still loses
+        )
     with pytest.raises(PerformanceDeniedError):
         await service.list_review_feedback(_manager(), review.id)
     with pytest.raises(PerformanceDeniedError):

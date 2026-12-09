@@ -1,24 +1,3 @@
-"""Wire contracts for the Payroll domain (pinned in `.ai/features/payroll.md`).
-
-These shapes are the vocabulary of the repository protocols, the calculation
-core and the API response models. Money is `Decimal` internally (ADR 0017) but
-serializes as a JSON **number**, never a string: `Money` carries a JSON-only
-serializer, so generated clients see `number`. Value scale remains pinned at
-2dp by the calculation/DB; JSON itself has no scale.
-
-`PayrollRun.status`, `Payslip.status`, `PayrollDeduction.kind` and the skip
-reason serialize as the pinned lowercase strings. `period` is always
-`YYYY-MM` (a calendar month, PO Decision 2).
-
-Writes reject unknown fields (`extra="forbid"`): amounts, employee targets and
-timestamps are server-owned. Cross-field rules that need the *current* stored
-row (for example changing only a deduction value whose kind is stored) are
-enforced in the service; validators here cover every rule that can be decided
-from the request alone. Amounts, bonus notes, payslip lines and run totals are
-PII — never logged, never in events and never in audit `changes` values
-(`.ai/security.md`).
-"""
-
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -44,26 +23,16 @@ Currency = Annotated[str, Field(pattern=CURRENCY_PATTERN)]
 
 
 def _json_number(value: Decimal) -> float:
-    """Render a Decimal as a JSON number (ADR 0017 decision 5)."""
     return float(value)
 
 
-# `Decimal` stays exact in Python; only the JSON representation becomes a
-# number. Never use this for arithmetic.
 Money = Annotated[
     Decimal,
     PlainSerializer(_json_number, return_type=float, when_used="json"),
-    # OpenAPI is generated from the validation schema; Decimal's default is
-    # `anyOf: [number, string]`. Pin it to a JSON number so the generated
-    # client types money as `number`, never `number | string` (ADR 0017).
     WithJsonSchema({"type": "number"}),
 ]
 DecimalNumber = Money
 
-# Request-side numerics are validated as `Decimal`, but the generated
-# contract must stay a JSON number (ADR 0017 decision 5): without the schema
-# override Pydantic's lax input mode emits `number | string`, which lets the
-# typed web client drift from the pinned wire shape.
 PositiveNumberInput = Annotated[
     Decimal, WithJsonSchema({"type": "number", "exclusiveMinimum": 0})
 ]
@@ -73,8 +42,6 @@ CentAmountInput = Annotated[
 
 
 class PayrollRunStatus(StrEnum):
-    """Pinned run lifecycle (`queued → calculating → calculated → finalized`)."""
-
     QUEUED = "queued"
     CALCULATING = "calculating"
     CALCULATED = "calculated"
@@ -83,8 +50,6 @@ class PayrollRunStatus(StrEnum):
 
 
 class PayrollRunSkipReason(StrEnum):
-    """Stable run-summary skip reasons (v1 has exactly one)."""
-
     NO_SALARY = "no_salary"
 
 
@@ -100,8 +65,6 @@ class PayslipStatus(StrEnum):
 
 
 class PayrollConfig(BaseModel):
-    """One tenant payroll configuration (single currency)."""
-
     model_config = ConfigDict(from_attributes=True)
 
     tenant_id: UUID
@@ -112,8 +75,6 @@ class PayrollConfig(BaseModel):
 
 
 class PayrollConfigUpdate(BaseModel):
-    """Partial update; every field is optional and validated when present."""
-
     model_config = ConfigDict(extra="forbid")
 
     currency: Currency | None = None
@@ -122,8 +83,6 @@ class PayrollConfigUpdate(BaseModel):
 
 
 class PayrollDeduction(BaseModel):
-    """One transparent tenant deduction rule."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -137,11 +96,6 @@ class PayrollDeduction(BaseModel):
 
 
 def validate_deduction_value(kind: PayrollDeductionKind, value: Decimal) -> None:
-    """Kind-specific value rule shared by create/update and the service.
-
-    The service also calls this with the *merged* rule when an update patches
-    only one side of the kind/value pair.
-    """
     if kind is PayrollDeductionKind.PERCENT_OF_BASE and not (
         Decimal("0.01") <= value <= Decimal("100")
     ):
@@ -166,8 +120,6 @@ class PayrollDeductionCreate(BaseModel):
 
 
 class PayrollDeductionUpdate(BaseModel):
-    """Partial update; `code` is immutable once created."""
-
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(default=None, min_length=1, max_length=200)
@@ -177,16 +129,12 @@ class PayrollDeductionUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _value_matches_kind_when_both_present(self) -> Self:
-        # When only one of the pair is present the stored counterpart decides;
-        # the service validates the merged rule.
         if self.kind is not None and self.value is not None:
             validate_deduction_value(self.kind, self.value)
         return self
 
 
 class Salary(BaseModel):
-    """One append-only salary record (amount and currency are PII)."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -207,8 +155,6 @@ class SalaryCreate(BaseModel):
 
 
 class PayrollRunTotals(BaseModel):
-    """Run totals, the sum of payslip lines rounded per line (ADR 0017)."""
-
     base: Money
     overtime_pay: Money
     bonuses: Money
@@ -217,15 +163,11 @@ class PayrollRunTotals(BaseModel):
 
 
 class PayrollRunSkip(BaseModel):
-    """One employee omitted from a run, with the stable reason."""
-
     employee_id: UUID
     reason: PayrollRunSkipReason
 
 
 class PayrollRun(BaseModel):
-    """A monthly run attempt and its PII-free summary."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -252,8 +194,6 @@ class PayrollRunCreate(BaseModel):
 
 
 class Timesheet(BaseModel):
-    """Informational time facts for one employee in one run (no proration)."""
-
     model_config = ConfigDict(from_attributes=True)
 
     employee_id: UUID
@@ -265,8 +205,6 @@ class Timesheet(BaseModel):
 
 
 class PayslipDeductionLine(BaseModel):
-    """One inspectable deduction line; `value` is the rule, `amount` the result."""
-
     model_config = ConfigDict(from_attributes=True)
 
     code: str
@@ -277,8 +215,6 @@ class PayslipDeductionLine(BaseModel):
 
 
 class Payslip(BaseModel):
-    """One employee's calculated pay for a run; `net` may be negative."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -295,8 +231,6 @@ class Payslip(BaseModel):
 
 
 class PayrollBonus(BaseModel):
-    """A per-run, per-employee bonus entry (amount and note are PII)."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID

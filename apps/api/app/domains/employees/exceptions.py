@@ -1,10 +1,3 @@
-"""Domain errors — one subclass per pinned error code/status.
-
-Codes and statuses are pinned in `.ai/features/employees.md`
-(## API contract → Pinned details → Error code → status). Messages are static
-strings and never echo field values (`.ai/security.md`).
-"""
-
 from app.shared.errors import WorkPulseError
 
 

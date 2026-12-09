@@ -1,27 +1,19 @@
-/**
- * Skills tab — catalog management (search, archived toggle, create, rename,
- * archive/restore) and per-employee rows (attach from the active catalog,
- * proficiency 1–5, update, remove). The generated api-client is mocked
- * wholesale; hooks, error mapping and components are the real thing.
- */
-
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useGetCurrentEmployee, useListEmployees } from "@workpulse/api-client/employees";
 import {
   useArchiveSkill,
   useCreateSkill,
-  useGetCurrentEmployee,
   useListEmployeeSkills,
-  useListEmployees,
   useListSkills,
   useRecordEmployeeSkill,
   useRemoveEmployeeSkill,
   useRestoreSkill,
   useUpdateEmployeeSkill,
   useUpdateSkill,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/performance";
 import { toast } from "sonner";
 
 import { SkillsPanel } from "@/features/performance/components/SkillsPanel";
@@ -52,7 +44,12 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", async () =>
+vi.mock("@workpulse/api-client/employees", () => ({
+  useListEmployees: vi.fn(),
+  useGetCurrentEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/performance", async () =>
   (await import("./api-client-mock")).createPerformanceApiClientMock(),
 );
 
@@ -168,7 +165,6 @@ function wireSkills({
 } = {}) {
   (useListSkills as unknown as ReturnType<typeof vi.fn>).mockImplementation(
     (params?: ListSkillsParams) => {
-      // `useActiveSkills` asks for the whole active catalog for the picker.
       if (params?.page_size === 100) return skillPageState(active);
       return skillPageState(params?.include_archived ? archived : active);
     },

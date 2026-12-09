@@ -4,16 +4,10 @@ import { cn } from "cn";
 
 type EmptyStateProps = {
   icon?: LucideIcon;
-  /** The full, human sentence — callers keep the pinned feature copy. */
   message: string;
   className?: string;
 };
 
-/**
- * Dashed, quiet placeholder for lists that have nothing to show yet.
- * Purely presentational; the message stays a single text node so tests and
- * screen readers read it verbatim.
- */
 export function EmptyState({ icon: Icon, message, className }: EmptyStateProps) {
   return (
     <div

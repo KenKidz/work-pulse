@@ -1,15 +1,9 @@
-/**
- * DeactivateDialog tests (AC12) — the confirm action carries the user id;
- * the pinned `last_admin` 409 renders as a visible root error and keeps the
- * dialog open.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useDeactivateUser } from "@workpulse/api-client";
+import { useDeactivateUser } from "@workpulse/api-client/users";
 import type { User } from "@workpulse/api-client/index.schemas";
 import { toast } from "sonner";
 
@@ -21,9 +15,12 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  getListUsersQueryKey: () => ["/api/v1/users"],
+vi.mock("@workpulse/api-client/auth", () => ({
   getGetCurrentUserQueryKey: () => ["/api/v1/auth/me"],
+}));
+
+vi.mock("@workpulse/api-client/users", () => ({
+  getListUsersQueryKey: () => ["/api/v1/users"],
   useListUsers: vi.fn(),
   useCreateUser: vi.fn(),
   useUpdateUser: vi.fn(),

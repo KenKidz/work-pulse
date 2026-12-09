@@ -1,13 +1,3 @@
-"""HTTP integration tests for `GET /api/v1/realtime/board` — the REST snapshot.
-
-The snapshot is the attendance board's one projection (`board_detail`, T3)
-mapped to the realtime wire, so criterion 1 ("the two surfaces never
-disagree") is asserted against `GET /attendance/board` and `board_detail` at
-one injected instant. Scope, denials, tenant isolation and the Redis-free
-snapshot path are pinned here; WS handshake denials live in
-`test_realtime_ws.py`.
-"""
-
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime
 from uuid import UUID
@@ -75,8 +65,6 @@ CLOCK = datetime(2026, 9, 24, 11, 0, tzinfo=UTC)
 
 
 class _ExplodingStream:
-    """Fails loudly if the snapshot path ever reaches for the realtime bus."""
-
     def subscribe(self, tenant_id: UUID) -> AsyncIterator[PresenceFact]:
         raise AssertionError("the snapshot must not touch the realtime bus")
 
@@ -111,7 +99,6 @@ async def test_snapshot_matches_the_attendance_board_at_one_instant(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Criterion 1: same projection, same instant — counts, rows and activity."""
     async with client_factory() as admin:
         refs = await create_org_refs(admin)
         grace = (
@@ -177,16 +164,16 @@ async def test_snapshot_matches_the_attendance_board_at_one_instant(
     assert response.status_code == 200
     snapshot = response.json()
     assert set(snapshot) == PINNED_SNAPSHOT_KEYS
-    assert snapshot["date"] == board_date.isoformat()  # the injected UTC date
+    assert snapshot["date"] == board_date.isoformat()
     assert set(snapshot["counts"]) == PINNED_BOARD_COUNT_KEYS
     assert snapshot["counts"] == board["counts"]
     assert snapshot["activity"] == board["activity"]
     assert snapshot["counts"] == {
         "present": 1,
         "remote": 1,
-        "late": 2,  # the 00:00 + 0-grace shift: both check-ins are past it
+        "late": 2,
         "on_leave": 0,
-        "absent": 1,  # Ada has no record and is past start + grace
+        "absent": 1,
         "checked_out": 0,
     }
 
@@ -201,18 +188,16 @@ async def test_snapshot_matches_the_attendance_board_at_one_instant(
     assert actor_row["attendance_id"] == actor_record["id"]
     grace_row = rows[grace["id"]]
     assert grace_row["status"] == "remote"
-    assert grace_row["late"] is True  # `late` is orthogonal to presence (ADR 0009)
+    assert grace_row["late"] is True
     absent_row = rows[absent["id"]]
     assert absent_row["status"] == "absent"
     assert absent_row["since"] is None
     assert absent_row["attendance_id"] is None
 
-    # The REST body is the shared projection verbatim (rows are unordered).
     service = AttendanceService(
         repo=PostgresAttendanceRepository(session),
         shifts=PostgresShiftRepository(session),
         audit=PostgresAuditWriter(session),
-        # Board reads append nothing; the port is only required by the ctor.
         outbox=RecordingEventOutbox(),
     )
     detail = await service.board_detail(identity(), board_date, CLOCK)
@@ -224,7 +209,7 @@ async def test_manager_snapshot_is_scoped_to_self_and_direct_reports(
 ) -> None:
     async with client_factory() as admin:
         refs = await create_org_refs(admin)
-    await _seed_employee(session, refs)  # the manager's own employee link
+    await _seed_employee(session, refs)
 
     async with client_factory() as admin:
         report = (
@@ -347,7 +332,6 @@ async def test_board_and_snapshot_stay_consistent_after_a_re_check_in(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """One person, one contribution — the wall's first delta cannot contradict it."""
     monkeypatch.setattr(attendance_api, "_now", lambda: CLOCK)
     monkeypatch.setattr(realtime_api, "_now", lambda: CLOCK)
 
@@ -381,7 +365,7 @@ async def test_board_and_snapshot_stay_consistent_after_a_re_check_in(
 
     assert snapshot["counts"] == board["counts"]
     assert snapshot["counts"] == {
-        "present": 1,  # the superseded closed record is not a second contribution
+        "present": 1,
         "remote": 0,
         "late": 0,
         "on_leave": 0,
@@ -389,8 +373,8 @@ async def test_board_and_snapshot_stay_consistent_after_a_re_check_in(
         "checked_out": 0,
     }
     rows = {row["employee_id"]: row for row in snapshot["presence"]}
-    assert rows[str(ACTOR)]["attendance_id"] == second["id"]  # newest record wins
-    assert len(snapshot["activity"]) == 3  # two check-ins + the check-out
+    assert rows[str(ACTOR)]["attendance_id"] == second["id"]
+    assert len(snapshot["activity"]) == 3
 
 
 async def test_snapshot_is_served_with_a_dead_bus(
@@ -398,7 +382,6 @@ async def test_snapshot_is_served_with_a_dead_bus(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Criterion 6: the REST snapshot is PostgreSQL-only; a dead bus changes nothing."""
     monkeypatch.setattr(attendance_api, "_now", lambda: CLOCK)
     monkeypatch.setattr(realtime_api, "_now", lambda: CLOCK)
 

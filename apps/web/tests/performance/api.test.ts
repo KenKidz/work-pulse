@@ -1,11 +1,5 @@
-/**
- * The employee-skill query key is one joined URL string, so catalog renames
- * invalidate it through a predicate rather than a segmented array prefix. This
- * guards the regression that the generated key shape can hide.
- */
-
 import { QueryClient } from "@tanstack/react-query";
-import { getListEmployeeSkillsQueryKey } from "@workpulse/api-client";
+import { getListEmployeeSkillsQueryKey } from "@workpulse/api-client/performance";
 import { describe, expect, it, vi } from "vitest";
 
 import { invalidateAllEmployeeSkills } from "@/features/performance/api";

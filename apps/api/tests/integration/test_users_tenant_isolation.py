@@ -1,6 +1,3 @@
-"""AC6 — tenant isolation on `/api/v1/users`: cross-tenant ids answer `404
-user_not_found` (never `403`), and lists never leak rows across tenants."""
-
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
@@ -48,7 +45,6 @@ async def test_tenant_b_admin_cannot_touch_tenant_a_user(
             "error": {"code": "user_not_found", "message": "User not found"}
         }
 
-    # The denials changed nothing.
     async with client_factory() as tenant_a_admin:
         unchanged = (await tenant_a_admin.get(f"/api/v1/users/{created['id']}")).json()
     assert unchanged["email"] == "ada@workpulse.test"

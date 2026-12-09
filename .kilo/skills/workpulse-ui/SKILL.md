@@ -17,10 +17,11 @@ marketing visitor. Calm, legible, trustworthy, fast — not striking.
 
 Authoritative siblings — this skill never overrides them:
 
-- `.ai/conventions.md` → `Presentation rules` — source of truth for metrics.
 - `apps/web/AGENTS.md` — layout, commands, stack rules.
 - Root `AGENTS.md` rule 15 — which skills to load.
 - `.ai/security.md` — no PII in copy, logs, fixtures or test ids.
+
+This skill is the **single source of truth** for WorkPulse UI presentation rules.
 
 ## Scope and routing
 
@@ -153,6 +154,7 @@ Verified shell facts — reuse them, do not invent parallel ones:
 - **Mono is for data:** employee codes, ids, timezones, clock times, counts.
   Numbers that change live also get `tabular-nums` so updates do not shift
   layout — CLS on an ops board is a defect.
+- **Mono data labels:** employee codes and timezones use `font-mono` (Fira Code).
 - **No decorative type devices:** no all-caps eyebrow labels above sections, no
   accenting a single word in a heading, no typographic labels that repeat what
   position already tells the user, no numbered markers unless the content really
@@ -162,7 +164,7 @@ Verified shell facts — reuse them, do not invent parallel ones:
 
 ## 5. Controls and components
 
-Authoritative list with exemplars: `.ai/conventions.md` → `Presentation rules`.
+Exemplars: `AttendanceRecordsTable.tsx`, `ShiftsPanel.tsx`, `JobFormDialog.tsx`, `DepartmentFormDialog.tsx`, `features/shell/nav-group.tsx`.
 
 - **Every control comes from `components/ui/`** — never raw
   `<button>/<input>/<select>/<textarea>`, never a feature-local copy of control

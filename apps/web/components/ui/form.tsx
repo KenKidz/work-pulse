@@ -89,11 +89,6 @@ function FormLabel({
   children,
   ...props
 }: React.ComponentProps<typeof LabelPrimitive.Root> & {
-  /**
-   * Field-level explanation shown in a tooltip beside the label. The same text
-   * is kept in the DOM as the control's `aria-describedby` description, so
-   * keyboard and screen-reader users get it without opening the tooltip.
-   */
   hint?: React.ReactNode;
 }) {
   const { error, formItemId, formDescriptionId } = useFormField();
@@ -152,10 +147,6 @@ function FormControl({ ...props }: React.ComponentProps<typeof Slot.Root>) {
   );
 }
 
-/**
- * Always-visible field description. Prefer `FormLabel`'s `hint` for field-level
- * explanation — WorkPulse keeps that copy in a tooltip (workpulse-ui §5).
- */
 function FormDescription({ className, ...props }: React.ComponentProps<"p">) {
   const { formDescriptionId } = useFormField();
 

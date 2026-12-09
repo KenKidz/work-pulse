@@ -1,33 +1,22 @@
-/**
- * Interviews tab — schedule/reschedule/cancel, the assigned interviewer's
- * feedback completion, the pinned error sentences and the loading/empty/error
- * states. The generated api-client is mocked wholesale.
- */
-
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useListEmployees } from "@workpulse/api-client/employees";
 import {
   useCancelInterview,
   useCompleteInterview,
   useListCandidates,
-  useListEmployees,
   useListInterviews,
   useListJobs,
   useScheduleInterview,
   useUpdateInterview,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/recruitment";
 import { toast } from "sonner";
 
 import { InterviewsPanel } from "@/features/recruitment/components/InterviewsPanel";
 import { localDateTimeToUtc } from "@/features/recruitment/dates";
-import type {
-  Candidate,
-  EmployeeSummary,
-  Interview,
-  Job,
-} from "@/features/recruitment/types";
+import type { Candidate, EmployeeSummary, Interview, Job } from "@/features/recruitment/types";
 
 import {
   apiError,
@@ -50,21 +39,28 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  // Query keys used by the feature invalidation helpers.
-  getListJobsQueryKey: () => ["/api/v1/recruitment/jobs"],
-  getListCandidatesQueryKey: () => ["/api/v1/recruitment/candidates"],
-  getListInterviewsQueryKey: () => ["/api/v1/recruitment/interviews"],
+vi.mock("@workpulse/api-client/employees", () => ({
   getListEmployeesQueryKey: () => ["/api/v1/employees"],
   getGetEmployeeQueryKey: (id: string) => ["/api/v1/employees", id],
   getListEmploymentsQueryKey: (id: string) => ["/api/v1/employees", id, "employments"],
-  // Directory paging (only invoked when a first page has more pages).
-  getListJobsQueryOptions: vi.fn(),
-  getListCandidatesQueryOptions: vi.fn(),
+  useListEmployees: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/organizations", () => ({
   getListDepartmentsQueryOptions: vi.fn(),
   getListPositionsQueryOptions: vi.fn(),
   getListLocationsQueryOptions: vi.fn(),
-  // Hooks used by this surface and the shared recruitment module.
+  useListDepartments: vi.fn(),
+  useListPositions: vi.fn(),
+  useListLocations: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/recruitment", () => ({
+  getListJobsQueryKey: () => ["/api/v1/recruitment/jobs"],
+  getListCandidatesQueryKey: () => ["/api/v1/recruitment/candidates"],
+  getListInterviewsQueryKey: () => ["/api/v1/recruitment/interviews"],
+  getListJobsQueryOptions: vi.fn(),
+  getListCandidatesQueryOptions: vi.fn(),
   useListInterviews: vi.fn(),
   useScheduleInterview: vi.fn(),
   useUpdateInterview: vi.fn(),
@@ -72,10 +68,6 @@ vi.mock("@workpulse/api-client", () => ({
   useCancelInterview: vi.fn(),
   useListCandidates: vi.fn(),
   useListJobs: vi.fn(),
-  useListEmployees: vi.fn(),
-  useListDepartments: vi.fn(),
-  useListPositions: vi.fn(),
-  useListLocations: vi.fn(),
   useCreateJob: vi.fn(),
   useUpdateJob: vi.fn(),
   useOpenJob: vi.fn(),
@@ -243,7 +235,6 @@ describe("InterviewsPanel", () => {
     await user.click(await screen.findByRole("button", { name: "Schedule interview" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Schedule interview" })).toBeInTheDocument();
-    // The only interviewing candidate is preselected.
     expect(within(dialog).getByRole("combobox", { name: "Candidate" })).toHaveTextContent(
       "Bao Nguyen",
     );
@@ -303,7 +294,9 @@ describe("InterviewsPanel", () => {
       await screen.findByRole("button", { name: "Reschedule interview with Bao Nguyen" }),
     );
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("heading", { name: "Reschedule interview" })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("heading", { name: "Reschedule interview" }),
+    ).toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText("Scheduled at"), {
       target: { value: "2026-11-05T09:30" },
     });
@@ -341,9 +334,7 @@ describe("InterviewsPanel", () => {
     completeInterview.mockResolvedValue({ data: { status: 200 } });
     renderWithClient(<InterviewsPanel />);
 
-    await user.click(
-      await screen.findByRole("button", { name: "Submit feedback for Bao Nguyen" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Submit feedback for Bao Nguyen" }));
     let dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Submit feedback" })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("combobox", { name: "Rating" }));
@@ -363,9 +354,7 @@ describe("InterviewsPanel", () => {
     completeInterview.mockRejectedValue(
       apiError(409, "interview_not_scheduled", "Already completed"),
     );
-    await user.click(
-      screen.getByRole("button", { name: "Submit feedback for Bao Nguyen" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Submit feedback for Bao Nguyen" }));
     dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("combobox", { name: "Rating" }));
     await user.click(await screen.findByRole("option", { name: "4 — Strong" }));

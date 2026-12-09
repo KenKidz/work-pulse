@@ -1,9 +1,3 @@
-/**
- * Proxy cookie-presence guard tests — keeps `proxy.ts` in lockstep with
- * `NAV_ITEMS` (plus `/notifications`) so newly added dashboard routes can
- * never silently drop out of server-side redirect protection.
- */
-
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 

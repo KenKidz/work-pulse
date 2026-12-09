@@ -1,17 +1,9 @@
-/**
- * Query-cache keys and invalidation helpers for the organizations feature.
- *
- * The generated client keys queries by URL (`getListDepartmentsQueryKey()` →
- * `["/api/v1/departments", params]`), so mutations invalidate by the URL
- * prefix and every parameter variation refreshes.
- */
-
 import type { QueryClient } from "@tanstack/react-query";
 import {
   getListDepartmentsQueryKey,
   getListLocationsQueryKey,
   getListPositionsQueryKey,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/organizations";
 
 export const departmentsQueryKey = [...getListDepartmentsQueryKey()];
 export const positionsQueryKey = [...getListPositionsQueryKey()];

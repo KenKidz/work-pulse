@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Delete a document after confirmation. The row is soft-deleted and the object
- * is purged; a second delete is a 404, so the dialog closes only on success.
- * Client leaf.
- */
-
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";

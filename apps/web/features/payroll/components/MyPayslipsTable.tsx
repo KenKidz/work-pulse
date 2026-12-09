@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * "My payslips" — the self-service list every role sees. The API returns only
- * the caller's issued and superseded payslips (a provisional draft never leaks
- * before finalize), so this table never needs a policy check of its own. A
- * superseded row is marked but stays readable: a correction run replaces the
- * current record, it does not erase history. Client leaf.
- */
-
 import { CircleAlert, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
@@ -71,20 +63,14 @@ export function MyPayslipsTable() {
         </div>
       ) : payslips.length === 0 ? (
         <div className="p-4">
-          <EmptyState
-            icon={ReceiptText}
-            message={t("myPayslips.empty")}
-          />
+          <EmptyState icon={ReceiptText} message={t("myPayslips.empty")} />
         </div>
       ) : (
         <>
           <p className="px-4 py-2 text-xs text-muted-foreground sm:hidden">
             {t("myPayslips.swipe")}
           </p>
-          <Table
-            aria-label={t("myPayslips.label")}
-            containerLabel={t("myPayslips.containerLabel")}
-          >
+          <Table aria-label={t("myPayslips.label")} containerLabel={t("myPayslips.containerLabel")}>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="pl-3">{t("myPayslips.columns.month")}</TableHead>
@@ -101,7 +87,9 @@ export function MyPayslipsTable() {
                   data-testid="my-payslip-row"
                   data-status={payslip.status}
                 >
-                  <TableCell className="pl-3 font-medium">{formatPeriod(payslip.period, locale)}</TableCell>
+                  <TableCell className="pl-3 font-medium">
+                    {formatPeriod(payslip.period, locale)}
+                  </TableCell>
                   <TableCell>
                     <Badge variant={payslipStatusVariant[payslip.status]}>
                       {payslipStatus(payslip.status)}
@@ -134,7 +122,11 @@ export function MyPayslipsTable() {
             </TableBody>
           </Table>
           {pageInfo === null ? null : (
-            <TablePagination page={pageInfo} label={t("myPayslips.paginationLabel")} onPageChange={setPage} />
+            <TablePagination
+              page={pageInfo}
+              label={t("myPayslips.paginationLabel")}
+              onPageChange={setPage}
+            />
           )}
         </>
       )}

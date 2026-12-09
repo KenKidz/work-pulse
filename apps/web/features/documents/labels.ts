@@ -1,9 +1,3 @@
-/**
- * Stable-code mapping for the documents feature. Human-facing labels live in
- * the `documents` message namespace; wire values never reach the DOM
- * (workpulse-ui §6).
- */
-
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 
 import { sharedApiErrorMessage, type SharedApiErrorTranslator } from "@/lib/api-errors";
@@ -19,7 +13,6 @@ export type DocumentsErrorKey =
   | "notFound"
   | "generic";
 
-/** A stable, user-facing sentence for a documents failure (never a raw code). */
 export function documentsErrorMessage(
   error: unknown,
   t: (key: DocumentsErrorKey) => string,
@@ -51,7 +44,6 @@ export function documentsErrorMessage(
   return t("generic");
 }
 
-/** The shared role/scope denial classification for read and write surfaces. */
 export function isForbiddenError(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
 }

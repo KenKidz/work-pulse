@@ -1,5 +1,3 @@
-"""HTTP integration tests for /api/v1/attendance — AC1, AC2, board, shifts CRUD."""
-
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -71,7 +69,6 @@ PINNED_BOARD_COUNT_KEYS = {
 
 
 async def _seed_actor(session: AsyncSession, refs: tuple[str, str, str]) -> None:
-    """Give the default actor an employee row in tenant A (self check-in)."""
     await PostgresEmployeeRepository(session).add(
         TENANT_A,
         ACTOR,
@@ -127,22 +124,21 @@ async def test_check_in_returns_201_with_pinned_body_and_location_workday(
         )
     after = datetime.now(UTC).astimezone(hcmc).date()
 
-    assert response.status_code == 201  # AC1
+    assert response.status_code == 201
     body = response.json()
-    assert set(body) == PINNED_RECORD_KEYS  # exact pinned shape
+    assert set(body) == PINNED_RECORD_KEYS
     assert body["tenant_id"] == str(TENANT_A)
     assert body["employee_id"] == str(ACTOR)
-    assert body["workday"] in {before.isoformat(), after.isoformat()}  # AC1
+    assert body["workday"] in {before.isoformat(), after.isoformat()}
     assert body["checked_out_at"] is None
     assert body["duration_minutes"] is None
     assert body["work_mode"] == "onsite"
-    assert body["late"] is False  # no shift configured → never late
+    assert body["late"] is False
     assert body["shift_id"] is None
     assert body["check_in_note"] == "morning"
     assert body["check_out_note"] is None
-    assert body["checked_in_at"].endswith("Z")  # date-time on the wire
+    assert body["checked_in_at"].endswith("Z")
 
-    # Rule 5: not late → the persisted CDC source stays null.
     persisted = (
         await session.execute(
             select(attendance_orm.AttendanceRecord.minutes_late).where(
@@ -171,11 +167,11 @@ async def test_check_out_closes_record_and_reports_duration(
             json={"check_out_note": "evening"},
         )
 
-    assert response.status_code == 200  # AC2
+    assert response.status_code == 200
     body = response.json()
     assert set(body) == PINNED_RECORD_KEYS
     assert body["id"] == opened["id"]
-    assert body["workday"] == opened["workday"]  # never recomputed
+    assert body["workday"] == opened["workday"]
     assert body["checked_out_at"] is not None
     assert body["duration_minutes"] is not None
     assert body["duration_minutes"] >= 0
@@ -223,7 +219,6 @@ async def test_records_list_filters_and_stable_pagination(
             "total_pages": 1,
         }
         assert set(listed["items"][0]) == PINNED_RECORD_KEYS
-        # Pinned order: checked_in_at desc — the second check-in leads.
         assert [item["id"] for item in listed["items"]] == [
             grace_record["id"],
             actor_record["id"],
@@ -300,8 +295,6 @@ async def test_board_counts_independent_and_activity_newest_first(
         ).json()
     await _seed_actor(session, refs)
 
-    # Injected clock: all three mutations provably share one UTC workday and
-    # have deterministic newest-first ordering (no wall-clock assertions).
     clock = {"now": datetime(2026, 9, 24, 11, 0, tzinfo=UTC)}
     monkeypatch.setattr(attendance_api, "_now", lambda: clock["now"])
 
@@ -331,13 +324,12 @@ async def test_board_counts_independent_and_activity_newest_first(
 
     assert open_board["date"] == board_date
     assert set(open_board["counts"]) == PINNED_BOARD_COUNT_KEYS
-    # Counts are independent, not a partition — pins the T1 semantics.
     assert open_board["counts"] == {
         "present": 1,
         "remote": 1,
         "late": 0,
         "on_leave": 0,
-        "absent": 0,  # no shift configured → nobody is expected
+        "absent": 0,
         "checked_out": 0,
     }
     assert set(open_board["activity"][0]) == {
@@ -358,7 +350,6 @@ async def test_board_counts_independent_and_activity_newest_first(
         "absent": 0,
         "checked_out": 1,
     }
-    # Activity newest first; the actor's check-out leads.
     assert [entry["action"] for entry in after_board["activity"]] == [
         "checked_out",
         "checked_in",
@@ -372,13 +363,6 @@ async def test_board_detail_matches_the_wire_board_and_counts_recount_rows(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """T3 projection invariants: one code path, counts == recall of rows.
-
-    The realtime snapshot maps `board_detail`; the REST board maps the same
-    detail — so their counts/activity must be identical, `absent` must equal
-    the number of absent rows, and rows must cover every recorded employee plus
-    every currently-absent employee (ADR 0009 semantics).
-    """
     async with client_factory() as client:
         refs = await create_org_refs(client)
         grace = (
@@ -445,20 +429,16 @@ async def test_board_detail_matches_the_wire_board_and_counts_recount_rows(
         repo=PostgresAttendanceRepository(session),
         shifts=PostgresShiftRepository(session),
         audit=PostgresAuditWriter(session),
-        # Board reads append nothing; the port is only required by the ctor.
         outbox=RecordingEventOutbox(),
     )
     detail = await service.board_detail(identity(), board_date, clock["now"])
 
-    # Never disagree with the wire board: same projection, same instant.
     assert detail.date == board_date
     assert detail.counts.model_dump() == wire["counts"]
     assert [entry.model_dump(mode="json") for entry in detail.activity] == (
         wire["activity"]
     )
 
-    # counts == recount(rows) — overlapping ADR 0009 counts, one record per
-    # employee in this fixture.
     assert detail.counts.model_dump() == {
         "present": sum(row.status == "present" for row in detail.rows),
         "remote": sum(row.status == "remote" for row in detail.rows),
@@ -468,7 +448,6 @@ async def test_board_detail_matches_the_wire_board_and_counts_recount_rows(
         "checked_out": sum(row.status == "checked_out" for row in detail.rows),
     }
 
-    # Rows cover every employee with a record for the date + every absent one.
     rows = {row.employee_id: row for row in detail.rows}
     assert set(rows) == {
         UUID(actor_record["employee_id"]),
@@ -478,7 +457,7 @@ async def test_board_detail_matches_the_wire_board_and_counts_recount_rows(
     actor_row = rows[UUID(actor_record["employee_id"])]
     assert actor_row.status == "present"
     assert actor_row.late is True
-    assert actor_row.minutes_late == 660  # 11:00 past a 00:00 + 0-grace shift
+    assert actor_row.minutes_late == 660
     assert actor_row.since == clock["now"]
     assert actor_row.attendance_id == UUID(actor_record["id"])
     grace_row = rows[UUID(grace_record["employee_id"])]
@@ -488,7 +467,6 @@ async def test_board_detail_matches_the_wire_board_and_counts_recount_rows(
     assert absent_row.since is None
     assert absent_row.attendance_id is None
 
-    # A check-out flips the row and the late minutes survive the close.
     clock["now"] = datetime(2026, 9, 24, 11, 30, tzinfo=UTC)
     async with client_factory() as client:
         closed = await client.post(
@@ -514,7 +492,6 @@ async def test_board_defaults_to_server_utc_date(
     after = datetime.now(UTC).date()
 
     assert board.status_code == 200
-    # No tenant-level timezone exists (T1) — the default is the server UTC date.
     assert board.json()["date"] in {before.isoformat(), after.isoformat()}
 
 
@@ -526,7 +503,6 @@ async def test_shift_makes_the_check_in_late_and_the_board_counts_it(
     await _seed_actor(session, refs)
 
     async with client_factory() as admin:
-        # A shift whose window can never lie in the future of "now".
         shift = await admin.post(
             "/api/v1/shifts",
             json={
@@ -544,7 +520,7 @@ async def test_shift_makes_the_check_in_late_and_the_board_counts_it(
                 "/api/v1/attendance/check-ins", json={"work_mode": "onsite"}
             )
         ).json()
-    assert record["late"] is True  # T4 lateness judgement, wired end to end
+    assert record["late"] is True
     assert record["shift_id"] == shift.json()["id"]
 
     async with client_factory() as admin:
@@ -564,13 +540,12 @@ async def test_shift_makes_the_check_in_late_and_the_board_counts_it(
             )
         ).json()
 
-    # `late` is orthogonal to presence: the same person is present and late.
     assert board["counts"] == {
         "present": 1,
         "remote": 0,
         "late": 1,
         "on_leave": 0,
-        "absent": 0,  # the employee has a record for the day
+        "absent": 0,
         "checked_out": 0,
     }
     assert [item["id"] for item in late_only["items"]] == [record["id"]]
@@ -579,11 +554,6 @@ async def test_shift_makes_the_check_in_late_and_the_board_counts_it(
 async def test_late_check_in_persists_the_event_minutes_until_check_out(
     client_factory: ClientFactory, session: AsyncSession
 ) -> None:
-    """Rule 5: the CDC source row carries the same minutes the event does.
-
-    The row value is written once at check-in; a check-out closes the record
-    without touching it (the fold's recomputed event value is unchanged here).
-    """
     async with client_factory() as client:
         refs = await create_org_refs(client)
     await _seed_actor(session, refs)
@@ -656,7 +626,7 @@ async def test_shifts_crud_happy_path(client_factory: ClientFactory) -> None:
         assert set(body) == PINNED_SHIFT_KEYS
         assert body["tenant_id"] == str(TENANT_A)
         assert body["name"] == "Default"
-        assert body["start_time"] == "09:00"  # HH:MM on the wire, no seconds
+        assert body["start_time"] == "09:00"
         assert body["end_time"] == "18:00"
         assert body["grace_minutes"] == 10
         assert body["location_id"] is None
@@ -677,8 +647,7 @@ async def test_shifts_crud_happy_path(client_factory: ClientFactory) -> None:
         listed = await admin.get("/api/v1/shifts")
         assert listed.status_code == 200
         shifts = listed.json()
-        assert isinstance(shifts, list)  # bare unpaged array
-        # Pinned order: location-scoped first, tenant default (null) last.
+        assert isinstance(shifts, list)
         assert [shift["id"] for shift in shifts] == [
             scoped.json()["id"],
             body["id"],
@@ -693,7 +662,7 @@ async def test_shifts_crud_happy_path(client_factory: ClientFactory) -> None:
         assert set(updated) == PINNED_SHIFT_KEYS
         assert updated["name"] == "Default v2"
         assert updated["grace_minutes"] == 15
-        assert updated["start_time"] == "09:00"  # untouched
+        assert updated["start_time"] == "09:00"
         assert updated["location_id"] is None
 
         noop = await admin.patch(f"/api/v1/shifts/{body['id']}", json={})

@@ -1,17 +1,10 @@
 "use client";
 
-/**
- * Manager / HR / admin dashboard: exceptions first, then self-service, then
- * the live snapshot. One realtime snapshot feeds the counts, activity and
- * presence cards; the decision queue and the self-service rail fetch their own
- * scoped data. Every row deep-links to the surface that owns the action.
- */
-
 import { ArrowRight, CircleAlert } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo } from "react";
-import { useGetCurrentEmployee } from "@workpulse/api-client";
+import { useGetCurrentEmployee } from "@workpulse/api-client/employees";
 import type { User } from "@workpulse/api-client/index.schemas";
 
 import { BoardCountsPlaceholder, BoardCountsStrip } from "@/components/board-counts";

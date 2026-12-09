@@ -1,9 +1,3 @@
-/**
- * Position data hooks — thin wrappers over the generated client hooks.
- * Mutations invalidate the URL-keyed list cache, toast the outcome, and map
- * `ApiError.code` back to form field errors.
- */
-
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useArchivePosition,
@@ -11,7 +5,7 @@ import {
   useListPositions,
   useRestorePosition,
   useUpdatePosition,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/organizations";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -39,7 +33,6 @@ type PositionErrorTranslator = (
   key: "positionTitleTaken" | "positionNotFound" | "forbidden" | "validationError" | "generic",
 ) => string;
 
-/** Map a stable API error code to the field it belongs to. */
 export function positionFieldErrors(
   error: unknown,
   t: PositionErrorTranslator,

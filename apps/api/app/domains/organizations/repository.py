@@ -1,21 +1,3 @@
-"""Data-access abstractions for the Organizations domain.
-
-Protocols only — the domain never imports infrastructure. Every method takes
-`tenant_id` explicitly: tenant scoping is enforced in repository
-implementations (`WHERE tenant_id = :tenant`), never in routers or services.
-
-Repositories speak the wire schemas (`schemas.py`); ORM translation happens
-inside the Postgres adapters.
-
-`update(**changes)` semantics: only the keys present are written. Allowed
-keys per collection:
-
-- departments: `name`, `parent_department_id` (None moves to the root),
-  `archived_at` (None restores).
-- positions: `title`, `description`, `archived_at`.
-- locations: `name`, `address`, `timezone`, `archived_at`.
-"""
-
 from collections.abc import Sequence
 from typing import Any, Protocol
 from uuid import UUID
@@ -27,8 +9,6 @@ from app.shared.pagination import PageParams
 
 
 class DepartmentFilters(BaseModel):
-    """List filters for departments (pinned contract)."""
-
     q: str | None = None
     parent_id: UUID | None = None
     include_archived: bool = False
@@ -69,9 +49,7 @@ class DepartmentRepository(Protocol):
 
     async def ancestor_ids(
         self, tenant_id: UUID, department_id: UUID
-    ) -> Sequence[UUID]:
-        """Ids of all ancestors above the given department (tenant-scoped walk)."""
-        ...
+    ) -> Sequence[UUID]: ...
 
 
 class PositionRepository(Protocol):
@@ -124,19 +102,11 @@ class LocationRepository(Protocol):
 
 
 class DepartmentUsagePort(Protocol):
-    """Seam the Employees feature replaces with a real count.
-
-    Archiving a department that still has active employees is blocked
-    (PO Decision #1 → `409 department_archived_in_use`).
-    """
-
     async def count_active_employees(
         self, tenant_id: UUID, department_id: UUID
     ) -> int: ...
 
 
 class NullDepartmentUsage:
-    """Phase 1 default: no employees table exists yet, so nothing is in use."""
-
     async def count_active_employees(self, tenant_id: UUID, department_id: UUID) -> int:
         return 0

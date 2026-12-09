@@ -1,11 +1,3 @@
-"""Tenant isolation for leave (T6) — B never sees or touches A's data.
-
-Tenant scoping is enforced in the Postgres repository (`WHERE tenant_id = ...`
-first). This suite proves the HTTP surface: lists are empty, detail/decide/
-withdraw are `404`, balances are empty, and A's referenced leave type cannot
-be used to create a B request.
-"""
-
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
@@ -147,7 +139,7 @@ async def test_tenant_b_stays_isolated_from_tenant_a_leave(
     _assert_error(withdraw, 404, "leave_request_not_found")
     assert balances.status_code == 200
     assert balances.json() == []
-    assert types_b.keys() == types_a.keys()  # same seeded codes per tenant
+    assert types_b.keys() == types_a.keys()
     assert {row["id"] for row in types_b.values()}.isdisjoint(
         {row["id"] for row in types_a.values()}
     )

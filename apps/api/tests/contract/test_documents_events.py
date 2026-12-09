@@ -1,17 +1,3 @@
-"""Contract tests — document event builders vs. the v1 JSON schemas (T5).
-
-The two schemas landed in T1, before any producer. These tests bind the T4
-builders to them:
-
-1. Each builder's payload validates against `contracts/events/documents/*.v1.json`
-   and wraps in an envelope that validates against the shared envelope schema.
-2. Payloads are identifiers + category only: no title, filename, storage key or
-   presigned URL key can appear (`.ai/security.md`).
-3. Every payload carries `employee_id`, so the Kafka message key resolves
-   through ADR 0012's first fallback with no amendment.
-4. Every schema in the directory has a builder case — nothing untested.
-"""
-
 import json
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -30,7 +16,6 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 SCHEMAS_DIR = REPO_ROOT / "contracts" / "events" / "documents"
 ENVELOPE_PATH = REPO_ROOT / "contracts" / "events" / "common" / "event-envelope.v1.json"
 
-# Deterministic synthetic fixtures (.ai/testing.md rule 6) — no real people.
 TENANT_ID = UUID("00000000-0000-4000-8000-000000000001")
 ACTOR_ID = UUID("00000000-0000-4000-8000-000000000002")
 EMPLOYEE_ID = UUID("00000000-0000-4000-8000-000000000003")
@@ -79,7 +64,6 @@ def _load(path: Path) -> dict[str, Any]:
 
 
 def _pii_keys(obj: Any) -> list[str]:
-    """Return keys in the payload tree whose names look PII/secret-shaped."""
     found: list[str] = []
     if isinstance(obj, dict):
         for key, value in obj.items():
@@ -110,7 +94,6 @@ def validators() -> dict[str, Draft202012Validator]:
 def test_schema_files_match_builder_cases(
     validators: dict[str, Draft202012Validator],
 ) -> None:
-    """Every `contracts/events/documents/*.v1.json` schema has a builder case."""
     assert set(validators) == {schema_file for schema_file, _ in BUILDER_CASES}
 
 
@@ -178,7 +161,6 @@ def test_envelope_is_complete(
 def test_schemas_reject_pii_and_unknown_keys(
     validators: dict[str, Draft202012Validator],
 ) -> None:
-    """`additionalProperties: false` keeps a future leak from sneaking in."""
     payload = {
         "document_id": str(DOCUMENT_ID),
         "employee_id": str(EMPLOYEE_ID),

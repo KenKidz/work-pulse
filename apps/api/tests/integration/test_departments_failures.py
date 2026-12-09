@@ -1,5 +1,3 @@
-"""Failure-path HTTP tests for /api/v1/departments — AC3, AC4, 404s."""
-
 from tests.integration.conftest import (
     TENANT_A,
     TENANT_B,
@@ -18,7 +16,7 @@ async def test_duplicate_name_returns_409(client_factory: ClientFactory) -> None
         )
 
     assert first.status_code == 201
-    assert duplicate.status_code == 409  # AC3
+    assert duplicate.status_code == 409
     assert duplicate.json() == {
         "error": {
             "code": "department_name_taken",
@@ -28,7 +26,6 @@ async def test_duplicate_name_returns_409(client_factory: ClientFactory) -> None
 
 
 async def test_archived_row_keeps_its_name(client_factory: ClientFactory) -> None:
-    """Uniqueness spans archived rows: the name stays taken (pinned contract)."""
     async with client_factory() as client:
         created = (
             await client.post("/api/v1/departments", json={"name": "Legacy"})
@@ -52,7 +49,7 @@ async def test_self_parent_returns_400_cycle(client_factory: ClientFactory) -> N
             json={"parent_department_id": created["id"]},
         )
 
-    assert response.status_code == 400  # AC4
+    assert response.status_code == 400
     assert response.json()["error"]["code"] == "department_cycle"
 
 
@@ -81,7 +78,7 @@ async def test_descendant_parent_returns_400_cycle(
             json={"parent_department_id": grandchild["id"]},
         )
 
-    assert response.status_code == 400  # AC4
+    assert response.status_code == 400
     assert response.json()["error"]["code"] == "department_cycle"
 
 
@@ -100,7 +97,6 @@ async def test_unknown_id_returns_404(client_factory: ClientFactory) -> None:
 
 
 async def test_parent_not_in_tenant_returns_404(client_factory: ClientFactory) -> None:
-    """Parent must exist IN THE TENANT — a foreign id is a 404, never a 403."""
     async with client_factory(identity(tenant=TENANT_B)) as tenant_b:
         foreign = (
             await tenant_b.post("/api/v1/departments", json={"name": "Foreign"})
@@ -146,7 +142,7 @@ async def test_malformed_id_is_validation_error(client_factory: ClientFactory) -
     assert response.status_code == 422
     body = response.json()
     assert body["error"]["code"] == "validation_error"
-    assert "not-a-uuid" not in body["error"]["message"]  # never echo field values
+    assert "not-a-uuid" not in body["error"]["message"]
 
 
 async def test_tenant_b_sees_no_error_detail_from_tenant_a(

@@ -1,36 +1,3 @@
-"""SQLAlchemy models for the Payroll domain (T2, ADR 0017).
-
-Payroll is a deterministic simulation (ADR 0003), not a compliance engine:
-money is stored as `numeric(12,2)` and read as `Decimal` (ADR 0017), every row
-is tenant-scoped (`.ai/security.md`), and amount-bearing columns are PII — they
-never appear in logs, error messages, audit `changes` values or events.
-
-Tables:
-
-- `payroll_configs` — one row per tenant: single currency, standard monthly
-  hours and overtime multiplier.
-- `payroll_deduction_lines` — transparent tenant-level deduction rules; each
-  active rule lands on every payslip of a run as its own line.
-- `salary_records` — append-only, effective-dated salary history. The unique
-  `(tenant_id, employee_id, effective_from)` key is the
-  `salary_effective_date_taken` backstop.
-- `payroll_runs` — one lifecycle row per attempt. The partial unique index on
-  `(tenant_id, period) WHERE status <> 'finalized'` is the one-open-run-per-
-  period guarantee; a finalized period can only be corrected by a new run.
-  `skipped` is the run summary's `no_salary` list (identifiers and a stable
-  reason only); `totals_*` are set at calculation and never carry PII out of
-  the database.
-- `payroll_bonuses` — per-run, per-employee bonus entries; multiple rows are
-  allowed and summed by the calculator.
-- `payroll_timesheets` — informational per `(run, employee)` facts; they never
-  alter base pay (no proration, PO Decision 5).
-- `payslips` — one provisional/issued/superseded payslip per `(run, employee)`.
-  `net` may be negative when configured deductions exceed pay (ADR 0017); it is
-  a visible simulation outcome, not an error.
-- `payslip_deduction_lines` — the inspectable lines of one payslip, ordered by
-  `code` at read time for deterministic output.
-"""
-
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -56,8 +23,6 @@ from uuid_utils.compat import uuid7
 
 from app.infrastructure.postgres.base import Base
 
-# Period and status vocabularies are duplicated as SQL check constraints on
-# purpose: the DB is the backstop for writers that bypass the domain service.
 _PERIOD_CHECK = "period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'"
 _RUN_STATUS_CHECK = (
     "status IN ('queued', 'calculating', 'calculated', 'finalized', 'failed')"
@@ -67,8 +32,6 @@ _DEDUCTION_KIND_CHECK = "kind IN ('percent_of_base', 'fixed_amount')"
 
 
 class PayrollConfig(Base):
-    """One payroll configuration per tenant (single currency, rate inputs)."""
-
     __tablename__ = "payroll_configs"
     __table_args__ = (
         UniqueConstraint("tenant_id", name="uq_payroll_configs_tenant_id"),
@@ -105,8 +68,6 @@ class PayrollConfig(Base):
 
 
 class PayrollDeductionLine(Base):
-    """One transparent tenant deduction rule; each active rule is a payslip line."""
-
     __tablename__ = "payroll_deduction_lines"
     __table_args__ = (
         UniqueConstraint(
@@ -135,8 +96,6 @@ class PayrollDeductionLine(Base):
 
 
 class SalaryRecord(Base):
-    """Append-only effective-dated salary history (one record per date)."""
-
     __tablename__ = "salary_records"
     __table_args__ = (
         UniqueConstraint(
@@ -150,9 +109,6 @@ class SalaryRecord(Base):
             "currency ~ '^[A-Z]{3}$'",
             name="currency_valid",
         ),
-        # The salary list orders a tenant's history newest-first; the unique
-        # `(tenant, employee, effective_from)` index cannot satisfy that
-        # ordering because `employee_id` intervenes (T5 performance fix).
         Index(
             "ix_salary_records_tenant_effective",
             "tenant_id",
@@ -177,17 +133,8 @@ class SalaryRecord(Base):
 
 
 class PayrollRun(Base):
-    """One monthly run attempt through the pinned lifecycle.
-
-    `skipped` holds `[{employee_id, reason}]` only (reason is `no_salary` in
-    v1). `totals_*` mirror the wire `totals` object; all five are null until
-    calculation succeeds. `failed_code` is a stable code, never PII.
-    """
-
     __tablename__ = "payroll_runs"
     __table_args__ = (
-        # One open run per tenant/period. A finalized run is excluded, so a
-        # correction run is allowed only after the previous one finalized.
         Index(
             "uq_payroll_runs_open_period",
             "tenant_id",
@@ -197,9 +144,6 @@ class PayrollRun(Base):
         ),
         Index("ix_payroll_runs_tenant_period", "tenant_id", "period"),
         Index("ix_payroll_runs_tenant_status", "tenant_id", "status"),
-        # The T8 worker's cross-tenant poll: `status = 'queued'` ordered by
-        # insertion. A partial index keeps the once-per-second scan cheap as
-        # run history grows (mirrored in migration 0013).
         Index(
             "ix_payroll_runs_queued",
             "created_at",
@@ -222,11 +166,9 @@ class PayrollRun(Base):
     skipped_count: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
     )
-    # PII-free summary: employee ids plus the stable `no_salary` reason.
     skipped: Mapped[list[dict[str, str]]] = mapped_column(
         JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
     )
-    # Run totals are PII (`.ai/security.md`); stored once at calculation.
     totals_base: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     totals_overtime_pay: Mapped[Decimal | None] = mapped_column(
         Numeric(12, 2), nullable=True
@@ -264,8 +206,6 @@ class PayrollRun(Base):
 
 
 class PayrollBonus(Base):
-    """A per-run, per-employee bonus entry (amount and note are PII)."""
-
     __tablename__ = "payroll_bonuses"
     __table_args__ = (
         CheckConstraint("amount >= 0.01", name="amount_positive"),
@@ -292,8 +232,6 @@ class PayrollBonus(Base):
 
 
 class PayrollTimesheet(Base):
-    """Informational time facts per `(run, employee)` — the overtime input."""
-
     __tablename__ = "payroll_timesheets"
     __table_args__ = (
         UniqueConstraint(
@@ -318,9 +256,6 @@ class PayrollTimesheet(Base):
     period: Mapped[str] = mapped_column(String(7), nullable=False)
     worked_hours: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     overtime_hours: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
-    # The overtime row handles this run consumed: `[{overtime_id, employee_id,
-    # hours}]` (identifiers + hours, PII-free). Finalize flips exactly these,
-    # never rows verified after the calculation (ADR 0018 decision 2/3).
     overtime_rows: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
     )
@@ -332,8 +267,6 @@ class PayrollTimesheet(Base):
 
 
 class Payslip(Base):
-    """One inspectable payslip per `(run, employee)` across its lifecycle."""
-
     __tablename__ = "payslips"
     __table_args__ = (
         UniqueConstraint("run_id", "employee_id", name="uq_payslips_run_employee"),
@@ -378,8 +311,6 @@ class Payslip(Base):
 
 
 class PayslipDeductionLine(Base):
-    """One ordered-by-code deduction line of a payslip (value + amount are PII)."""
-
     __tablename__ = "payslip_deduction_lines"
     __table_args__ = (
         UniqueConstraint(

@@ -1,8 +1,3 @@
-/**
- * Recruitment label/error mapping — every pinned code has a sentence, no raw
- * code survives, and job errors land on the field that caused them.
- */
-
 import { createTranslator } from "use-intl";
 import { describe, expect, it } from "vitest";
 
@@ -89,9 +84,7 @@ describe("recruitment error messages", () => {
 
   it("falls back by status and for non-API failures", () => {
     expect(recruitmentErrorMessage(new ApiError(404, null, "gone"), t)).toBe(t("notFound"));
-    expect(recruitmentErrorMessage(new ApiError(403, null, "denied"), t)).toBe(
-      t("forbidden"),
-    );
+    expect(recruitmentErrorMessage(new ApiError(403, null, "denied"), t)).toBe(t("forbidden"));
     expect(recruitmentErrorMessage(new Error("boom"), t)).toBe(t("generic"));
   });
 
@@ -105,17 +98,18 @@ describe("recruitment error messages", () => {
 describe("job form error mapping", () => {
   it("puts a missing organization reference on its own field", () => {
     expect(
-      jobFieldErrors(
-        new ApiError(404, "department_not_found", "Department not found"),
-        t,
-      ),
+      jobFieldErrors(new ApiError(404, "department_not_found", "Department not found"), t),
     ).toEqual({
       department_id: t("departmentNotFound"),
     });
-    expect(jobFieldErrors(new ApiError(404, "position_not_found", "Position not found"), t)).toEqual({
+    expect(
+      jobFieldErrors(new ApiError(404, "position_not_found", "Position not found"), t),
+    ).toEqual({
       position_id: t("positionNotFound"),
     });
-    expect(jobFieldErrors(new ApiError(404, "location_not_found", "Location not found"), t)).toEqual({
+    expect(
+      jobFieldErrors(new ApiError(404, "location_not_found", "Location not found"), t),
+    ).toEqual({
       location_id: t("locationNotFound"),
     });
   });
@@ -131,30 +125,19 @@ describe("organizationLabel", () => {
   const names = new Map([["01900000-0000-7000-8000-000000000d01", "Engineering"]]);
 
   it("resolves a known reference and falls back to the id tail", () => {
-    expect(organizationLabel(
-        names,
-        "01900000-0000-7000-8000-000000000d01",
-        "Department …0d01",
-      )).toBe(
-      "Engineering",
-    );
-    expect(organizationLabel(
-        names,
-        "01900000-0000-7000-8000-000000000d99",
-        "Department …0d99",
-      )).toBe(
-      "Department …0d99",
-    );
+    expect(
+      organizationLabel(names, "01900000-0000-7000-8000-000000000d01", "Department …0d01"),
+    ).toBe("Engineering");
+    expect(
+      organizationLabel(names, "01900000-0000-7000-8000-000000000d99", "Department …0d99"),
+    ).toBe("Department …0d99");
   });
 });
 
 describe("candidate error mapping", () => {
   it("puts a duplicate application on the email field", () => {
     expect(
-      candidateFieldErrors(
-        new ApiError(409, "candidate_already_applied", "Duplicate"),
-        t,
-      ),
+      candidateFieldErrors(new ApiError(409, "candidate_already_applied", "Duplicate"), t),
     ).toEqual({ email: t("candidateAlreadyApplied") });
   });
 

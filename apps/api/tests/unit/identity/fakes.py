@@ -1,11 +1,3 @@
-"""In-memory fakes for the Identity domain unit tests.
-
-No I/O anywhere (testing.md rule 4 — these tests pass with postgres-test
-stopped). Fakes honor tenant scope and the two documented global lookups
-(email, token hash), mirror the DB uniqueness backstop, and record every
-audit entry.
-"""
-
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
@@ -28,12 +20,10 @@ from app.shared.identity import Role
 from app.shared.pagination import PageParams
 
 CREATED_AT = datetime(2026, 9, 1, 0, 0, tzinfo=UTC)
-PLACEHOLDER_HASH = "argon2-placeholder"  # never verifies — for non-login fixtures
+PLACEHOLDER_HASH = "argon2-placeholder"
 
 
 class RecordingAuditWriter:
-    """Append-only recorder of audit entries."""
-
     def __init__(self) -> None:
         self.entries: list[AuditEntryCreate] = []
 
@@ -42,8 +32,6 @@ class RecordingAuditWriter:
 
 
 class FakeUserRepo:
-    """Credential rows keyed by `(tenant_id, user_id)` — as the DB stores them."""
-
     def __init__(self) -> None:
         self.rows: dict[tuple[UUID, UUID], UserCredentials] = {}
 
@@ -52,7 +40,6 @@ class FakeUserRepo:
         return row.user if row is not None else None
 
     async def get_by_email(self, email: str) -> UserCredentials | None:
-        # Global on purpose: login resolves the tenant from the account.
         normalized = normalize_email(email)
         return next(
             (row for row in self.rows.values() if row.user.email == normalized), None
@@ -104,7 +91,7 @@ class FakeUserRepo:
             rows = [row for row in rows if row.role == filters.role]
         if filters.active is not None:
             rows = [row for row in rows if row.active is filters.active]
-        rows.sort(key=lambda row: row.email)  # pinned default order: email asc
+        rows.sort(key=lambda row: row.email)
         total = len(rows)
         return rows[page.offset : page.offset + page.limit], total
 
@@ -120,7 +107,7 @@ class FakeUserRepo:
         active: bool = True,
     ) -> User:
         normalized = normalize_email(email)
-        if await self.email_taken(normalized):  # DB unique-constraint backstop
+        if await self.email_taken(normalized):
             raise UserEmailTakenError()
         if employee_id is not None and await self.employee_link_taken(
             tenant_id, employee_id
@@ -174,8 +161,6 @@ class FakeUserRepo:
 
 
 class FakeSessionRepo:
-    """Sessions keyed by their token hash (the real lookup key)."""
-
     def __init__(self) -> None:
         self.rows: dict[str, Session] = {}
 
@@ -201,7 +186,7 @@ class FakeSessionRepo:
 
     async def get_by_token_hash(self, token_hash: str, now: datetime) -> Session | None:
         row = self.rows.get(token_hash)
-        if row is None or row.expires_at <= now:  # expired rows are rejected
+        if row is None or row.expires_at <= now:
             return None
         return row
 
@@ -220,8 +205,6 @@ class FakeSessionRepo:
 
 
 class FakeEmployeeLinkPort:
-    """Settable existence-only port over the employees domain (ADR 0007)."""
-
     def __init__(self) -> None:
         self.employee_ids: set[tuple[UUID, UUID]] = set()
 

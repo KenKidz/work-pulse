@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Latest-payslip preview shared by the manager's My day rail and the employee
- * dashboard. One query shape, one period/net format, one status vocabulary —
- * the two dashboards cannot drift.
- */
-
 import { ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";

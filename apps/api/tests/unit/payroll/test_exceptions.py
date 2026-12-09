@@ -1,5 +1,3 @@
-"""Pinned payroll error codes and statuses (`.ai/features/payroll.md`)."""
-
 import pytest
 
 from app.domains.payroll.exceptions import (

@@ -1,12 +1,3 @@
-"""Documents tenant-isolation tests (T5, AC10).
-
-Rows and storage keys are tenant-scoped. A foreign `employee_id` answers
-`404 employee_not_found`; a document id reached through the foreign tenant's own
-employee path answers `404 document_not_found`; neither path touches storage or
-the owner's row. Tenant B is a real second tenant with its own org references
-and employee, not just a different UUID in the identity.
-"""
-
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -98,7 +89,6 @@ async def test_cross_tenant_document_access_is_404_and_leaves_storage_alone(
     document_bucket: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """AC10 — every cross-tenant path is 404; the object and row are untouched."""
     monkeypatch.setattr(documents_api, "_now", lambda: CLOCK)
     await _seed_both_tenants(client_factory, session)
     async with client_factory(_hr_a()) as hr_a:
@@ -110,14 +100,12 @@ async def test_cross_tenant_document_access_is_404_and_leaves_storage_alone(
     assert _object_exists(document_bucket, storage_key)
 
     async with client_factory(_admin_b()) as tenant_b:
-        # A foreign employee id never leaks as 403.
         foreign_list = await tenant_b.get(f"/api/v1/employees/{ACTOR}/documents")
         foreign_upload = await request_upload(tenant_b, ACTOR)
         foreign_confirm = await confirm_document(
             tenant_b, ACTOR, "00000000-0000-4000-8000-0000000000ff"
         )
 
-        # The same document id through tenant B's own employee is "missing".
         foreign_get = await tenant_b.get(
             f"/api/v1/employees/{OTHER_EMPLOYEE}/documents/{document_id}"
         )
@@ -148,7 +136,6 @@ async def test_cross_tenant_document_access_is_404_and_leaves_storage_alone(
     assert own_list.status_code == 200
     assert own_list.json()["items"] == []
 
-    # Storage and the owning row are exactly as tenant A left them.
     assert _object_exists(document_bucket, storage_key)
     row = (
         await session.execute(
@@ -159,7 +146,6 @@ async def test_cross_tenant_document_access_is_404_and_leaves_storage_alone(
     assert row.deleted_at is None
     assert row.title == "Signed contract"
 
-    # Only tenant A's upload event exists; no cross-tenant producer ran.
     outbox = (await session.execute(select(EventOutboxRow))).scalars().all()
     assert [(event.event_type, event.tenant_id) for event in outbox] == [
         ("document.uploaded", TENANT_A)

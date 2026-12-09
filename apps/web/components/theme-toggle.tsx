@@ -1,10 +1,5 @@
 "use client";
 
-/**
- * Light/dark switch for the app shell (next-themes). Renders a stable
- * placeholder until mounted so server and client markup agree.
- */
-
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useTranslations } from "next-intl";
@@ -14,7 +9,6 @@ import { Button } from "@/components/ui/button";
 
 const emptySubscribe = () => () => {};
 
-/** `false` on the server, `true` after hydration — without a setState effect. */
 function useMounted(): boolean {
   return useSyncExternalStore(
     emptySubscribe,

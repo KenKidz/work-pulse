@@ -1,21 +1,14 @@
-/**
- * TransferDialog tests (AC12) — the happy path appends a new employment
- * period (omitted refs inherit), and server 409/422 failures render visible
- * errors: archived target at root, effective-date issues on the field.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useListEmployees, useTransferEmployee } from "@workpulse/api-client/employees";
 import {
-  useListEmployees,
-  useTransferEmployee,
   useListDepartments,
   useListPositions,
   useListLocations,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/organizations";
 import { toast } from "sonner";
 
 import { TransferDialog } from "@/features/employees/components/TransferDialog";
@@ -27,21 +20,22 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  // Query keys used by the feature invalidation helpers.
+vi.mock("@workpulse/api-client/employees", () => ({
   getListEmployeesQueryKey: () => ["/api/v1/employees"],
   getGetEmployeeQueryKey: (id: string) => [`/api/v1/employees/${id}`],
   getListEmploymentsQueryKey: (id: string) => [`/api/v1/employees/${id}/employments`],
-  getListDepartmentsQueryKey: () => ["/api/v1/departments"],
-  getListPositionsQueryKey: () => ["/api/v1/positions"],
-  getListLocationsQueryKey: () => ["/api/v1/locations"],
-  // Hooks.
   useListEmployees: vi.fn(),
   useGetEmployee: vi.fn(),
   useCreateEmployee: vi.fn(),
   useUpdateEmployee: vi.fn(),
   useTransferEmployee: vi.fn(),
   useTerminateEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/organizations", () => ({
+  getListDepartmentsQueryKey: () => ["/api/v1/departments"],
+  getListPositionsQueryKey: () => ["/api/v1/positions"],
+  getListLocationsQueryKey: () => ["/api/v1/locations"],
   useListDepartments: vi.fn(),
   useListPositions: vi.fn(),
   useListLocations: vi.fn(),
@@ -102,7 +96,6 @@ beforeEach(() => {
   wireQuery(useListDepartments, listState([DEPARTMENT]));
   wireQuery(useListPositions, listState([]));
   wireQuery(useListLocations, listState([]));
-  // Manager options come from an active-employees query.
   wireQuery(useListEmployees, listState([MANAGER]));
 });
 
@@ -112,7 +105,6 @@ describe("TransferDialog", () => {
     transferEmployee.mockResolvedValue({ data: { status: 200 } });
     const { invalidateSpy } = renderDialog();
 
-    // Department starts at the current assignment; everything else "keep".
     await user.click(await screen.findByRole("button", { name: /record transfer/i }));
 
     await waitFor(() =>
@@ -120,8 +112,6 @@ describe("TransferDialog", () => {
         id: EMPLOYEE_ID,
         data: {
           department_id: CURRENT_DEPARTMENT_ID,
-          // Omitted refs inherit the current period (undefined is dropped
-          // before the request by JSON.stringify).
           position_id: undefined,
           location_id: undefined,
           manager_id: undefined,
@@ -179,7 +169,6 @@ describe("TransferDialog", () => {
     expect(toast.error).toHaveBeenCalledWith(
       "The selected department, position or location is archived.",
     );
-    // The dialog stays open so the user can pick a different target.
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 

@@ -1,5 +1,3 @@
-"""Strict boot configuration validation (deployment T2)."""
-
 import pytest
 
 from app.shared.boot import (
@@ -42,7 +40,6 @@ def test_missing_key_exits_one_naming_only_the_key(
     captured = capsys.readouterr()
     assert captured.err.strip() == "missing configuration: DATABASE_URL"
     assert captured.out == ""
-    # Never a value, never a traceback.
     assert "value-for-" not in captured.err
 
 

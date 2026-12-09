@@ -1,14 +1,3 @@
-/**
- * Query-cache keys and invalidation helpers for the performance feature.
- *
- * The generated client keys queries by URL + params, so invalidating with the
- * parameterless base key refreshes every variation — a status filter, a
- * different employee and the subject's own list all settle together after a
- * review transition. Employee-skill rows are keyed by employee id, so catalog
- * renames invalidate the whole `/employees` prefix while a single row change
- * invalidates only that employee.
- */
-
 import type { QueryClient } from "@tanstack/react-query";
 import {
   getListEmployeeSkillsQueryKey,
@@ -16,7 +5,7 @@ import {
   getListReviewFeedbackQueryKey,
   getListReviewsQueryKey,
   getListSkillsQueryKey,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/performance";
 
 export const performanceGoalsQueryKey = [...getListGoalsQueryKey()];
 export const performanceReviewsQueryKey = [...getListReviewsQueryKey()];
@@ -43,10 +32,7 @@ export function invalidateEmployeeSkills(
   });
 }
 
-/** A catalog rename shows through every employee-skill row (`skill_name`). */
 export function invalidateAllEmployeeSkills(queryClient: QueryClient): Promise<void> {
-  // The generated employee-skill key is one joined URL string, so a segmented
-  // array prefix cannot match it; predicate on the URL instead.
   return queryClient.invalidateQueries({
     predicate: (query) => {
       const key = query.queryKey[0];

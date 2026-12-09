@@ -1,12 +1,3 @@
-"""T3 — ClickHouse schema smoke over the throwaway `clickhouse-test` (:8124).
-
-`tests/conftest.py` pins `CLICKHOUSE_URL` before any `app.*` import, so the
-lazily-created client always targets the test store. The DDL is applied twice
-to prove idempotence, then the engine/keys are asserted so the ADR 0019 table
-design cannot drift silently. The fixture drops the projection before and after
-each test, leaving the shared test store empty for the next suite.
-"""
-
 from collections.abc import Iterator
 
 import pytest
@@ -23,8 +14,6 @@ from app.infrastructure.clickhouse.schema import (
     apply_clickhouse_schema,
 )
 
-# The pinned table design (ADR 0019 decision 2): sorting key, partition key.
-# The full `ReplacingMergeTree(updated_at)` version is asserted on `engine_full`.
 _EXPECTED_KEYS = {
     "dim_employee": ("tenant_id, employee_id", ""),
     "dim_assignment": ("tenant_id, employee_id, effective_from", ""),
@@ -41,12 +30,6 @@ def _drop_projection_tables(client: Client) -> None:
 
 
 def _table_facts(client: Client) -> dict[str, tuple[str, str, str]]:
-    """Every table in the test database, from `system.tables`.
-
-    No filter by `SCHEMA_TABLES`: the idempotence test asserts exact equality,
-    so a table added to `schema.sql` without updating the Python constants
-    fails the gate instead of silently escaping the rebuild set.
-    """
     result = client.query(
         "SELECT name, engine_full, sorting_key, partition_key "
         "FROM system.tables WHERE database = currentDatabase()"
@@ -68,14 +51,8 @@ def clickhouse() -> Iterator[Client]:
 def test_schema_applies_idempotently(clickhouse: Client) -> None:
     apply_clickhouse_schema(clickhouse)
 
-    # A fresh projection has no `reports` marker: a missing row means "ready".
-    # Seeding `ready = 1` in the DDL would defeat the rebuild fence (ADR 0019
-    # decision 7), so the schema must leave the marker to the rebuild procedure.
     assert clickhouse.command("SELECT count() FROM projection_state") == 0
 
-    # Seed a fact and an in-progress rebuild fence before re-applying: a real
-    # rebuild restart must preserve both. A future DROP/TRUNCATE slipped into
-    # the DDL would fail this test instead of silently destroying data.
     clickhouse.command(
         "INSERT INTO fact_overtime "
         "(tenant_id, overtime_id, employee_id, work_date, hours, status, "
@@ -99,7 +76,6 @@ def test_schema_applies_idempotently(clickhouse: Client) -> None:
         clickhouse.command("SELECT ready FROM projection_state WHERE key = 'reports'")
         == 0
     )
-    # The truncate set is the five current-state tables, never the fence.
     assert PROJECTION_STATE_TABLE not in PROJECTION_TABLES
 
 
@@ -115,7 +91,6 @@ def test_schema_pins_the_adr_table_design(clickhouse: Client) -> None:
 
 
 def test_fact_leave_day_count_is_wide_enough_for_cdc(clickhouse: Client) -> None:
-    """Unpaid leave is not balance-capped; the projection must hold Int32 days."""
     apply_clickhouse_schema(clickhouse)
 
     column_type = clickhouse.command(

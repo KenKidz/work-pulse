@@ -1,22 +1,3 @@
-"""HTTP integration tests for recruitment jobs (T2).
-
-Every test drives the real router, domain service and PostgreSQL adapter
-through the shared session. The router clock is injected
-(`recruitment_api._now`), so transition stamps never depend on wall time.
-
-Covered here (`.ai/features/recruitment.md` → T2):
-
-- create → `201 draft` + audit; open → `open` + `job.opened`; close → `closed`
-  + `job.closed`, both in the outbox with identifiers-only payloads;
-- the pinned failure codes at the HTTP edge (`403 recruitment_denied`,
-  `409 job_not_draft`, `409 job_not_open`, `404 job_not_found`, `404`
-  department/position/location refs);
-- edit while `draft`/`open`, bounds (`openings < 1`, explicit nulls) as `422`;
-- list filters (`status`, `q`, `department_id`) and clamped pagination;
-- read visibility (management full, employee/finance denied, manager scoped);
-- tenant isolation: B sees and touches nothing of A's.
-"""
-
 from datetime import UTC, datetime
 from typing import Any
 
@@ -176,7 +157,6 @@ async def test_job_lifecycle_transitions_stamps_events_and_audit(
         "job_id": draft["id"],
         "closed_by": str(USER),
     }
-    # The job's text never reaches the bus.
     assert "Build the thing" not in str(opening_payload)
     assert "Senior Engineer" not in str(opening_payload)
 
@@ -236,7 +216,6 @@ async def test_job_failures_and_denied_roles(
         manager_get = await manager.get(f"/api/v1/recruitment/jobs/{job_id}")
         manager_list = await manager.get("/api/v1/recruitment/jobs")
 
-    # A manager has no interview assignment, so existence is not leaked.
     _assert_error(manager_get, 404, "job_not_found")
     assert manager_list.status_code == 200
     assert manager_list.json()["items"] == []
@@ -374,7 +353,6 @@ async def test_list_jobs_filters_and_clamped_pagination(
     assert len(paged.json()["items"]) == 1
     _assert_error(invalid_status, 422, "validation_error")
 
-    # Newest first is the pinned order.
     ids = [item["id"] for item in all_jobs.json()["items"]]
     assert set(ids) == {first.json()["id"], second.json()["id"], third.json()["id"]}
 
@@ -402,7 +380,6 @@ async def test_recruitment_jobs_are_tenant_isolated(
         open_job = await tenant_b_hr.post(f"/api/v1/recruitment/jobs/{job_id}/open")
         close_job = await tenant_b_hr.post(f"/api/v1/recruitment/jobs/{job_id}/close")
         listed = await tenant_b_hr.get("/api/v1/recruitment/jobs")
-        # A tenant-A org ref is foreign to tenant B.
         foreign_ref = await _create_job(tenant_b_hr, refs_a)
         own = await _create_job(tenant_b_hr, refs_b, title="B job")
 

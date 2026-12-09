@@ -1,5 +1,3 @@
-"""Payroll event builders pass the outbox gate and carry no amounts (T1/T3)."""
-
 from datetime import UTC, datetime
 from uuid import UUID
 

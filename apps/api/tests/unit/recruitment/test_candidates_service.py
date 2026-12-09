@@ -1,18 +1,3 @@
-"""Unit tests for the Recruitment candidate use cases (T3).
-
-No I/O: the service runs against `FakeRecruitmentRepo`, a recording audit writer
-and the recording outbox. Covered:
-
-- create on an `open` job → `applied` + `candidate.created`, no PII on the bus;
-- duplicate `(tenant, job, email)` and non-open jobs (`409`), foreign jobs (`404`);
-- `advance` steps exactly one stage and emits the observed `from`/`to`;
-- `reject`/`withdraw` from every pre-hire stage, terminal refusals and lost
-  conditional-update races;
-- contact edits with PII audit markers and the job-scoped email guard;
-- read visibility: management, interview-scoped managers, no-standing roles;
-- list filters (`job_id`, `status`, `q`) and pagination.
-"""
-
 from datetime import datetime
 from uuid import UUID
 
@@ -99,7 +84,6 @@ async def test_create_candidate_is_applied_with_event_and_pii_safe_audit(
     assert changes["email"] == "changed"
     assert changes["phone"] == "changed"
     assert changes["notes"] == "changed"
-    # PII values are recorded as "changed", never written.
     rendered = f"{changes} {envelope}"
     for pii in ("Ada", "Lovelace", "ada@example.test", "7946", "Grace"):
         assert pii not in rendered
@@ -130,7 +114,6 @@ async def test_create_candidate_refuses_a_duplicate_application(
     with pytest.raises(CandidateAlreadyAppliedError):
         await create_candidate(service, job.id, email="ada@example.test")
 
-    # The same email on a different job is a separate application.
     other_job = seed_job(repo, status=JobStatus.OPEN, title="Designer")
     other = await create_candidate(service, other_job.id, email="ada@example.test")
     assert other.job_id == other_job.id
@@ -403,7 +386,6 @@ async def test_update_candidate_email_guard_and_missing_id(
         await service.update_candidate(
             identity(), MISSING, CandidateUpdate(first_name="X"), NOW
         )
-    # The first candidate may keep its own email.
     same = await service.update_candidate(
         identity(),
         first.id,

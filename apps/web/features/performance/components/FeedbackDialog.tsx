@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * The nominated provider's one feedback comment. Submission is final: a second
- * attempt is refused by the server with `feedback_already_submitted`, rendered
- * here with the pinned sentence while the typed text stays put. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";

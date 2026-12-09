@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * The Finance/Admin payroll workspace. Runs lead (the recurring job), then the
- * inputs that shape them: configuration, deduction lines and salary records.
- * HR sees the same surfaces read-only; roles without company-wide payroll
- * visibility are redirected by `usePayrollAccess`. Client leaf.
- */
-
 import { useTranslations } from "next-intl";
 
 import { Spinner } from "@/components/ui/spinner";

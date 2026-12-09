@@ -1,15 +1,5 @@
 "use client";
 
-/**
- * The `/notifications` inbox: a paged, newest-first list of the caller's own
- * delivered messages with read-state actions.
- *
- * The rows are the stored message of record (subject/body rendered at consume
- * time) — never re-rendered here, and no delivery status is shown (spec rules
- * 5–6). Read state is the only thing this surface mutates; both actions
- * invalidate the list and the header badge through the shared hooks.
- */
-
 import { BellOff, CheckCheck, CircleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -60,9 +50,7 @@ export function NotificationsList() {
     <section aria-label={t("list.ariaLabel")} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          {unreadCount > 0
-            ? t("list.unreadCount", { count: unreadCount })
-            : t("list.allCaughtUp")}
+          {unreadCount > 0 ? t("list.unreadCount", { count: unreadCount }) : t("list.allCaughtUp")}
         </p>
         <Button
           variant="outline"
@@ -100,10 +88,7 @@ export function NotificationsList() {
           </div>
         ) : notifications.length === 0 ? (
           <div className="p-4">
-            <EmptyState
-              icon={BellOff}
-              message={t("list.empty")}
-            />
+            <EmptyState icon={BellOff} message={t("list.empty")} />
           </div>
         ) : (
           <>

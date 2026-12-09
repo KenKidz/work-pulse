@@ -4,9 +4,7 @@ import * as React from "react";
 import { cn } from "cn";
 
 type TableProps = React.ComponentProps<"table"> & {
-  /** Make an overflowable table region keyboard reachable and named. */
   containerLabel?: string;
-  /** Extra classes for the scroll container, e.g. a bounded scroll region. */
   containerClassName?: string;
 };
 
@@ -33,10 +31,6 @@ function Table({ className, containerLabel, containerClassName, ...props }: Tabl
   );
 }
 
-/**
- * `sticky` pins the header inside a vertically bounded `Table` container. The
- * cells carry the surface and the rule themselves so rows pass beneath them.
- */
 function TableHeader({
   className,
   sticky = false,

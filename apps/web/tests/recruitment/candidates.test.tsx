@@ -1,24 +1,18 @@
-/**
- * Candidates tab — pipeline rendering, filters, intake/edit, stage moves,
- * hire (including the seam failure path) and the loading/empty/error/denied
- * states. The generated api-client is mocked wholesale.
- */
-
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useListEmployees } from "@workpulse/api-client/employees";
 import {
   useAdvanceCandidate,
   useCreateCandidate,
   useHireCandidate,
   useListCandidates,
-  useListEmployees,
   useListJobs,
   useRejectCandidate,
   useUpdateCandidate,
   useWithdrawCandidate,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/recruitment";
 import { toast } from "sonner";
 
 import { todayISO } from "@/features/recruitment/dates";
@@ -38,20 +32,27 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  // Query keys used by the feature invalidation helpers.
-  getListJobsQueryKey: () => ["/api/v1/recruitment/jobs"],
-  getListCandidatesQueryKey: () => ["/api/v1/recruitment/candidates"],
-  getListInterviewsQueryKey: () => ["/api/v1/recruitment/interviews"],
+vi.mock("@workpulse/api-client/employees", () => ({
   getListEmployeesQueryKey: () => ["/api/v1/employees"],
   getGetEmployeeQueryKey: (id: string) => ["/api/v1/employees", id],
   getListEmploymentsQueryKey: (id: string) => ["/api/v1/employees", id, "employments"],
-  // Directory paging (only invoked when a first page has more pages).
-  getListJobsQueryOptions: vi.fn(),
+  useListEmployees: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/organizations", () => ({
   getListDepartmentsQueryOptions: vi.fn(),
   getListPositionsQueryOptions: vi.fn(),
   getListLocationsQueryOptions: vi.fn(),
-  // Hooks used by this surface and the shared recruitment module.
+  useListDepartments: vi.fn(),
+  useListPositions: vi.fn(),
+  useListLocations: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/recruitment", () => ({
+  getListJobsQueryKey: () => ["/api/v1/recruitment/jobs"],
+  getListCandidatesQueryKey: () => ["/api/v1/recruitment/candidates"],
+  getListInterviewsQueryKey: () => ["/api/v1/recruitment/interviews"],
+  getListJobsQueryOptions: vi.fn(),
   useListCandidates: vi.fn(),
   useCreateCandidate: vi.fn(),
   useUpdateCandidate: vi.fn(),
@@ -60,10 +61,6 @@ vi.mock("@workpulse/api-client", () => ({
   useWithdrawCandidate: vi.fn(),
   useHireCandidate: vi.fn(),
   useListJobs: vi.fn(),
-  useListEmployees: vi.fn(),
-  useListDepartments: vi.fn(),
-  useListPositions: vi.fn(),
-  useListLocations: vi.fn(),
   useCreateJob: vi.fn(),
   useUpdateJob: vi.fn(),
   useOpenJob: vi.fn(),
@@ -294,7 +291,6 @@ describe("CandidatesPanel", () => {
 
     await user.click(await screen.findByRole("button", { name: "New candidate" }));
     expect(screen.getByRole("heading", { name: "New candidate" })).toBeInTheDocument();
-    // The only open job is preselected; the closed job is not offered.
     expect(screen.getByRole("combobox", { name: "Job" })).toHaveTextContent("Backend Engineer");
     await user.click(screen.getByRole("combobox", { name: "Job" }));
     expect(await screen.findByRole("option", { name: "Backend Engineer" })).toBeInTheDocument();
@@ -469,8 +465,6 @@ describe("CandidatesPanel", () => {
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Hire candidate" }));
 
-    // The email override is the field the seam failure points at, so the
-    // message renders under it and the dialog stays open.
     expect(
       await within(dialog).findByText(
         "An employee already uses this email. Override the email or update the existing record.",

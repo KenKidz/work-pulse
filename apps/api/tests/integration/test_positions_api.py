@@ -1,5 +1,3 @@
-"""HTTP integration tests for /api/v1/positions — CRUD happy path + title_taken."""
-
 from tests.integration.conftest import ClientFactory
 
 PINNED_POSITION_KEYS = {
@@ -38,8 +36,8 @@ async def test_position_crud_happy_path(client_factory: ClientFactory) -> None:
             f"/api/v1/positions/{body['id']}", json={"description": None}
         )
         assert patched.status_code == 200
-        assert patched.json()["description"] is None  # explicit null clears
-        assert patched.json()["title"] == "Senior Nurse"  # absent field unchanged
+        assert patched.json()["description"] is None
+        assert patched.json()["title"] == "Senior Nurse"
 
         archived = await client.post(f"/api/v1/positions/{body['id']}/archive")
         assert archived.status_code == 200

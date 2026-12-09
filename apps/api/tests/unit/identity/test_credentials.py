@@ -1,5 +1,3 @@
-"""Unit tests for the credential helpers — no DB, argon2 round-trips only."""
-
 import re
 
 from app.domains.identity.credentials import (
@@ -16,7 +14,7 @@ async def test_hash_verify_roundtrip() -> None:
     digest = await hash_password(password)
 
     assert digest != password
-    assert digest.startswith("$argon2id$")  # pinned algorithm (T1)
+    assert digest.startswith("$argon2id$")
     assert await verify_password(digest, password) is True
     assert await verify_password(digest, "wrong horse battery") is False
 
@@ -39,7 +37,7 @@ def test_new_session_token_is_urlsafe_and_unique() -> None:
     tokens = {new_session_token() for _ in range(32)}
 
     assert len(tokens) == 32
-    assert all(len(token) >= 43 for token in tokens)  # 32 random bytes
+    assert all(len(token) >= 43 for token in tokens)
     assert all(re.fullmatch(r"[A-Za-z0-9_-]+", token) for token in tokens)
 
 
@@ -49,5 +47,5 @@ def test_session_token_hash_is_stable_sha256_hexdigest() -> None:
     digest = session_token_hash(token)
 
     assert digest == "42de5ab7a40f6f9da4e156f4d33b2df2d0299d7f56034696200cbc3f92d3dd58"
-    assert session_token_hash(token) == digest  # stable lookup key
+    assert session_token_hash(token) == digest
     assert session_token_hash("another-token") != digest

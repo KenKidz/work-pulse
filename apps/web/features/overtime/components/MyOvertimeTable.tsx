@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * The actor's own overtime claims — submit, filter by status/work date, follow
- * each claim to its decision and withdraw a pre-verification one. Visibility
- * is own-only by the API; no employee link means no claim capability. The list
- * polls while a claim is open so a manager/HR decision made elsewhere lands
- * without a manual refresh. Client leaf.
- */
-
 import { CalendarPlus, CircleAlert, Inbox } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -68,7 +60,6 @@ type Filters = {
   to?: string;
 };
 
-/** The latest decision note for the requester (HR's note outranks the manager's). */
 function decisionNote(request: OvertimeRequest): string | null {
   return request.hr_note ?? request.manager_note ?? null;
 }
@@ -200,7 +191,6 @@ export function MyOvertimeTable() {
         <Button
           className="min-h-11"
           onClick={() => {
-            // A fresh claim lands on the first page of the list.
             setPage(1);
             setDialogOpen(true);
           }}

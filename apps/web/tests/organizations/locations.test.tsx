@@ -1,8 +1,3 @@
-/**
- * Locations feature tests — CRUD happy path and the pinned `invalid_timezone`
- * 422 rendered as a timezone field error.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -14,7 +9,7 @@ import {
   useListLocations,
   useRestoreLocation,
   useUpdateLocation,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/organizations";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { toast } from "sonner";
 
@@ -30,7 +25,7 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/organizations", () => ({
   getListDepartmentsQueryKey: () => ["/api/v1/departments"],
   getListPositionsQueryKey: () => ["/api/v1/positions"],
   getListLocationsQueryKey: () => ["/api/v1/locations"],
@@ -205,9 +200,7 @@ describe("LocationsTable", () => {
     expect(
       await screen.findByText("Enter a valid IANA timezone, e.g. Asia/Ho_Chi_Minh."),
     ).toBeInTheDocument();
-    expect(toast.error).toHaveBeenCalledWith(
-      "Enter a valid IANA timezone, e.g. Asia/Ho_Chi_Minh.",
-    );
+    expect(toast.error).toHaveBeenCalledWith("Enter a valid IANA timezone, e.g. Asia/Ho_Chi_Minh.");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 

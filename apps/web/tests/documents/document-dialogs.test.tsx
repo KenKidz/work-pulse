@@ -1,14 +1,8 @@
-/**
- * Edit and delete dialogs — a metadata update sends only changed fields and
- * toasts; delete confirms first and keeps the dialog open on the pinned
- * `document_not_found` failure.
- */
-
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useDeleteDocument, useUpdateDocument } from "@workpulse/api-client";
+import { useDeleteDocument, useUpdateDocument } from "@workpulse/api-client/documents";
 import { toast } from "sonner";
 
 import { DeleteDocumentDialog } from "@/features/documents/components/DeleteDocumentDialog";
@@ -21,9 +15,13 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", async () =>
+vi.mock("@workpulse/api-client/documents", async () =>
   (await import("./api-client-mock")).createDocumentsApiClientMock(),
 );
+
+vi.mock("@workpulse/api-client/employees", () => ({
+  useGetCurrentEmployee: vi.fn(),
+}));
 
 const EMPLOYEE_ID = "01900000-0000-7000-8000-0000000000a1";
 

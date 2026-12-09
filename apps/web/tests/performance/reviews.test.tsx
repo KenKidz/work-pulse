@@ -1,25 +1,17 @@
-/**
- * Reviews tab — the author workspace (create with peer nomination, draft edit,
- * complete/cancel) and the subject's completed-only "My reviews". The generated
- * api-client is mocked wholesale; hooks, error mapping and components are the
- * real thing.
- */
-
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useGetCurrentEmployee, useListEmployees } from "@workpulse/api-client/employees";
 import {
   useCancelReview,
   useCompleteReview,
   useCreateReview,
-  useGetCurrentEmployee,
-  useListEmployees,
   useListReviewFeedback,
   useListReviews,
   useSubmitReviewFeedback,
   useUpdateReview,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/performance";
 import { toast } from "sonner";
 
 import { ReviewsPanel } from "@/features/performance/components/ReviewsPanel";
@@ -50,7 +42,12 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", async () =>
+vi.mock("@workpulse/api-client/employees", () => ({
+  useListEmployees: vi.fn(),
+  useGetCurrentEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/performance", async () =>
   (await import("./api-client-mock")).createPerformanceApiClientMock(),
 );
 
@@ -338,7 +335,6 @@ describe("ReviewsPanel", () => {
     wireReviews({ items: [DRAFT_REVIEW, COMPLETED_REVIEW] });
     renderWithClient(<ReviewsPanel />);
 
-    // The draft in the payload is defensively filtered out of the employee tree.
     expect(await screen.findByText("2026-H1")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "My reviews" })).toBeInTheDocument();
     expect(screen.queryByText("2026-Q3")).not.toBeInTheDocument();

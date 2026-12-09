@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * Create/edit dialog for a single employee — RHF + zod, server errors
- * rendered as visible field errors (AC12). Create mode pins the full
- * `CreateEmployee` shape: profile + assignment + employment type + hire date.
- * Edit mode patches profile fields only (pinned PATCH scope — assignment
- * changes go through transfers). Non-archived organization data feeds the
- * pickers. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -60,7 +51,6 @@ const NO_MANAGER = "none";
 type EmployeeFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `null` = create mode; an employee = edit (profile fields only). */
   employee: {
     id: string;
     first_name: string;
@@ -80,8 +70,6 @@ export function EmployeeFormDialog({ open, onOpenChange, employee }: EmployeeFor
   const updateEmployee = useEmployeeUpdate();
   const mutation = isEdit ? updateEmployee : createEmployee;
 
-  // Pickers show only non-archived organization data (pinned contract) and
-  // only fetch when the dialog is open in create mode.
   const pickerEnabled = open && !isEdit;
   const departmentsQuery = useDepartments(
     { include_archived: false, page_size: 100 },
@@ -108,9 +96,6 @@ export function EmployeeFormDialog({ open, onOpenChange, employee }: EmployeeFor
       ? managerOptions.data.data.items.filter((option) => option.id !== employee?.id)
       : [];
 
-  // One form instance; the resolver switches to the profile-only schema in
-  // edit mode so assignment fields (not rendered there) cannot block the
-  // pinned PATCH of name/email/phone.
   const form = useForm<EmployeeCreateValues>({
     resolver: zodResolver(
       isEdit

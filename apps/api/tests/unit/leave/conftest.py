@@ -1,9 +1,3 @@
-"""Shared fixtures for the Leave domain unit tests (no database, no broker).
-
-`NOW` is the injected clock every test passes explicitly — the service never
-reads the wall clock (`.ai/testing.md`: no wall-time assertions).
-"""
-
 from datetime import UTC, date, datetime
 from uuid import UUID
 
@@ -25,13 +19,12 @@ from tests.unit.outbox.fakes import RecordingEventOutbox
 
 TENANT_A = UUID("00000000-0000-4000-8000-00000000000a")
 TENANT_B = UUID("00000000-0000-4000-8000-00000000000b")
-USER = UUID("00000000-0000-4000-8000-000000000031")  # the acting user id
-EMPLOYEE = UUID("00000000-0000-4000-8000-000000000002")  # requester employee link
+USER = UUID("00000000-0000-4000-8000-000000000031")
+EMPLOYEE = UUID("00000000-0000-4000-8000-000000000002")
 MANAGER = UUID("00000000-0000-4000-8000-000000000003")
 REPORT = UUID("00000000-0000-4000-8000-000000000004")
 OTHER = UUID("00000000-0000-4000-8000-000000000005")
 
-# NOW = 2026-10-19 12:00 UTC; the pinned server date for every submit test.
 NOW = datetime(2026, 10, 19, 12, 0, tzinfo=UTC)
 TODAY = date(2026, 10, 19)
 
@@ -47,7 +40,6 @@ def identity(
     employee_id: UUID | None = EMPLOYEE,
     actor_id: UUID = USER,
 ) -> Identity:
-    """The acting user (`actor_id`) plus its optional employee link."""
     return Identity(
         tenant_id=tenant_id,
         actor_id=actor_id,
@@ -57,7 +49,6 @@ def identity(
 
 
 def decider(*, employee_id: UUID = MANAGER, actor_id: UUID = USER) -> Identity:
-    """An HR identity whose employee link is not the requester's."""
     return identity(role=Role.HR, employee_id=employee_id, actor_id=actor_id)
 
 
@@ -83,9 +74,6 @@ def service(
     outbox: RecordingEventOutbox,
 ) -> LeaveService:
     return LeaveService(repo=leave_repo, audit=audit, outbox=outbox)
-
-
-# --- seeding helpers ---------------------------------------------------------
 
 
 def seed_employee(

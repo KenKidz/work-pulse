@@ -61,7 +61,9 @@ Roadmap: `.ai/architecture.md`.
 | `make dev-api` | FastAPI dev server on :8000 |
 | `make dev-web` | Next.js dev server on :3000 |
 | `make gen-api` | regenerate OpenAPI + typed `@workpulse/api-client` |
-| `make check` | all gates — run before claiming done |
+| `make check` | all gates (incl. Docker integration, E2E, k6) — PR / CI gate |
+| `make check-fast` | fast local gate: `check-api-fast` + `check-web` (no Docker) |
+| `make check-api-fast` | fast API gate: ruff + pyright + unit/contract pytest (no Docker) |
 | `make check-e2e` | Playwright e2e gate (migrate + seed + dev servers) — part of `make check` |
 | `make check-load` | k6 load gate (60s at 25 check-ins/s, p95 < 300ms, 0 errors) — part of `make check`; requires the `k6` binary on PATH |
 | `make images` | build both container images tagged `sha-<short>` (deployment; ADR 0026) |
@@ -143,21 +145,45 @@ init` yourself.
     `web-design-guidelines` + `ui-ux-pro-max --domain ux` for a formal UI
     review/audit, and `design-taste-frontend` (v2) instead of it for
     marketing/landing surfaces.
+16. Docs under `.ai/` are the single source of truth: do not write file-header
+    banners, docstrings/JSDoc, section dividers (`# ---`, `// ---`), spec/ADR/AC
+    recaps, or narrating comments in code. Keep comments strictly to tooling
+    directives (`noqa`, `type: ignore`, `eslint-disable`, `@ts-expect-error`,
+    `pragma: no cover`, shebangs) or at most a single brief line for a genuinely
+    non-obvious technical invariant not covered in `.ai/`.
 
 ## Vibe-coding workflow
 
 ONE FEATURE → ONE SPEC → ONE DOMAIN → ONE API FLOW → ONE EVENT FLOW → ONE TEST FLOW
 
+### Task sizing
+
+- **Full workflow (`spec → plan → build → check → verify → record`):** new
+  features, API/event contract changes, schema migrations, auth/security
+  changes, or multi-surface work. Keep new specs concise (~100–200 lines: rules,
+  contract, edge cases, AC; link to `.ai/` docs instead of duplicating them).
+- **Lightweight workflow (`build → targeted test → make check-fast`):** small
+  bugfixes, copy/i18n edits, isolated UI polish, or internal refactors with no
+  contract/schema change — skip creating a new spec and skip the independent
+  `verifier` subagent.
+
+### Steps
+
 1. **Spec** — `/spec <feature>` creates `.ai/features/<feature>.md` from the
-   template. No code without a spec. If the spec is silent on a behavior, ask;
-   never invent product scope.
+   template. No code for new features without a spec. If the spec is silent on a
+   behavior, ask; never invent product scope.
 2. **Plan** — `/plan .ai/features/<feature>.md` produces an ordered, file-level
    plan inside the spec (only once decisions are answered). The main model
    plans; subagents are used only for read-only repo lookups (`researcher`)
    and verification (`verifier`).
 3. **Build** — smallest possible diff, one concern per change, follow the plan.
-4. **Verify** — `/check` (runs `make check`); for risky changes use the
-   `verifier` subagent. Fix failures before reporting done.
+   While iterating, run targeted domain/feature tests (`uv run pytest tests/unit/test_<domain>*`,
+   `pnpm exec vitest run tests/<feature>/`) before running broader gates.
+4. **Verify** — tiered gates: `make check-fast` before finishing local work
+   (add `make check-api` when changing repositories, DB queries, or
+   migrations; use `make check` for full PR/CI proof). For risky or
+   multi-surface features, run the `verifier` subagent. Fix failures before
+   reporting done.
 5. **Record** — update the feature spec status, tick `tasks/TODO.md`, and add an
    ADR under `.ai/decisions/` for any decision that is expensive to reverse.
 
@@ -167,7 +193,8 @@ backend first and the frontend against it. The surfaces must never drift.
 ## Definition of done
 
 - Acceptance criteria in the feature spec are met and ticked.
-- `make check` passes.
+- Local tasks pass `make check-fast` (plus `make check-api` for DB/repository/migration
+  changes); PRs and releases pass the full `make check`.
 - Tests cover the new behavior on every surface it touches, including tenant
   isolation and a denied-role case for anything mutating.
 - Sensitive mutations are audited; no PII in logs, errors or event payloads.

@@ -1,13 +1,3 @@
-"""Contract tests — realtime board frames vs `contracts/realtime/board.v1.json`.
-
-The frame union at the contract root is a projection protocol, not the event
-catalog: every frame `RealtimeService` produces validates against the
-checked-in schema, the REST snapshot body validates against
-`#/$defs/board-snapshot`, and no frame carries a PII-shaped key. `reason` is
-pinned in the contract as the transition cause (not free text), so — unlike
-the event tests — it is deliberately not treated as a PII marker here.
-"""
-
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
@@ -44,7 +34,6 @@ ROW_KEYS = {"employee_id", "status", "late", "minutes_late", "since", "attendanc
 COUNT_KEYS = {"present", "remote", "late", "on_leave", "absent", "checked_out"}
 ACTIVITY_KEYS = {"occurred_at", "employee_id", "action"}
 
-# `reason`/`since`/`late` are pinned frame vocabulary, never PII markers.
 _PII_KEY_MARKERS = ("name", "email", "phone", "salary", "note", "address")
 
 ATTENDANCE = UUID("00000000-0000-4000-8000-0000000000a1")
@@ -72,8 +61,6 @@ def _fact(
 
 
 class _ScriptedStream:
-    """Yields the listed facts, then ends (so frame production is finite)."""
-
     def __init__(self, facts: list[PresenceFact]) -> None:
         self._facts = facts
 
@@ -83,7 +70,6 @@ class _ScriptedStream:
 
 
 async def _produced_frames() -> list[dict[str, Any]]:
-    """A real snapshot + two deltas, exactly as a connection would receive them."""
     repo = FakeAttendanceRepo()
     seed_employee(repo, employee_id=ACTOR)
     seed_employee(repo, employee_id=REPORT)
@@ -110,7 +96,6 @@ async def _produced_frames() -> list[dict[str, Any]]:
 
 
 def _pii_keys(obj: Any) -> list[str]:
-    """Return keys in the frame tree whose names look PII-shaped."""
     found: list[str] = []
     if isinstance(obj, dict):
         for key, value in obj.items():
@@ -124,7 +109,6 @@ def _pii_keys(obj: Any) -> list[str]:
 
 
 def _rest_validator(schema: dict[str, Any]) -> Draft202012Validator:
-    """The REST-body subschema, resolved against the contract's `$defs`."""
     return Draft202012Validator(
         {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -204,7 +188,6 @@ async def test_schema_rejects_unknown_pii_and_bad_discriminator(
 
 
 def test_schema_is_a_union_discriminated_on_type(schema: dict[str, Any]) -> None:
-    """The root stays the frame union (oneOf), not a single frame shape."""
     assert len(schema["oneOf"]) == 2
     snapshot, upsert = (
         schema["$defs"]["snapshot-frame"],
@@ -217,7 +200,6 @@ def test_schema_is_a_union_discriminated_on_type(schema: dict[str, Any]) -> None
 def test_leave_approved_is_an_additive_reason_enum_value(
     schema: dict[str, Any],
 ) -> None:
-    """ADR 0014 extends the upsert reason additively; no other shape changes."""
     upsert = schema["$defs"]["presence-upsert-frame"]
     assert upsert["properties"]["reason"]["enum"] == [
         "checked_in",
@@ -225,7 +207,6 @@ def test_leave_approved_is_an_additive_reason_enum_value(
         "leave_approved",
     ]
     assert upsert["properties"]["row"]["$ref"] == "#/$defs/presence-row"
-    # Activity stays an attendance-only vocabulary.
     assert schema["$defs"]["activity-entry"]["properties"]["action"]["enum"] == [
         "checked_in",
         "checked_out",

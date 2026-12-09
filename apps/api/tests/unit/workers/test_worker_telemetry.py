@@ -1,14 +1,3 @@
-"""T4 — worker telemetry: per-unit spans, log correlation and bounded metrics.
-
-Every worker seam is driven with in-memory stubs while an isolated telemetry
-stack is installed in place of the process-global one: one root span per
-batch/message/job, `trace_id`/`span_id` on the unit's log lines, and
-`workpulse_worker_events_total` / `workpulse_worker_unit_duration_seconds`
-counters for succeeded, failed and skipped units. Failures never kill the
-worker loop and never leak the exception message into a span (ADR 0023,
-`.ai/features/observability.md` rules 3, 5 and 6).
-"""
-
 import json
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
@@ -62,12 +51,10 @@ MANAGER_RECIPIENT = Recipient(
 
 @pytest.fixture
 def harness(telemetry_harness: Harness) -> Harness:
-    """The shared private telemetry bundle, named for readability here."""
     return telemetry_harness
 
 
 def _capture_logs() -> Any:
-    """Capture structlog events with the production trace-correlation processor."""
     structlog.configure(cache_logger_on_first_use=False)
     return structlog.testing.capture_logs(
         processors=[
@@ -197,9 +184,6 @@ def test_metrics_server_port_zero_binds_nothing(
     assert calls == []
 
 
-# --- realtime ------------------------------------------------------------------
-
-
 class _RealtimeSource:
     def __init__(self) -> None:
         self.commits = 0
@@ -260,7 +244,6 @@ async def test_realtime_records_success_and_a_swallowed_publish_failure(
     assert failed_span.attributes["workpulse.status"] == "failed"
     assert failed_span.attributes["error.type"] == "RuntimeError"
     _assert_span_correlation(failed_span, logs, "consumer_publish_failed")
-    # The transient contract: the offset still advances, the loop lives.
     assert source.commits == 2
     _assert_metric(harness, "realtime", "attendance.checked_in", "failed")
 
@@ -276,9 +259,6 @@ async def test_realtime_marks_malformed_messages_as_skipped(harness: Harness) ->
     assert span.attributes["workpulse.status"] == "skipped"
     assert source.commits == 1
     _assert_metric(harness, "realtime", "unknown", "skipped")
-
-
-# --- notifications -------------------------------------------------------------
 
 
 class _Directory:
@@ -385,7 +365,7 @@ async def test_notifications_records_success_and_a_failed_delivery(
     assert failed_span.attributes["error.type"] == "delivery_failed"
     _assert_span_correlation(failed_span, logs, "consumer_handle_failed")
     assert pauses == [0.01]
-    assert source.commits == 1  # no commit past the failed delivery
+    assert source.commits == 1
     _assert_metric(harness, "notifications", "leave.requested", "failed")
 
 
@@ -399,9 +379,6 @@ async def test_notifications_records_a_deliberate_skip(harness: Harness) -> None
     assert span.attributes["workpulse.status"] == "skipped"
     assert source.commits == 1
     _assert_metric(harness, "notifications", "attendance.checked_in", "skipped")
-
-
-# --- payroll -------------------------------------------------------------------
 
 
 class _PayrollUnit:

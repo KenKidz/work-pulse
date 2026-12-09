@@ -1,13 +1,3 @@
-"""T5 — the flagship report's latency budget (`.ai/product.md` Phase-4 metric).
-
-One bounded integration benchmark, deliberately the only wall-clock assertion
-in the suite: the six-month overtime report grouped by department, location and
-seniority must answer in under one second over a seeded projection volume.
-ClickHouse answers this in milliseconds, so the bound carries roughly two
-orders of magnitude of headroom; if it ever flakes on a loaded machine, widen
-the seed, not the bound.
-"""
-
 import time
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
@@ -42,13 +32,11 @@ COLUMNS = (
 )
 
 ROWS = 3000
-# The endpoint's overtime denominator folds the dimension state, so the seed
-# must exercise the workforce scale the benchmark is meant to protect.
 EMPLOYEES = 1000
 DEPARTMENTS = 3
 LOCATIONS = 3
 START = date(2026, 1, 1)
-DAYS = 181  # 2026-01-01 .. 2026-06-30
+DAYS = 181
 
 
 @pytest.fixture
@@ -77,7 +65,6 @@ def _seed(clickhouse: Client) -> None:
         work_date = START + timedelta(days=index % DAYS)
         employee_index = index % EMPLOYEES
         employee = employee_ids[employee_index]
-        # Keep each fact's stamps consistent with the employee's assignment.
         department = employee_index % DEPARTMENTS
         rows.append(
             [
@@ -96,7 +83,6 @@ def _seed(clickhouse: Client) -> None:
         )
     clickhouse.insert("fact_overtime", rows, column_names=list(COLUMNS))
 
-    # The overtime rate's denominator comes from the dimension tables.
     clickhouse.insert(
         "dim_employee",
         [
@@ -160,7 +146,6 @@ async def test_six_month_flagship_query_is_under_one_second(
 
     assert response.status_code == 200, response.text
     report = response.json()
-    # Six months × groups; every row is a real aggregate, not an empty shell.
     assert report["rows"]
     assert sum(row["verified_request_count"] for row in report["rows"]) == ROWS
     assert elapsed < 1.0, f"flagship report took {elapsed:.3f}s"

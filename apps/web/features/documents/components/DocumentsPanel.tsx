@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * The employee's documents panel — list, category filter, upload/edit/delete
- * for HR/Admin/Super Admin and download for every authorized reader. The API
- * owns read scope (owner, team manager, HR/Admin); a 403 becomes the quiet
- * denied state. Client leaf.
- */
-
 import { CircleAlert, FileText, ShieldX, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -73,9 +66,7 @@ export function DocumentsTableSkeleton({
 
 type DocumentsPanelProps = {
   employeeId: string;
-  /** T7's own-profile surface renders the same panel with no write controls. */
   readOnly?: boolean;
-  /** Own-profile already renders a PageHeader above, so suppress the subheader. */
   hideHeader?: boolean;
 };
 
@@ -117,8 +108,6 @@ export function DocumentsPanel({
   const documents = documentsQuery.data?.status === 200 ? documentsQuery.data.data.items : [];
   const pageInfo = documentsQuery.data?.status === 200 ? documentsQuery.data.data.page : null;
   const filtersActive = category !== ALL_CATEGORIES;
-  // The API echoes the requested page; a delete can leave the local page beyond
-  // the new last page. Offer an explicit way back instead of a dead end.
   const pageOutOfRange = pageInfo !== null && pageInfo.page > Math.max(pageInfo.total_pages, 1);
 
   function changeCategory(value: string) {

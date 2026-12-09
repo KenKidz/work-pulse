@@ -1,27 +1,23 @@
-/**
- * Employee dashboard composition — the self-service branch must surface a
- * failed attendance read as an error, never as "not checked in" with a live
- * check-in form. The check-in and requests leaves are stubbed so this suite
- * pins the composition and the error branch.
- */
-
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  useListAttendanceRecords,
-  useListLeaveBalances,
-  useListLeaveTypes,
-  useListMyPayslips,
-} from "@workpulse/api-client";
+import { useListAttendanceRecords } from "@workpulse/api-client/attendance";
+import { useListLeaveBalances, useListLeaveTypes } from "@workpulse/api-client/leave";
+import { useListMyPayslips } from "@workpulse/api-client/payroll";
 import type { User } from "@workpulse/api-client/index.schemas";
 
 import { EmployeeDashboard } from "@/features/dashboard/components/EmployeeDashboard";
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/attendance", () => ({
   useListAttendanceRecords: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/leave", () => ({
   useListLeaveBalances: vi.fn(),
   useListLeaveTypes: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/payroll", () => ({
   useListMyPayslips: vi.fn(),
 }));
 

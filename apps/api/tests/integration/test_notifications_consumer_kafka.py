@@ -1,18 +1,3 @@
-"""T6 real-broker proofs — the notification worker end to end (AC 1–9).
-
-Every part except the providers is real: Kafka `kafka-test` (:9093) carries the
-v1 envelopes, the actual `NotificationsConsumer` runs with its `latest` group,
-and the real directory + repository write against the test PostgreSQL. Channel
-adapters are recording fakes (providers are never hit, `.ai/testing.md`);
-`RecordingSleeper` keeps retry proofs free of wall-clock waits.
-
-Readiness is deterministic (ADR 0013 decision 4): the consumer's `started`
-event is awaited before anything is produced, so a fresh unique group has
-pinned the topic tip and no record from an earlier test can leak in. Rows are
-read through separate committed sessions and awaited with a bounded poll — no
-fixed "give the worker a second" sleeps.
-"""
-
 import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
@@ -85,7 +70,6 @@ WORKDAY = date(2026, 10, 21)
 HIRED_AT = date(2026, 1, 5)
 SLACK_TOKEN = "xoxb-test-secret-token"
 SLACK_CHANNEL = "C0123456789"
-# Hostile free text planted in a payload; it must never reach a row or a log.
 SENTINEL = "Family medical details — do-not-render"
 TERMINAL_STATUSES = {
     DeliveryStatus.SENT.value,
@@ -94,13 +78,8 @@ TERMINAL_STATUSES = {
 }
 
 
-# --- fixtures -----------------------------------------------------------------
-
-
 @dataclass(frozen=True, slots=True)
 class World:
-    """One tenant's manager/employee/account wiring for a delivery scenario."""
-
     tenant_id: UUID
     manager_id: UUID
     manager_name: str
@@ -178,7 +157,6 @@ async def _add_user(
 
 
 async def _seed_world(session: AsyncSession, tenant_id: UUID, suffix: str) -> World:
-    """A manager with an account, and their employee with an account."""
     refs = await _seed_refs(session, tenant_id, suffix)
     manager_id = await _add_employee(
         session,
@@ -187,8 +165,6 @@ async def _seed_world(session: AsyncSession, tenant_id: UUID, suffix: str) -> Wo
         code=f"EMP-{suffix}-M",
         first_name="Mary",
         last_name="Manager",
-        # The employment address deliberately differs from the account address:
-        # delivery must use `users.email` (ADR 0015 decision 6).
         email=f"mary.manager.{suffix}@employment.test",
     )
     manager_user_id = await _add_user(
@@ -230,7 +206,6 @@ async def _seed_world(session: AsyncSession, tenant_id: UUID, suffix: str) -> Wo
 async def _add_unmanaged_employee(
     session: AsyncSession, tenant_id: UUID, suffix: str
 ) -> UUID:
-    """An employee with no `manager_id` (a committed skip)."""
     refs = await _seed_refs(session, tenant_id, suffix)
     employee_id = await _add_employee(
         session,
@@ -254,7 +229,6 @@ async def _add_unmanaged_employee(
 async def _add_employee_with_unlinked_manager(
     session: AsyncSession, tenant_id: UUID, suffix: str
 ) -> UUID:
-    """An employee whose manager has no linked user account (a committed skip)."""
     refs = await _seed_refs(session, tenant_id, suffix)
     manager_id = await _add_employee(
         session,
@@ -283,9 +257,6 @@ async def _add_employee_with_unlinked_manager(
     )
     await session.commit()
     return employee_id
-
-
-# --- envelopes ----------------------------------------------------------------
 
 
 def _requested(world: World, *, employee_id: UUID | None = None) -> dict[str, Any]:
@@ -357,7 +328,6 @@ def _late(world: World) -> dict[str, Any]:
 
 
 def _checked_in(world: World) -> dict[str, Any]:
-    """A known non-trigger event (the realtime wall's input, not ours)."""
     return attendance_checked_in(
         tenant_id=world.tenant_id,
         actor_id=world.employee_user_id,
@@ -371,17 +341,7 @@ def _checked_in(world: World) -> dict[str, Any]:
     )
 
 
-# --- the hop ------------------------------------------------------------------
-
-
 class EchoingEmailSender:
-    """A provider that echoes the rendered message back in its error.
-
-    This is the hostile-provider shape `last_error` must survive: the service
-    and adapter scrub the subject, body, display name and account address
-    before the text is persisted (`.ai/security.md`).
-    """
-
     def __init__(self, *, error: BaseException | None = None) -> None:
         self.calls: list[tuple[Recipient, RenderedMessage, UUID]] = []
         self.error = error or RuntimeError("provider unavailable")
@@ -402,8 +362,6 @@ class EchoingEmailSender:
 
 
 class FakeSlackClient:
-    """Records `chat.postMessage` calls; no network (`.ai/testing.md`)."""
-
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
 
@@ -414,14 +372,11 @@ class FakeSlackClient:
 
 @dataclass(slots=True)
 class Hop:
-    """The running consumer and a direct topic producer."""
-
     producer: AIOKafkaProducer
     email: Any
     slack: Any
 
     async def publish(self, *values: Mapping[str, Any] | bytes) -> None:
-        """Publish envelopes (or raw bytes) as the relay would."""
         for value in values:
             payload = (
                 value if isinstance(value, bytes) else json.dumps(value).encode("utf-8")
@@ -435,18 +390,12 @@ async def _hop(
     email_sender: EmailSender | None = None,
     slack_sender: SlackSender | None = None,
 ) -> AsyncIterator[Hop]:
-    """Run the production consumer loop against the test broker and database.
-
-    The consumer starts first and its `started` event is awaited — the fresh
-    group has joined and pinned `latest` — before the caller publishes.
-    """
     email: Any = email_sender if email_sender is not None else RecordingEmailSender()
     slack: Any = slack_sender if slack_sender is not None else RecordingSlackSender()
     session_factory = get_session_factory()
 
     @asynccontextmanager
     async def unit() -> AsyncIterator[NotificationUnit]:
-        """One message's fresh session: directory reads + real delivery service."""
         async with session_factory() as session:
             yield NotificationUnit(
                 directory=PostgresRecipientDirectory(session),
@@ -491,9 +440,6 @@ async def _hop(
         await producer.stop()
 
 
-# --- row helpers --------------------------------------------------------------
-
-
 async def _read_notifications() -> list[NotificationRow]:
     async with get_session_factory()() as session:
         stmt = select(NotificationRow).order_by(
@@ -518,7 +464,6 @@ async def _eventually[T](
     description: str,
     timeout: float = 20.0,
 ) -> T:
-    """Poll a committed-state probe under one bounded wait (no fixed sleeps)."""
 
     async def poll() -> T:
         while True:
@@ -550,7 +495,6 @@ async def _wait_notifications(
 async def _wait_deliveries(
     notification_id: UUID, *, timeout: float = 20.0
 ) -> list[NotificationDeliveryRow]:
-    """Wait for both channel rows and a terminal state (the commit gate)."""
 
     async def probe() -> list[NotificationDeliveryRow] | None:
         rows = await _read_deliveries(notification_id)
@@ -571,13 +515,9 @@ def _by_channel(
     return {DeliveryChannel(row.channel): row for row in rows}
 
 
-# --- AC 1/2: the five trigger paths -------------------------------------------
-
-
 async def test_leave_requested_notifies_the_manager_on_both_channels(
     session: AsyncSession,
 ) -> None:
-    """AC1 — manager gets one notification, email to the account, Slack sent."""
     world = await _seed_world(session, TENANT_A, "A")
 
     async with _hop() as hop:
@@ -615,7 +555,6 @@ async def test_leave_requested_notifies_the_manager_on_both_channels(
 async def test_requester_leave_events_notify_the_requester(
     session: AsyncSession,
 ) -> None:
-    """AC2 — approved/rejected/withdrawn address the requester, never the manager."""
     world = await _seed_world(session, TENANT_A, "A")
 
     async with _hop() as hop:
@@ -645,7 +584,6 @@ async def test_requester_leave_events_notify_the_requester(
 
 
 async def test_attendance_late_notifies_the_manager(session: AsyncSession) -> None:
-    """AC2 — `attendance.late` addresses the late employee's manager."""
     world = await _seed_world(session, TENANT_A, "A")
 
     async with _hop() as hop:
@@ -664,14 +602,9 @@ async def test_attendance_late_notifies_the_manager(session: AsyncSession) -> No
     assert hop.slack.sent[0][0].employee_id == world.manager_id
 
 
-# --- AC 5/6: skips and bad messages -------------------------------------------
-
-
 async def test_non_trigger_and_malformed_messages_commit_and_the_loop_lives(
     session: AsyncSession,
 ) -> None:
-    """AC6 — malformed/unknown/known-non-trigger messages are skipped; a later
-    trigger still lands (the offset advanced past every skip)."""
     world = await _seed_world(session, TENANT_A, "A")
     unknown = {
         "event_id": "evt_notifications_unknown",
@@ -709,14 +642,13 @@ async def test_non_trigger_and_malformed_messages_commit_and_the_loop_lives(
     assert "malformed_envelope" in errors
     assert "unknown_event_type" in errors
     dumped = json.dumps(logs, default=str)
-    assert "evt_notifications_unknown" in dumped  # ids-only identification
-    assert SENTINEL not in dumped  # the hostile event type is never echoed
+    assert "evt_notifications_unknown" in dumped
+    assert SENTINEL not in dumped
 
 
 async def test_unresolvable_recipients_write_no_rows_and_the_offset_advances(
     session: AsyncSession,
 ) -> None:
-    """AC5 — no manager / no linked account: no rows, ids-only log, commit."""
     world = await _seed_world(session, TENANT_A, "A")
     no_manager = await _add_unmanaged_employee(session, TENANT_A, "NM")
     unlinked_manager = await _add_employee_with_unlinked_manager(
@@ -743,20 +675,14 @@ async def test_unresolvable_recipients_write_no_rows_and_the_offset_advances(
     assert SENTINEL not in dumped
 
 
-# --- AC 3: redelivery ----------------------------------------------------------
-
-
 async def test_redelivery_writes_nothing_and_resends_no_sent_delivery(
     session: AsyncSession,
 ) -> None:
-    """AC3 — the same event twice is one row; only the new event sends again."""
     world = await _seed_world(session, TENANT_A, "A")
     requested = _requested(world)
-    approved = _approved(world)  # distinct event_id, distinct kind
+    approved = _approved(world)
 
     async with _hop() as hop:
-        # Single partition: the duplicate is fully handled before `approved`,
-        # so two rows is a deterministic "the duplicate was a no-op" barrier.
         await hop.publish(requested, requested, approved)
         rows = await _wait_notifications(2)
         assert len(rows) == 2
@@ -770,20 +696,15 @@ async def test_redelivery_writes_nothing_and_resends_no_sent_delivery(
     }
     assert isinstance(hop.email, RecordingEmailSender)
     assert isinstance(hop.slack, RecordingSlackSender)
-    assert len(hop.email.calls) == 2  # one per notification, never the replay
+    assert len(hop.email.calls) == 2
     assert len(hop.slack.calls) == 2
     assert len(hop.email.sent) == 2
     assert len(hop.slack.sent) == 2
 
 
-# --- AC 4/7: failures and configuration ---------------------------------------
-
-
 async def test_email_failure_is_bounded_and_slack_still_completes(
     session: AsyncSession,
 ) -> None:
-    """AC4 — ≤3 attempts, `failed` with payload-free `last_error`, Slack sent,
-    and the next message is still handled after the offset advances."""
     world = await _seed_world(session, TENANT_A, "A")
     email = EchoingEmailSender()
 
@@ -793,7 +714,7 @@ async def test_email_failure_is_bounded_and_slack_still_completes(
         assert len(rows) == 2
         deliveries = {row.id: await _wait_deliveries(row.id) for row in rows}
 
-    assert len(email.calls) == 6  # 3 attempts × 2 messages, never more
+    assert len(email.calls) == 6
     for row in rows:
         by_channel = _by_channel(deliveries[row.id])
         failed = by_channel[DeliveryChannel.EMAIL]
@@ -818,7 +739,6 @@ async def test_email_failure_is_bounded_and_slack_still_completes(
 async def test_unconfigured_channel_skips_independently(
     session: AsyncSession, channel: str
 ) -> None:
-    """AC7 — the missing channel is `skipped(not_configured)`; the other sends."""
     world = await _seed_world(session, TENANT_A, "A")
     not_configured = NotConfiguredError()
     email: EmailSender
@@ -838,25 +758,20 @@ async def test_unconfigured_channel_skips_independently(
     skipped = deliveries[DeliveryChannel(channel)]
     assert skipped.status == DeliveryStatus.SKIPPED.value
     assert skipped.last_error == SKIP_NOT_CONFIGURED
-    assert skipped.attempts == 0  # never retried
+    assert skipped.attempts == 0
     assert skipped.sent_at is None
 
     other = DeliveryChannel.SLACK if channel == "email" else DeliveryChannel.EMAIL
     assert deliveries[other].status == DeliveryStatus.SENT.value
     assert isinstance(hop.email, RecordingEmailSender)
     assert isinstance(hop.slack, RecordingSlackSender)
-    # The unconfigured channel was attempted exactly once, the other sent once.
     assert len(hop.email.calls) == 1
     assert len(hop.slack.calls) == 1
-
-
-# --- AC 8: tenant isolation -----------------------------------------------------
 
 
 async def test_rows_and_deliveries_carry_the_events_tenant(
     session: AsyncSession,
 ) -> None:
-    """AC8 — an event for tenant B writes B's rows and addresses B's people."""
     world_a = await _seed_world(session, TENANT_A, "A")
     world_b = await _seed_world(session, TENANT_B, "B")
 
@@ -877,14 +792,9 @@ async def test_rows_and_deliveries_carry_the_events_tenant(
     assert hop.slack.sent[0][0].employee_id == world_b.manager_id
 
 
-# --- AC 8/9: the configured Slack target and the PII sweep ---------------------
-
-
 async def test_hostile_payload_and_provider_echo_never_leak(
     session: AsyncSession,
 ) -> None:
-    """The end-to-end PII sweep: payload free text, the rendered message and a
-    hostile provider echo cannot reach a row body, a log line or `last_error`."""
     world = await _seed_world(session, TENANT_A, "A")
     hostile = _requested(world)
     hostile["data"]["reason"] = SENTINEL
@@ -929,8 +839,6 @@ async def test_hostile_payload_and_provider_echo_never_leak(
 async def test_slack_posts_to_the_configured_channel_and_omits_free_text(
     session: AsyncSession,
 ) -> None:
-    """AC8/9 — the real Slack adapter targets the configured channel; a hostile
-    payload's `reason`/`decision_note` never enters the message or a log line."""
     world = await _seed_world(session, TENANT_A, "A")
     hostile = _requested(world)
     hostile["data"]["reason"] = SENTINEL

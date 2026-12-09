@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Two-step document upload: request a presigned staging POST, upload the file
- * straight to private storage, then confirm the metadata. The row only exists
- * after the confirm call succeeds; every failure keeps the dialog open with a
- * user-facing sentence. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -83,21 +76,16 @@ export function UploadDocumentDialog({
   const busy = uploading || intent.isPending || createDocument.isPending;
 
   useEffect(() => {
-    // Leaving the surface aborts the in-flight storage POST.
     return () => controller?.abort();
   }, [controller]);
 
   function resetState() {
-    // The dialog stays mounted while closed, so clear the two-step state
-    // before the next open instead of resetting inside an effect.
     reset(EMPTY_FORM);
     setRootError(null);
   }
 
   function handleOpenChange(next: boolean) {
     if (!next) {
-      // Closing abandons this flow: abort the storage POST and clear the form.
-      // Abandoned uploads are safe (no row, no audit entry).
       controller?.abort();
       setController(null);
       setUploading(false);
@@ -145,7 +133,6 @@ export function UploadDocumentDialog({
       onOpenChange(false);
     } catch (error) {
       if (abandoned()) return;
-      // A storage POST failure is not an ApiError: keep the pinned upload copy.
       setRootError(
         error instanceof ApiError ? documentsErrorMessage(error, errors) : t("uploadFailed"),
       );

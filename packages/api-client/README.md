@@ -8,8 +8,8 @@ the generator — never hand-edit it.
 
 | File | Meaning |
 | --- | --- |
-| `src/index.ts` | endpoint functions + TanStack Query hooks |
-| `src/index.schemas.ts` | request/response types |
+| `src/<tag>.ts` | per-tag endpoint functions + TanStack Query hooks |
+| `src/index.schemas.ts` | shared request/response types |
 | `src/mutator/custom-fetch.ts` | the single HTTP transport: base URL + `ApiError` mapping (ADR 0005) |
 
 Consumed by `apps/web` through the `@workpulse/api-client` tsconfig/vite alias

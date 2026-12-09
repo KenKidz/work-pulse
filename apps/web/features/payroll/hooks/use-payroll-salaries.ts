@@ -1,13 +1,7 @@
 "use client";
 
-/**
- * Salary-record hooks — append-only history, newest `effective_from` first.
- * Creating a record refreshes the history; a run is never recalculated
- * implicitly (the user recalculates explicitly).
- */
-
 import { useQueryClient } from "@tanstack/react-query";
-import { useCreateSalary, useListSalaries } from "@workpulse/api-client";
+import { useCreateSalary, useListSalaries } from "@workpulse/api-client/payroll";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 

@@ -7,11 +7,11 @@ description: >-
 
 # WorkPulse Feature Spec
 
-Create a new feature spec from `.ai/features/_template.md` without writing application code.
+Create a concise feature spec (~100–200 lines) from `.ai/features/_template.md` without writing application code. Small bugfixes, copy/i18n edits, and isolated UI polish with no contract or schema change skip spec creation (see `AGENTS.md` task sizing).
 
 ## Steps
 
-1. Read `.ai/product.md` and `.ai/architecture.md` for context, plus any relevant ADRs in `.ai/decisions/`. Note anything they do not answer — those become open questions, not assumptions.
+1. Read `.ai/product.md` and `.ai/architecture.md` for context, plus any relevant ADRs in `.ai/decisions/`. Link to `.ai/` docs instead of duplicating shared prose. Note anything they do not answer — those become open questions, not assumptions.
 2. Check `.ai/features/` to see if the feature already has a spec. If not, copy `.ai/features/_template.md` to `.ai/features/<slug>.md` (one spec per feature, named after the feature such as `employees.md` or `attendance.md`).
 3. Fill in `Problem`, `Business rules`, `Scope`, `Out of scope`, `Edge cases`, and testable `Acceptance criteria` (see `.ai/features/README.md` for the lifecycle). Every surface needs at least one failure or edge-case criterion.
 4. Set `Surfaces:` (`api`, `web`, `api+web`, `api+web+events`, or `api+web+events+workers`). For full-stack specs, pin the API contract (routes, request/response shapes) in the spec before the acceptance criteria.

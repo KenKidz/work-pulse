@@ -1,21 +1,3 @@
-"""Integration test harness — real PostgreSQL (`postgres-test`, :5433).
-
-`tests/conftest.py` sets `DATABASE_URL` from `DATABASE_TEST_URL` before any
-`app.*` import; this module upgrades the schema once per session via Alembic
-and truncates all tables between tests. Fixtures: a shared `session`,
-fully-wired domain services, and `client_factory(identity)` for in-process
-HTTP calls.
-
-Identity is injected through the `get_identity` dependency override — the dev
-headers are deleted, not flagged (`.ai/features/identity-access.md`,
-decision 5). `client_factory()` is the tenant-A admin; pass an explicit
-`identity(...)` to switch tenant/role/employee link, or `client_factory(None)`
-to leave the real session resolver in place (no cookie → `401`).
-
-Loop scope is session-wide (pyproject `asyncio_default_*_loop_scope`) so the
-global engine/pool is created and used inside one event loop.
-"""
-
 from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -93,11 +75,9 @@ API_DIR = Path(__file__).resolve().parents[2]
 
 TENANT_A = UUID("00000000-0000-4000-8000-00000000000a")
 TENANT_B = UUID("00000000-0000-4000-8000-00000000000b")
-USER = UUID("00000000-0000-4000-8000-000000000031")  # the acting user id
-ACTOR = UUID("00000000-0000-4000-8000-000000000002")  # its default employee link
+USER = UUID("00000000-0000-4000-8000-000000000031")
+ACTOR = UUID("00000000-0000-4000-8000-000000000002")
 
-# The pinned wire `User` key set (`.ai/features/identity-access.md` → API
-# contract) — shared so the auth and users suites assert one vocabulary.
 PINNED_USER_KEYS = {
     "id",
     "tenant_id",
@@ -132,12 +112,6 @@ def identity(
     user_id: UUID = USER,
     employee_id: UUID | None = ACTOR,
 ) -> Identity:
-    """An explicit request identity: acting user id + optional employee link.
-
-    The user id and the employee id are deliberately different values. The
-    default acting user is linked to employee `ACTOR`; pass
-    `employee_id=None` for an account without an employee link.
-    """
     return Identity(
         tenant_id=tenant,
         actor_id=user_id,
@@ -150,7 +124,6 @@ DEFAULT_IDENTITY = identity()
 
 
 def _utc_now() -> datetime:
-    """The outbox writer's injected clock (mirrors `app.dependencies`)."""
     return datetime.now(UTC)
 
 
@@ -163,7 +136,6 @@ def alembic_config(database_url: str) -> Config:
 
 @pytest.fixture(scope="session", autouse=True)
 def _migrate_schema() -> Iterator[None]:
-    """Run `alembic upgrade head` once per session against the test database."""
     command.upgrade(alembic_config(TEST_DATABASE_URL), "head")
     yield
 
@@ -176,14 +148,12 @@ async def _engine_lifecycle() -> AsyncIterator[None]:
 
 @pytest.fixture(scope="session", autouse=True)
 async def _redis_lifecycle() -> AsyncIterator[None]:
-    """Close the lazily-created Redis client when the session ends."""
     yield
     await dispose_redis()
 
 
 @pytest.fixture(autouse=True)
 async def _truncate_tables() -> AsyncIterator[None]:
-    """Guarantee an empty database for every test (committed rows included)."""
     yield
     async with get_engine().begin() as conn:
         await conn.execute(text(f"TRUNCATE {ALL_TABLES} CASCADE"))
@@ -257,13 +227,11 @@ async def recipient_directory(session: AsyncSession) -> PostgresRecipientDirecto
 
 @pytest.fixture
 def email_sender() -> RecordingEmailSender:
-    """Deterministic email fake — providers are never hit in tests."""
     return RecordingEmailSender()
 
 
 @pytest.fixture
 def slack_sender() -> RecordingSlackSender:
-    """Deterministic Slack fake — providers are never hit in tests."""
     return RecordingSlackSender()
 
 
@@ -274,7 +242,6 @@ async def notification_service(
     email_sender: RecordingEmailSender,
     slack_sender: RecordingSlackSender,
 ) -> NotificationService:
-    """The real delivery service over Postgres, with fake channels and no waits."""
     return NotificationService(
         repo=notification_repository,
         email_sender=email_sender,
@@ -287,7 +254,6 @@ async def notification_service(
 
 @pytest.fixture
 def payroll_overtime() -> FakeOvertimeHoursPort:
-    """Overtime seam fake — payroll is tested before `overtime.md` (P0)."""
     return FakeOvertimeHoursPort()
 
 
@@ -313,11 +279,6 @@ def payroll_seams(
         FakeLeaveDaysPort,
     ]
 ]:
-    """Override the API's payroll seam ports with deterministic fakes.
-
-    The real attendance/leave adapters are exercised by their own suites; T6/T7
-    need controlled time facts and no overtime table yet (ADR 0018 decision 7).
-    """
     app.dependency_overrides[get_overtime_hours_port] = lambda: payroll_overtime
     app.dependency_overrides[get_attendance_hours_port] = lambda: payroll_attendance
     app.dependency_overrides[get_leave_days_port] = lambda: payroll_leave_days
@@ -334,7 +295,6 @@ async def payroll_service(
     payroll_attendance: FakeAttendanceHoursPort,
     payroll_leave_days: FakeLeaveDaysPort,
 ) -> PayrollService:
-    """The real service over the test Postgres session, with fake seam ports."""
     return PayrollService(
         repo=PostgresPayrollRepository(session),
         audit=PostgresAuditWriter(session),
@@ -348,7 +308,6 @@ async def payroll_service(
 async def create_org_refs(
     client: AsyncClient, *, suffix: str = ""
 ) -> tuple[str, str, str]:
-    """Create one department/position/location via HTTP; return their ids."""
     department = (
         await client.post("/api/v1/departments", json={"name": f"Engineering{suffix}"})
     ).json()
@@ -395,13 +354,6 @@ def employee_payload(
 
 @pytest.fixture
 async def client_factory(session: AsyncSession) -> AsyncIterator[ClientFactory]:
-    """Build in-process HTTP clients sharing the test session.
-
-    Each client injects its identity through the `get_identity` dependency
-    override (the dev headers no longer exist). Omit the argument for the
-    tenant-A admin; pass `None` to leave the real session resolver in place
-    (a request without a valid `wp_session` cookie is then `401`).
-    """
 
     async def _override_get_session() -> AsyncIterator[AsyncSession]:
         yield session
@@ -425,7 +377,6 @@ async def client_factory(session: AsyncSession) -> AsyncIterator[ClientFactory]:
 
 
 def _document_bucket_client() -> Any:
-    """A boto3 client for the throwaway document bucket (test-only helper)."""
     settings = get_settings()
     return boto3.client(
         "s3",
@@ -439,7 +390,6 @@ def _document_bucket_client() -> Any:
 
 
 def _purge_document_bucket(client: Any) -> None:
-    """Delete every object in the throwaway bucket (no public policy is kept)."""
     bucket = get_settings().storage_bucket
     while True:
         listed = client.list_objects_v2(Bucket=bucket)
@@ -451,12 +401,6 @@ def _purge_document_bucket(client: Any) -> None:
 
 @pytest.fixture
 async def document_bucket() -> AsyncIterator[Any]:
-    """An empty throwaway document bucket around one documents test.
-
-    Yields a boto3 client so a test can inspect objects (HEAD, direct PUT for
-    adversarial confirm cases) without going through the API. Not autouse: only
-    the documents suites need MinIO at all.
-    """
     client = _document_bucket_client()
     await anyio.to_thread.run_sync(_purge_document_bucket, client)
     try:

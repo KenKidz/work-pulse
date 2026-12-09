@@ -1,15 +1,9 @@
-/**
- * ResetPasswordDialog tests (AC12) — the admin reset pins the same
- * 10-character minimum as creation; success closes the dialog, the client
- * validation keeps it open with a visible message.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useResetUserPassword } from "@workpulse/api-client";
+import { useResetUserPassword } from "@workpulse/api-client/users";
 import type { User } from "@workpulse/api-client/index.schemas";
 import { toast } from "sonner";
 
@@ -21,9 +15,12 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  getListUsersQueryKey: () => ["/api/v1/users"],
+vi.mock("@workpulse/api-client/auth", () => ({
   getGetCurrentUserQueryKey: () => ["/api/v1/auth/me"],
+}));
+
+vi.mock("@workpulse/api-client/users", () => ({
+  getListUsersQueryKey: () => ["/api/v1/users"],
   useListUsers: vi.fn(),
   useCreateUser: vi.fn(),
   useUpdateUser: vi.fn(),

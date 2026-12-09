@@ -1,5 +1,3 @@
-"""HTTP integration tests for /api/v1/departments — AC1, AC2 and the pinned contract."""
-
 from datetime import UTC, datetime
 
 from app.domains.organizations.schemas import DepartmentCreate
@@ -28,7 +26,7 @@ async def test_create_returns_201_with_exact_body_shape(
 
     assert response.status_code == 201
     body = response.json()
-    assert set(body) == PINNED_DEPARTMENT_KEYS  # AC1: exact pinned shape
+    assert set(body) == PINNED_DEPARTMENT_KEYS
     assert body["name"] == "Engineering"
     assert body["tenant_id"] == str(TENANT_A)
     assert body["parent_department_id"] is None
@@ -64,19 +62,16 @@ async def test_list_paginates_and_filters(client_factory: ClientFactory) -> None
             "Company",
             "Frontend",
             "People Ops",
-        ]  # name ascending
+        ]
 
-        # AC2: q — case-insensitive substring
         by_q = (await client.get("/api/v1/departments", params={"q": "end"})).json()
         assert [item["name"] for item in by_q["items"]] == ["Backend", "Frontend"]
 
-        # AC2: parent_id — exact UUID
         by_parent = (
             await client.get("/api/v1/departments", params={"parent_id": root["id"]})
         ).json()
         assert by_parent["page"]["total_items"] == 2
 
-        # AC2: pagination across pages
         page1 = (
             await client.get("/api/v1/departments", params={"page": 1, "page_size": 3})
         ).json()
@@ -87,13 +82,11 @@ async def test_list_paginates_and_filters(client_factory: ClientFactory) -> None
         assert len(page2["items"]) == 1
         assert page2["page"]["total_pages"] == 2
 
-        # page_size above the max is clamped, never an error
         clamped = (
             await client.get("/api/v1/departments", params={"page_size": 1000})
         ).json()
         assert clamped["page"]["page_size"] == 100
 
-        # page below 1 is clamped too
         page0 = (await client.get("/api/v1/departments", params={"page": 0})).json()
         assert page0["page"]["page"] == 1
 
@@ -146,13 +139,13 @@ async def test_get_patch_rename_reparent_and_null_to_root(
         )
         assert renamed.status_code == 200
         assert renamed.json()["name"] == "R&D"
-        assert renamed.json()["parent_department_id"] == root["id"]  # untouched
+        assert renamed.json()["parent_department_id"] == root["id"]
 
         moved = await client.patch(
             f"/api/v1/departments/{child['id']}", json={"parent_department_id": None}
         )
         assert moved.status_code == 200
-        assert moved.json()["parent_department_id"] is None  # explicit null → root
+        assert moved.json()["parent_department_id"] is None
 
         empty_patch = await client.patch(f"/api/v1/departments/{child['id']}", json={})
         assert empty_patch.status_code == 200
@@ -174,7 +167,7 @@ async def test_archive_hides_from_list_but_stays_readable_then_restores(
         assert archived.json()["archived_at"] is not None
 
         default_list = (await client.get("/api/v1/departments")).json()
-        assert default_list["page"]["total_items"] == 0  # hidden by default
+        assert default_list["page"]["total_items"] == 0
 
         with_archived = (
             await client.get("/api/v1/departments", params={"include_archived": True})
@@ -185,7 +178,6 @@ async def test_archive_hides_from_list_but_stays_readable_then_restores(
         assert still_readable.status_code == 200
         assert still_readable.json()["archived_at"] is not None
 
-        # archive-of-archived is a 200 no-op
         noop_archive = await client.post(f"/api/v1/departments/{created['id']}/archive")
         assert noop_archive.status_code == 200
 
@@ -193,7 +185,6 @@ async def test_archive_hides_from_list_but_stays_readable_then_restores(
         assert restored.status_code == 200
         assert restored.json()["archived_at"] is None
 
-        # restore-of-active is a 200 no-op
         noop_restore = await client.post(f"/api/v1/departments/{created['id']}/restore")
         assert noop_restore.status_code == 200
         assert noop_restore.json()["archived_at"] is None

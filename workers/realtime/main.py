@@ -1,14 +1,3 @@
-"""Realtime consumer entry point — `python -m workers.realtime.main` (ADR 0013).
-
-Runs inside the `apps/api` uv environment (`make dev-realtime`), reading the
-same settings/`.env` as the API. SIGINT/SIGTERM ask the consumer to stop
-gracefully: the in-flight message finishes (publish attempted, offset
-committed), everything else stays unconsumed for the next run. Broker hiccups
-are the loop's to handle (ids-only log + backoff; failures degrade the wall's
-latency only — the write path never touches the bus); only configuration
-errors exit loudly for a supervisor to act on — restart policy is Phase 8's.
-"""
-
 import asyncio
 import signal
 
@@ -37,9 +26,6 @@ async def _run() -> None:
         settings.kafka_events_topic,
         bootstrap_servers=settings.kafka_bootstrap_servers,
         group_id=settings.realtime_consumer_group,
-        # The wall shows "what changed now", never history: a first start
-        # lands at the topic tip; offsets advance manually, one handled
-        # message at a time (ADR 0013).
         auto_offset_reset="latest",
         enable_auto_commit=False,
     )
@@ -60,9 +46,6 @@ async def _run() -> None:
     run_task = asyncio.create_task(consumer.run())
     started_task = asyncio.create_task(consumer.started.wait())
     try:
-        # Readiness is the first completed fetch round — group joined, the
-        # `latest` position pinned — never a sleep (T4/R6). The gate's
-        # log-line wait keys on the line below; a stop arriving first skips it.
         await asyncio.wait(
             {run_task, started_task}, return_when=asyncio.FIRST_COMPLETED
         )

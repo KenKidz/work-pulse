@@ -1,20 +1,3 @@
-"""Postgres repositories for the Attendance domain.
-
-Every statement carries `WHERE tenant_id = :tenant` — tenant scoping lives
-here and nowhere else (`.ai/security.md`). Unique-violation `IntegrityError`s
-are mapped to the pinned domain errors (the DB constraint is the race backstop
-behind the service pre-checks): the open-record index →
-`attendance_already_checked_in`, the shift scope indexes → `shift_scope_taken`;
-constraint names are the explicit ones declared in
-`domains/attendance/models.py`.
-
-The employee/location reads join `employees` with `locations`: the check-in
-workday/lateness judgement and the board's `absent` count both need the
-employee's location timezone. The leave-coverage reads join `leave_requests`
-(Leave spec T5, ADR 0014): attendance's port, this adapter's join — the
-attendance domain itself never imports leave internals.
-"""
-
 from collections.abc import Sequence
 from datetime import date, datetime, time
 from typing import Any
@@ -41,13 +24,6 @@ from app.shared.pagination import PageParams
 
 
 def _map_unique_violation(exc: IntegrityError) -> WorkPulseError | None:
-    """Map a unique-index race to the pinned domain error.
-
-    Asyncpg exposes the violated constraint/index name; the message fallback
-    keeps the mapping working for wrapped drivers. Anything else (e.g. a
-    foreign-key violation) is not ours to reinterpret — the caller re-raises it
-    unchanged.
-    """
     haystack = getattr(exc.orig, "constraint_name", None) or str(exc.orig)
     if "uq_attendance_records_open_per_employee" in haystack:
         return AttendanceAlreadyCheckedInError()
@@ -110,7 +86,6 @@ class PostgresAttendanceRepository:
             await self._session.execute(
                 select(orm.AttendanceRecord)
                 .where(*conditions)
-                # Stable pagination (pinned): newest first, id tiebreak.
                 .order_by(
                     orm.AttendanceRecord.checked_in_at.desc(),
                     orm.AttendanceRecord.id.desc(),
@@ -200,8 +175,6 @@ class PostgresAttendanceRepository:
             .where(
                 orm.AttendanceRecord.id == record_id,
                 orm.AttendanceRecord.tenant_id == tenant_id,
-                # Only an OPEN record may be closed: a concurrent check-out
-                # must not be overwritten (returns None → caller re-raises).
                 orm.AttendanceRecord.checked_out_at.is_(None),
             )
             .values(
@@ -244,7 +217,6 @@ class PostgresAttendanceRepository:
 
     @staticmethod
     def _leave_coverage_conditions(tenant_id: UUID, workday: date) -> tuple[Any, ...]:
-        """Approved, tenant-scoped leave whose inclusive range covers the date."""
         return (
             leave_orm.LeaveRequest.tenant_id == tenant_id,
             leave_orm.LeaveRequest.status == LeaveRequestStatus.APPROVED.value,
@@ -303,7 +275,6 @@ class PostgresShiftRepository:
         stmt = (
             select(orm.Shift)
             .where(orm.Shift.tenant_id == tenant_id)
-            # Pinned order: tenant default (null scope) last, then name.
             .order_by(
                 orm.Shift.location_id.asc().nulls_last(),
                 orm.Shift.name.asc(),
@@ -384,7 +355,7 @@ class PostgresShiftRepository:
             setattr(row, key, value)
         try:
             await self._session.flush()
-        except IntegrityError as exc:  # scope race after the service pre-check
+        except IntegrityError as exc:
             mapped = _map_unique_violation(exc)
             if mapped is None:
                 raise

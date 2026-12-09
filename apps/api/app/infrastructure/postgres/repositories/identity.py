@@ -1,14 +1,3 @@
-"""Postgres repositories for the Identity domain.
-
-Tenant scoping lives here and nowhere else (`.ai/security.md`): every
-tenant-scoped statement carries `WHERE tenant_id = :tenant`. The two global
-lookups (email, token hash) are the documented exceptions — the account/token
-resolves the tenant. Unique-violation `IntegrityError`s are mapped to the
-domain `*_taken` errors (the DB constraint is the race backstop behind the
-service pre-check); constraint names are the explicit ones declared in
-`domains/identity/models.py`.
-"""
-
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
@@ -38,20 +27,12 @@ from app.shared.pagination import PageParams
 
 
 def _credentials(row: orm.User) -> UserCredentials:
-    """The internal credential projection — wire `User` + password hash."""
     return UserCredentials(
         user=User.model_validate(row), password_hash=row.password_hash
     )
 
 
 def _map_unique_violation(exc: IntegrityError) -> WorkPulseError | None:
-    """Map a unique-constraint race to the pinned domain error.
-
-    Asyncpg exposes the violated constraint/index name; the message fallback
-    keeps the mapping working for wrapped drivers. Anything else (e.g. a
-    foreign-key violation) is not ours to reinterpret — the caller re-raises it
-    unchanged.
-    """
     haystack = getattr(exc.orig, "constraint_name", None) or str(exc.orig)
     if "uq_users_email" in haystack:
         return UserEmailTakenError()
@@ -73,7 +54,6 @@ class PostgresUserRepository:
         return User.model_validate(row) if row is not None else None
 
     async def get_by_email(self, email: str) -> UserCredentials | None:
-        # Global on purpose: login resolves the tenant from the account.
         normalized = normalize_email(email)
         stmt = select(orm.User).where(orm.User.email == normalized)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
@@ -90,7 +70,6 @@ class PostgresUserRepository:
         return _credentials(row) if row is not None else None
 
     async def email_taken(self, email: str, exclude_id: UUID | None = None) -> bool:
-        # Global on purpose (decision 7): one account per email across tenants.
         normalized = normalize_email(email)
         stmt = select(orm.User.id).where(orm.User.email == normalized)
         if exclude_id is not None:
@@ -142,8 +121,6 @@ class PostgresUserRepository:
             await self._session.execute(
                 select(orm.User)
                 .where(*conditions)
-                # Pinned default order: email ascending (globally unique, so
-                # pages are stable without a tiebreaker).
                 .order_by(orm.User.email.asc())
                 .limit(page.limit)
                 .offset(page.offset)
@@ -198,7 +175,7 @@ class PostgresUserRepository:
             setattr(row, key, value)
         try:
             await self._session.flush()
-        except IntegrityError as exc:  # email race after the service pre-check
+        except IntegrityError as exc:
             mapped = _map_unique_violation(exc)
             if mapped is None:
                 raise
@@ -233,8 +210,6 @@ class PostgresSessionRepository:
         return Session.model_validate(row)
 
     async def get_by_token_hash(self, token_hash: str, now: datetime) -> Session | None:
-        # Global on purpose: the token hash is the lookup key and the session
-        # row carries the tenant. Expired rows are rejected on read.
         stmt = select(orm.Session).where(
             orm.Session.token_hash == token_hash,
             orm.Session.expires_at > now,

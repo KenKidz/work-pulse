@@ -1,11 +1,3 @@
-"""Employees routes: the 8 routes pinned in `.ai/features/employees.md`.
-
-Thin by rule: identity → policy → service; `now` is taken at this edge only.
-operationIds are pinned and drive the orval-generated web hooks.
-`/employees/me` is declared before `/employees/{id}` so "me" is never parsed as
-a UUID path parameter.
-"""
-
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -35,7 +27,6 @@ router = APIRouter()
 
 
 def _now() -> datetime:
-    """The single place wall-clock time is read (time is a parameter below)."""
     return datetime.now(UTC)
 
 

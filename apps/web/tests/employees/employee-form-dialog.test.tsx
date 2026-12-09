@@ -1,9 +1,3 @@
-/**
- * EmployeeFormDialog tests (AC12) — create happy path with the pinned
- * `CreateEmployee` shape, the 409 duplicate-email visible error state, and
- * edit mode patching profile fields only (pinned PATCH scope).
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -13,10 +7,12 @@ import {
   useListEmployees,
   useCreateEmployee,
   useUpdateEmployee,
+} from "@workpulse/api-client/employees";
+import {
   useListDepartments,
   useListPositions,
   useListLocations,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/organizations";
 import { toast } from "sonner";
 
 import { EmployeeFormDialog } from "@/features/employees/components/EmployeeFormDialog";
@@ -27,21 +23,22 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  // Query keys used by the feature invalidation helpers.
+vi.mock("@workpulse/api-client/employees", () => ({
   getListEmployeesQueryKey: () => ["/api/v1/employees"],
   getGetEmployeeQueryKey: (id: string) => [`/api/v1/employees/${id}`],
   getListEmploymentsQueryKey: (id: string) => [`/api/v1/employees/${id}/employments`],
-  getListDepartmentsQueryKey: () => ["/api/v1/departments"],
-  getListPositionsQueryKey: () => ["/api/v1/positions"],
-  getListLocationsQueryKey: () => ["/api/v1/locations"],
-  // Hooks.
   useListEmployees: vi.fn(),
   useGetEmployee: vi.fn(),
   useCreateEmployee: vi.fn(),
   useUpdateEmployee: vi.fn(),
   useTransferEmployee: vi.fn(),
   useTerminateEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/organizations", () => ({
+  getListDepartmentsQueryKey: () => ["/api/v1/departments"],
+  getListPositionsQueryKey: () => ["/api/v1/positions"],
+  getListLocationsQueryKey: () => ["/api/v1/locations"],
   useListDepartments: vi.fn(),
   useListPositions: vi.fn(),
   useListLocations: vi.fn(),
@@ -128,7 +125,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   wireMutation(useCreateEmployee, createEmployee);
   wireMutation(useUpdateEmployee, updateEmployee);
-  // The dialog's manager picker is an employees query (active only).
   wireQuery(useListEmployees, listState([MANAGER]));
   wireQuery(useListDepartments, listState([DEPARTMENT]));
   wireQuery(useListPositions, listState([POSITION]));
@@ -219,7 +215,6 @@ describe("EmployeeFormDialog", () => {
 
     const firstName = await screen.findByLabelText("First name");
     expect(firstName).toHaveValue("Morgan");
-    // Assignment fields are not part of the pinned PATCH scope.
     expect(screen.queryByLabelText("Hire date")).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Department" })).not.toBeInTheDocument();
 

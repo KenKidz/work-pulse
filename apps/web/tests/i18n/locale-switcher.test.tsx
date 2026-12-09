@@ -1,9 +1,3 @@
-/**
- * Locale switcher — choosing a language persists the cookie through the server
- * action and refreshes the route so Server Components re-render in the new
- * locale, without changing the URL.
- */
-
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";

@@ -1,11 +1,3 @@
-"""Failure-path HTTP tests for `/api/v1/users` — AC7 conflicts + validation.
-
-Pinned error codes (`.ai/features/identity-access.md` → Error code → status):
-`user_email_taken` / `employee_link_taken` / `last_admin` 409,
-`employee_not_found` 404 (cross-tenant links answer like missing ones),
-`validation_error` 422 (short password, explicit null email/role in PATCH).
-"""
-
 from uuid import UUID
 
 from httpx import AsyncClient
@@ -42,7 +34,6 @@ async def _create_user(
 
 
 async def _seed_user(session: AsyncSession, email: str, tenant: UUID = TENANT_A):
-    """One user straight through the repository (pre-existing account)."""
     return await PostgresUserRepository(session).add(
         tenant,
         uuid7(),
@@ -79,7 +70,6 @@ async def test_duplicate_email_is_409(client_factory: ClientFactory) -> None:
 async def test_email_held_by_another_tenant_is_still_409(
     client_factory: ClientFactory, session: AsyncSession
 ) -> None:
-    """Decision 7: email uniqueness is global — the account resolves the tenant."""
     await _seed_user(session, "shared@workpulse.test", tenant=TENANT_B)
 
     async with client_factory() as tenant_a_admin:
@@ -127,7 +117,6 @@ async def test_already_linked_employee_is_409(client_factory: ClientFactory) -> 
 async def test_other_tenants_employee_is_404(
     client_factory: ClientFactory,
 ) -> None:
-    """Cross-tenant link → `404 employee_not_found` on create and PATCH."""
     async with client_factory(identity(tenant=TENANT_B)) as tenant_b:
         refs_b = await create_org_refs(tenant_b)
         foreign_employee = (
@@ -170,8 +159,6 @@ async def test_deactivating_last_admin_is_409(client_factory: ClientFactory) -> 
             }
         }
 
-        # Demoting the last active admin to a non-admin role is also 409,
-        # while changing admin <-> super_admin keeps an active admin.
         demote = await admin.patch(f"/api/v1/users/{first['id']}", json={"role": "hr"})
         assert demote.status_code == 409
         assert demote.json()["error"]["code"] == "last_admin"
@@ -181,14 +168,12 @@ async def test_deactivating_last_admin_is_409(client_factory: ClientFactory) -> 
         assert promote.status_code == 200
         assert promote.json()["role"] == "super_admin"
 
-        # A second admin changes the count — and super_admin counts too.
         super_admin = await _create_user(
             admin, email="root@workpulse.test", role="super_admin"
         )
         assert (
             await admin.post(f"/api/v1/users/{first['id']}/deactivate")
         ).status_code == 200
-        # Now the super_admin is the last one standing.
         last = await admin.post(f"/api/v1/users/{super_admin['id']}/deactivate")
         assert last.status_code == 409
         assert last.json()["error"]["code"] == "last_admin"
@@ -213,7 +198,6 @@ async def test_patch_explicit_null_required_fields_is_422(
 async def test_short_passwords_are_validation_errors(
     client_factory: ClientFactory,
 ) -> None:
-    """Pinned password rule: minimum 10 characters → 422 below it."""
     async with client_factory() as admin:
         created = await admin.post(
             "/api/v1/users",

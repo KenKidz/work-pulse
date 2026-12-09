@@ -1,5 +1,3 @@
-"""Failure-path HTTP tests for /api/v1/employees — AC4, AC5, AC6, pinned codes."""
-
 from uuid import UUID
 
 from httpx import AsyncClient, Response
@@ -43,18 +41,17 @@ async def test_duplicate_email_returns_409(client_factory: ClientFactory) -> Non
         assert (await _create(client, refs)).status_code == 201
         duplicate = await _create(client, refs, employee_code="EMP-00002")
 
-    assert duplicate.status_code == 409  # AC4
+    assert duplicate.status_code == 409
     assert duplicate.json() == {
         "error": {
             "code": "employee_email_taken",
             "message": "Employee email already taken in this tenant",
         }
     }
-    assert "ada@example.test" not in duplicate.text  # never echo field values
+    assert "ada@example.test" not in duplicate.text
 
 
 async def test_case_variant_email_returns_409(client_factory: ClientFactory) -> None:
-    """Email uniqueness is case-insensitive (functional unique index)."""
     async with client_factory() as client:
         refs = await create_org_refs(client)
         assert (await _create(client, refs)).status_code == 201
@@ -93,7 +90,7 @@ async def test_self_manager_returns_400(client_factory: ClientFactory) -> None:
             },
         )
 
-    assert response.status_code == 400  # AC5
+    assert response.status_code == 400
     assert response.json()["error"]["code"] == "employee_self_manager"
 
 
@@ -135,7 +132,7 @@ async def test_transfer_to_archived_department_returns_409(
             },
         )
 
-    assert response.status_code == 409  # AC6
+    assert response.status_code == 409
     assert response.json()["error"]["code"] == "transfer_target_archived"
 
 
@@ -145,7 +142,6 @@ async def test_create_with_archived_reference_reuses_the_code(
     async with client_factory() as client:
         refs = await create_org_refs(client)
         await client.post(f"/api/v1/departments/{refs[0]}/archive")
-        # An empty department archives cleanly; employees must not attach to it.
         response = await _create(client, refs)
 
     assert response.status_code == 409
@@ -290,5 +286,5 @@ async def test_validation_failures_return_422_without_echoing_values(
         assert response.status_code == 422
         body = response.json()
         assert body["error"]["code"] == "validation_error"
-        assert "Ada" not in body["error"]["message"]  # never echo field values
+        assert "Ada" not in body["error"]["message"]
         assert str(TENANT_A) not in body["error"]["message"]

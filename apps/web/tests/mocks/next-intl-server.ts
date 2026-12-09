@@ -1,9 +1,3 @@
-/**
- * Vitest stand-in for `next-intl/server` — only the functions a component
- * test could transitively import. Keeps the suite on the real English
- * catalog through `use-intl`'s core runtime.
- */
-
 import { createFormatter, createTranslator } from "use-intl";
 
 import messages from "@/messages/en";

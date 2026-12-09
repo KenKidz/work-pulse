@@ -1,9 +1,3 @@
-"""AC10 — schema is created by Alembic, not by hand.
-
-Runs `upgrade head` / `downgrade base` against a throwaway database
-(`workpulse_migration_check`) on the postgres-test server.
-"""
-
 import asyncio
 from collections.abc import AsyncIterator
 
@@ -15,7 +9,7 @@ from alembic import command
 from tests.integration.conftest import TEST_DATABASE_URL, alembic_config
 
 MIGRATION_DB = "workpulse_migration_check"
-ADMIN_URL = TEST_DATABASE_URL  # connect as workpulse to its own db, AUTOCOMMIT
+ADMIN_URL = TEST_DATABASE_URL
 TARGET_URL = f"{TEST_DATABASE_URL.rsplit('/', 1)[0]}/{MIGRATION_DB}"
 FEATURE_TABLES = {
     "audit_entries",
@@ -88,7 +82,6 @@ async def migration_database() -> AsyncIterator[str]:
 async def test_upgrade_head_creates_every_table(migration_database: str) -> None:
     cfg = alembic_config(migration_database)
 
-    # Alembic runs its own asyncio loop internally — keep it off ours.
     await asyncio.to_thread(command.upgrade, cfg, "head")
 
     tables = await _table_names(migration_database)
@@ -110,7 +103,7 @@ async def test_upgrade_is_idempotent_from_current_head(migration_database: str) 
     cfg = alembic_config(migration_database)
 
     await asyncio.to_thread(command.upgrade, cfg, "head")
-    await asyncio.to_thread(command.upgrade, cfg, "head")  # second run is a no-op
+    await asyncio.to_thread(command.upgrade, cfg, "head")
 
     tables = await _table_names(migration_database)
     assert FEATURE_TABLES <= tables

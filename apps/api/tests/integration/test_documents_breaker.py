@@ -1,17 +1,3 @@
-"""Documents × MinIO circuit breaker over HTTP (T3, ADR 0025).
-
-The MinIO adapter wraps every client call in the `minio` breaker. An open
-breaker short-circuits before any storage I/O and maps to the pinned
-`503 dependency_unavailable`; the upload-intent/confirm paths fail before any
-row, audit entry or outbox event exists. After the cooldown, exactly one
-half-open trial calls the store; success closes the breaker and the surface
-returns 2xx again.
-
-The store is an in-memory stub here: these tests are about fail-fast semantics,
-not storage behavior (the real bucket is exercised by the other documents
-suites).
-"""
-
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
@@ -45,8 +31,6 @@ BUCKET = "documents-test"
 
 
 class FakeClock:
-    """Monotonic clock driven explicitly by tests — no wall-clock sleeps."""
-
     def __init__(self, now: float = 100.0) -> None:
         self.now = now
 
@@ -58,8 +42,6 @@ class FakeClock:
 
 
 class FlakyS3Client:
-    """In-memory S3 stub that fails until `fail` is cleared; counts calls."""
-
     def __init__(self) -> None:
         self.fail = True
         self.post_calls = 0
@@ -141,7 +123,6 @@ def document_service(
     s3_client: FlakyS3Client,
     breaker: CircuitBreaker,
 ) -> Iterator[None]:
-    """Wire the real service/repository to a stubbed MinIO adapter + breaker."""
     service = DocumentService(
         repo=PostgresDocumentRepository(session),
         storage=MinioDocumentStorage(
@@ -175,7 +156,6 @@ def _assert_error(response: Response, status: int, code: str) -> None:
 
 
 def _trip(breaker: CircuitBreaker, *, failures: int = 5) -> None:
-    """Open the breaker without touching the stub store."""
 
     def fail() -> None:
         raise RuntimeError("dependency down")
@@ -222,12 +202,6 @@ async def test_open_breaker_answers_503_without_storage_io(
     s3_client: FlakyS3Client,
     breaker: CircuitBreaker,
 ) -> None:
-    """AC — an open breaker fails every storage path fast, writing nothing.
-
-    The adapter unit tests prove client failures reach the threshold; this suite
-    wires the real route and asserts the pinned 503, zero outbound I/O and zero
-    orphan rows/audit/outbox.
-    """
     await _seed_actor(client_factory, session)
     _trip(breaker)
 
@@ -247,7 +221,7 @@ async def test_open_breaker_answers_503_without_storage_io(
 
     _assert_error(intent, 503, "dependency_unavailable")
     _assert_error(confirm, 503, "dependency_unavailable")
-    assert s3_client.post_calls == 0  # fail fast: no outbound I/O
+    assert s3_client.post_calls == 0
     await _assert_nothing_written(session)
 
 
@@ -259,11 +233,6 @@ async def test_breaker_recovers_after_the_cooldown_trial(
     breaker: CircuitBreaker,
     clock: FakeClock,
 ) -> None:
-    """AC — cooldown admits one real-I/O trial; success closes the breaker.
-
-    The trial is a confirm (HEAD → copy → delete), not an offline presign: only
-    a dependency-exercising call may prove recovery and close the breaker.
-    """
     await _seed_actor(client_factory, session)
     _trip(breaker)
 
@@ -273,10 +242,10 @@ async def test_breaker_recovers_after_the_cooldown_trial(
             json={"content_type": "application/pdf", "size_bytes": 1024},
         )
         assert blocked.status_code == 503
-        assert s3_client.post_calls == 0  # guarded presign did no signing call
+        assert s3_client.post_calls == 0
 
         clock.advance(30.0)
-        s3_client.fail = False  # the dependency recovered
+        s3_client.fail = False
         trial = await hr.post(
             f"/api/v1/employees/{ACTOR}/documents",
             json={
@@ -302,7 +271,6 @@ async def test_breaker_recovers_after_the_cooldown_trial(
     assert s3_client.post_calls == 1
     assert breaker.state is BreakerState.CLOSED
 
-    # The successful trial committed the document row, audit entry and event.
     assert len((await session.execute(select(DocumentRow))).scalars().all()) == 1
     document_audit = (
         (
@@ -318,7 +286,6 @@ async def test_breaker_recovers_after_the_cooldown_trial(
 
 
 def test_storage_dependency_is_the_minio_breaker() -> None:
-    """The adapter always has a `minio`-labelled breaker (bounded metric label)."""
     storage = MinioDocumentStorage(
         client=FlakyS3Client(),
         bucket=BUCKET,

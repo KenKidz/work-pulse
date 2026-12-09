@@ -1,9 +1,3 @@
-/**
- * Reports error classification and retry policy. User-visible words live in
- * the `reports` message namespace; wire values (`department`, `1_3y`,
- * `reports_unavailable`, …) never reach the DOM directly.
- */
-
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 
 import { sharedApiErrorMessage, type SharedApiErrorTranslator } from "@/lib/api-errors";
@@ -22,7 +16,6 @@ export function reportErrorMessage(error: unknown, t: (key: ReportErrorKey) => s
   return t("generic");
 }
 
-/** A denied call is not retryable; a store hiccup is. */
 export function isReportErrorRetryable(error: unknown): boolean {
   if (error instanceof ApiError) {
     return error.status !== 403 && error.code !== "forbidden";

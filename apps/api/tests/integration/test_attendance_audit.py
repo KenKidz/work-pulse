@@ -1,5 +1,3 @@
-"""AC11 — one audit entry per check-in/check-out; note values never in `changes`."""
-
 import json
 from datetime import date
 from typing import Any
@@ -50,7 +48,6 @@ async def _seed_actor(session: AsyncSession, refs: tuple[str, str, str]) -> None
 
 
 async def _rows(session: AsyncSession) -> list[AuditEntry]:
-    """Attendance/shift entries only — org setup via HTTP is audited too."""
     result = await session.execute(
         select(AuditEntry)
         .where(AuditEntry.entity_type.in_(("attendance", "shift")))
@@ -104,7 +101,7 @@ async def test_every_mutation_writes_one_entry_without_note_values(
 
     checked_in = rows[0]
     assert checked_in.tenant_id == TENANT_A
-    assert checked_in.actor_id == USER  # the acting user id
+    assert checked_in.actor_id == USER
     assert str(checked_in.entity_id) == record["id"]
     assert checked_in.occurred_at is not None
     assert _changes(checked_in)["employee_id"]["new"] == str(ACTOR)
@@ -124,7 +121,6 @@ async def test_every_mutation_writes_one_entry_without_note_values(
     assert _changes(shift_created)["name"]["new"] == "Day"
     assert _changes(rows[3])["grace_minutes"] == {"old": 10, "new": 15}
 
-    # Notes are PII: never in `changes`, never echoed anywhere but the record.
     dumped = json.dumps([row.changes for row in rows])
     assert PII_CHECK_IN_NOTE not in dumped
     assert PII_CHECK_OUT_NOTE not in dumped

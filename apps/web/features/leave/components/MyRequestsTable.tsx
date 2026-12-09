@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * The actor's own leave requests — submit, follow each request to its
- * decision, and withdraw a `PENDING` one. Visibility is own-only by the API;
- * no employee link means no request capability (HR/admin accounts without a
- * linked employee still see the team inbox). Client leaf.
- */
-
 import { CalendarPlus, CircleAlert, Inbox } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -96,7 +89,6 @@ export function MyRequestsTable() {
         <Button
           className="min-h-11"
           onClick={() => {
-            // A fresh request lands on the first page of the list.
             setPage(1);
             setDialogOpen(true);
           }}

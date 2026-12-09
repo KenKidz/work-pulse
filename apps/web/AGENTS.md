@@ -38,15 +38,16 @@ pnpm workspace member — `pnpm install` runs from the repo root (`make install`
 - `components/ui/` — shared shadcn primitives (generated, then owned)
 - `lib/` — app utilities (`lib/datetime.ts` = dayjs)
 - `hooks/` — cross-feature hooks
-- `../../packages/api-client/src/` — generated typed client + Query hooks (do not hand-edit)
+- `../../packages/api-client/src/` — generated per-tag client modules (`<tag>.ts` + `index.schemas.ts`, do not hand-edit)
 
 ## Rules
 
 - No business logic in `app/` — pages compose features.
 - One feature = one folder under `features/`; new feature = spec in
   `.ai/features/<name>.md` first.
-- All HTTP goes through `@workpulse/api-client` (alias import) — never ad-hoc
-  `fetch`/axios in components. Regenerate, don't hand-edit, generated code.
+- All HTTP goes through `@workpulse/api-client/<tag>` (with types from
+  `@workpulse/api-client/index.schemas`) — never ad-hoc `fetch`/axios in
+  components. Regenerate (`make gen-api`), don't hand-edit generated code.
 - Server data lives only in the Query cache; Zustand is UI-only state.
 - Debounce filter, search and sort inputs (~300ms) before refetching — never one
   API call per keystroke. Details: `.ai/conventions.md` (TypeScript section).
@@ -65,4 +66,9 @@ pnpm workspace member — `pnpm install` runs from the repo root (`make install`
   `apps/web/package.json` — no relying on hoisted transitive deps.
 - Presentation rules for the control language (button/input/select), cards,
   list tables, row actions, filters, dialogs and mono data labels live in
-  `.ai/conventions.md` under `Presentation rules`.
+  `.kilo/skills/workpulse-ui/SKILL.md`.
+- `.ai/` docs are the single source of truth: no JSDoc, file banners, section
+  dividers, ADR/spec references, or multi-line comments in TS/TSX/CSS — keep
+  only tooling directives (`eslint-disable`, `@ts-*`, `/// <reference`,
+  `@vitest-environment`) or at most a single brief line for a genuinely
+  non-obvious technical invariant.

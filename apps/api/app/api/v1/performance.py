@@ -1,20 +1,3 @@
-"""Performance routes: the goal (T5) and review/feedback (T6) operations pinned
-in `.ai/features/performance.md`.
-
-Thin by rule: identity → role policy → service; `now` is taken at this edge only
-(`_now()` is the single wall-clock read, every service method takes it as its
-last parameter). operationIds are pinned by the feature spec and drive the
-orval-generated web hooks.
-
-The service also applies the policies (a direct caller cannot bypass the role
-gate); the router guards keep the HTTP edge failing closed before any read.
-Scope (own/team/tenant) is resolved by the service through the `EmployeeScope`
-port, so out-of-scope ids surface as `404`, never `403`. Review/feedback reads
-have no router-level gate: the subject must reach the pinned
-`feedback_access_denied` and a nominated provider must be able to see the shell,
-so per-row standing is resolved by the service.
-"""
-
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -61,7 +44,6 @@ router = APIRouter()
 
 
 def _now() -> datetime:
-    """The single place wall-clock time is read (time is a parameter below)."""
     return datetime.now(UTC)
 
 
@@ -76,7 +58,6 @@ async def create_goal(
     identity: IdentityDep,
     service: GoalServiceDep,
 ) -> Goal:
-    """Create a goal in `draft` for the payload subject (default: self)."""
     ensure_can_manage_goals(identity)
     return await service.create_goal(identity, payload, _now())
 
@@ -93,7 +74,6 @@ async def list_goals(
     employee_id: UUID | None = Query(default=None),
     status: GoalStatus | None = Query(default=None),
 ) -> GoalListPage:
-    """Goals scoped to the actor's visibility (## Roles & access)."""
     return await service.list_goals(
         identity,
         employee_id=employee_id,
@@ -112,7 +92,6 @@ async def get_goal(
     identity: IdentityDep,
     service: GoalServiceDep,
 ) -> Goal:
-    """Goal detail; unknown, cross-tenant and out-of-scope ids are `404`."""
     return await service.get_goal(identity, id)
 
 
@@ -127,7 +106,6 @@ async def update_goal(
     identity: IdentityDep,
     service: GoalServiceDep,
 ) -> Goal:
-    """Edit a `draft`/`active` goal; a terminal goal is `409 goal_terminal`."""
     ensure_can_manage_goals(identity)
     return await service.update_goal(identity, id, payload, _now())
 
@@ -142,7 +120,6 @@ async def activate_goal(
     identity: IdentityDep,
     service: GoalServiceDep,
 ) -> Goal:
-    """`draft → active`; any other state is `409 goal_not_draft`."""
     ensure_can_manage_goals(identity)
     return await service.activate_goal(identity, id, _now())
 
@@ -157,7 +134,6 @@ async def complete_goal(
     identity: IdentityDep,
     service: GoalServiceDep,
 ) -> Goal:
-    """`active → completed`; any other state is `409 goal_not_active`."""
     ensure_can_manage_goals(identity)
     return await service.complete_goal(identity, id, _now())
 
@@ -172,12 +148,8 @@ async def cancel_goal(
     identity: IdentityDep,
     service: GoalServiceDep,
 ) -> Goal:
-    """`draft|active → cancelled`, terminal; a terminal goal is immutable."""
     ensure_can_manage_goals(identity)
     return await service.cancel_goal(identity, id, _now())
-
-
-# --- reviews -----------------------------------------------------------------
 
 
 @router.post(
@@ -191,7 +163,6 @@ async def create_review(
     identity: IdentityDep,
     service: ReviewServiceDep,
 ) -> Review:
-    """Start a `draft` review for an active employee other than the actor."""
     ensure_can_run_reviews(identity, payload.employee_id)
     return await service.create_review(identity, payload, _now())
 
@@ -209,8 +180,6 @@ async def list_reviews(
     status: ReviewStatus | None = Query(default=None),
     feedback_for_me: bool = Query(default=False),
 ) -> ReviewListPage:
-    """Reviews scoped to the actor's visibility; `feedback_for_me` is the
-    nominated-provider worklist."""
     return await service.list_reviews(
         identity,
         employee_id=employee_id,
@@ -230,7 +199,6 @@ async def get_review(
     identity: IdentityDep,
     service: ReviewServiceDep,
 ) -> Review:
-    """Review detail through the visibility matrix (subject: completed only)."""
     return await service.get_review(identity, id)
 
 
@@ -245,7 +213,6 @@ async def update_review(
     identity: IdentityDep,
     service: ReviewServiceDep,
 ) -> Review:
-    """Edit a `draft` review and/or its nomination set."""
     ensure_can_run_reviews(identity)
     return await service.update_review(identity, id, payload, _now())
 
@@ -260,7 +227,6 @@ async def complete_review(
     identity: IdentityDep,
     service: ReviewServiceDep,
 ) -> Review:
-    """`draft → completed`; a missing rating is `409 review_incomplete`."""
     ensure_can_run_reviews(identity)
     return await service.complete_review(identity, id, _now())
 
@@ -275,7 +241,6 @@ async def cancel_review(
     identity: IdentityDep,
     service: ReviewServiceDep,
 ) -> Review:
-    """`draft → cancelled`, terminal."""
     ensure_can_run_reviews(identity)
     return await service.cancel_review(identity, id, _now())
 
@@ -292,7 +257,6 @@ async def submit_review_feedback(
     identity: IdentityDep,
     service: ReviewServiceDep,
 ) -> ReviewFeedback:
-    """A nominated provider files their one comment on a draft review."""
     return await service.submit_feedback(identity, id, payload, _now())
 
 
@@ -306,11 +270,7 @@ async def list_review_feedback(
     identity: IdentityDep,
     service: ReviewServiceDep,
 ) -> ReviewFeedbackList:
-    """Feedback on the review: all for author/HR, the caller's own for a peer."""
     return await service.list_review_feedback(identity, id)
-
-
-# --- skills ------------------------------------------------------------------
 
 
 @router.post(
@@ -324,7 +284,6 @@ async def create_skill(
     identity: IdentityDep,
     service: SkillServiceDep,
 ) -> Skill:
-    """Add a catalog skill; a duplicate name (archived included) is `409`."""
     ensure_can_manage_skills(identity)
     return await service.create_skill(identity, payload, _now())
 
@@ -341,7 +300,6 @@ async def list_skills(
     q: str | None = Query(default=None),
     include_archived: bool = Query(default=False),
 ) -> SkillListPage:
-    """The tenant catalog; archived rows only with `include_archived=true`."""
     return await service.list_skills(
         identity,
         q=q,
@@ -361,7 +319,6 @@ async def update_skill(
     identity: IdentityDep,
     service: SkillServiceDep,
 ) -> Skill:
-    """Rename/re-describe a catalog skill; a duplicate name is `409`."""
     ensure_can_manage_skills(identity)
     return await service.update_skill(identity, id, payload, _now())
 
@@ -376,7 +333,6 @@ async def archive_skill(
     identity: IdentityDep,
     service: SkillServiceDep,
 ) -> Skill:
-    """Soft delete; repeat archive is a `200` no-op without an audit entry."""
     ensure_can_manage_skills(identity)
     return await service.archive_skill(identity, id, _now())
 
@@ -391,7 +347,6 @@ async def restore_skill(
     identity: IdentityDep,
     service: SkillServiceDep,
 ) -> Skill:
-    """Clear `archived_at`; repeat restore is a `200` no-op without audit."""
     ensure_can_manage_skills(identity)
     return await service.restore_skill(identity, id, _now())
 
@@ -408,7 +363,6 @@ async def record_employee_skill(
     identity: IdentityDep,
     service: SkillServiceDep,
 ) -> EmployeeSkill:
-    """Attach an active catalog skill to an employee."""
     ensure_can_record_skills(identity)
     return await service.record_employee_skill(identity, employee_id, payload, _now())
 
@@ -423,7 +377,6 @@ async def list_employee_skills(
     identity: IdentityDep,
     service: SkillServiceDep,
 ) -> EmployeeSkillList:
-    """The employee's skill rows, scoped own/team/tenant."""
     return await service.list_employee_skills(identity, employee_id)
 
 
@@ -439,7 +392,6 @@ async def update_employee_skill(
     identity: IdentityDep,
     service: SkillServiceDep,
 ) -> EmployeeSkill:
-    """Replace proficiency/note in place; archived skills stay editable."""
     ensure_can_record_skills(identity)
     return await service.update_employee_skill(
         identity, employee_id, skill_id, payload, _now()
@@ -457,6 +409,5 @@ async def remove_employee_skill(
     identity: IdentityDep,
     service: SkillServiceDep,
 ) -> None:
-    """Delete the employee's skill row; audited, never evented."""
     ensure_can_record_skills(identity)
     await service.remove_employee_skill(identity, employee_id, skill_id, _now())

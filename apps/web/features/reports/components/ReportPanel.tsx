@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * One report's panel — loading, error, empty and success states around the
- * chart + table pair. The panel is presentational; the workspace owns filters
- * and the query state. Empty and error states are the designed surface, not a
- * fallback (workpulse-ui §7).
- */
-
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo } from "react";
 import {
@@ -106,8 +99,6 @@ export function ReportPanel({ state }: { state: ReportState }) {
   const units = useTranslations("reports.units");
   const locale = useLocale();
   const { kind, report } = state;
-  // The pivot sorts and groups every row; recomputing it on each render (for
-  // example when the tab list re-renders) is wasted work on large reports.
   const normalized = useMemo(
     () =>
       report === null

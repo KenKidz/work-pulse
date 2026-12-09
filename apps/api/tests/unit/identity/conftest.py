@@ -1,5 +1,3 @@
-"""Shared fixtures: AuthService/UserService wired to in-memory fakes (no DB)."""
-
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -23,7 +21,7 @@ TENANT_B = UUID("00000000-0000-4000-8000-00000000000b")
 ACTOR = UUID("00000000-0000-4000-8000-000000000002")
 NOW = datetime(2026, 9, 29, 12, 0, tzinfo=UTC)
 SESSION_TTL = timedelta(days=7)
-DEFAULT_PASSWORD = "correct horse battery"  # >= 10 chars (pinned minimum)
+DEFAULT_PASSWORD = "correct horse battery"
 
 
 def identity(tenant_id: UUID = TENANT_A, role: Role = Role.ADMIN) -> Identity:
@@ -32,7 +30,6 @@ def identity(tenant_id: UUID = TENANT_A, role: Role = Role.ADMIN) -> Identity:
 
 @pytest.fixture(scope="session")
 async def default_password_hash() -> str:
-    """One real argon2 hash for the whole session — hashing is CPU work."""
     return await hash_password(DEFAULT_PASSWORD)
 
 
@@ -88,7 +85,6 @@ async def seed_user(
     password_hash: str = PLACEHOLDER_HASH,
     user_id: UUID | None = None,
 ) -> User:
-    """Seed one credential row; callers that log in pass a real hash."""
     return await repo.add(
         tenant_id,
         user_id or uuid7(),

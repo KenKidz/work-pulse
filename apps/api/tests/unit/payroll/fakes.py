@@ -1,11 +1,3 @@
-"""In-memory fakes for the Payroll unit tests (no database, no broker).
-
-The payroll service is fully testable before the overtime feature exists
-(ADR 0018 decision 7): every repository and seam port has a deterministic
-in-memory implementation here. Fakes honor tenant scope, stable ordering and
-the state-guarded transition semantics so tests assert behavior, not SQL.
-"""
-
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -41,8 +33,6 @@ UPDATED_AT = datetime(2026, 10, 1, 0, 0, tzinfo=UTC)
 
 
 class FakePayrollRepository:
-    """Tenant-scoped in-memory implementation of `PayrollRepository`."""
-
     def __init__(self) -> None:
         self.configs: dict[UUID, PayrollConfig] = {}
         self.deductions: dict[tuple[UUID, UUID], PayrollDeduction] = {}
@@ -50,9 +40,7 @@ class FakePayrollRepository:
         self.runs: dict[tuple[UUID, UUID], PayrollRun] = {}
         self.bonuses: dict[tuple[UUID, UUID], PayrollBonus] = {}
         self.payslips: dict[tuple[UUID, UUID], Payslip] = {}
-        # Timesheet has no id/run on the wire; store it by its natural key.
         self.timesheets: dict[tuple[UUID, UUID, UUID], Timesheet] = {}
-        # The overtime handles each run consumed (finalize flip input).
         self.overtime_handles: dict[
             tuple[UUID, UUID, UUID], tuple[OvertimeHoursRow, ...]
         ] = {}
@@ -68,14 +56,11 @@ class FakePayrollRepository:
         hired_at: date = date(2020, 1, 1),
         terminated_at: date | None = None,
     ) -> None:
-        """Register an employee's employment window for the scope query."""
         self.employees.add((tenant_id, employee_id))
         self.employee_periods[(tenant_id, employee_id)] = (
             hired_at,
             terminated_at,
         )
-
-    # --- configuration ------------------------------------------------------
 
     async def get_config(self, tenant_id: UUID) -> PayrollConfig | None:
         return self.configs.get(tenant_id)
@@ -124,8 +109,6 @@ class FakePayrollRepository:
         updated = row.model_copy(update=changes)
         self.configs[tenant_id] = updated
         return updated
-
-    # --- deduction lines ----------------------------------------------------
 
     async def list_deductions(self, tenant_id: UUID) -> Sequence[PayrollDeduction]:
         rows = [
@@ -203,8 +186,6 @@ class FakePayrollRepository:
         self.deductions[key] = updated
         return updated
 
-    # --- salary records -----------------------------------------------------
-
     async def list_salaries(
         self,
         tenant_id: UUID,
@@ -271,8 +252,6 @@ class FakePayrollRepository:
 
     async def employee_exists(self, tenant_id: UUID, employee_id: UUID) -> bool:
         return (tenant_id, employee_id) in self.employees
-
-    # --- runs ---------------------------------------------------------------
 
     async def add_run(
         self,
@@ -430,8 +409,6 @@ class FakePayrollRepository:
         self.runs[key] = updated
         return updated
 
-    # --- bonuses and results ------------------------------------------------
-
     async def add_bonus(
         self,
         tenant_id: UUID,
@@ -474,8 +451,6 @@ class FakePayrollRepository:
             for (row_tenant, _), row in self.payslips.items()
             if row_tenant == tenant_id
         )
-
-    # --- calculation results ------------------------------------------------
 
     async def replace_run_results(
         self,
@@ -629,13 +604,10 @@ class FakePayrollRepository:
 
 
 class FakeOvertimeHoursPort:
-    """Deterministic overtime seam: verified rows plus the guarded flip."""
-
     def __init__(self, *, error: Exception | None = None) -> None:
         self.rows: dict[tuple[UUID, str], list[OvertimeHoursRow]] = {}
         self.included: set[UUID] = set()
         self.mark_calls: list[tuple[UUID, tuple[UUID, ...], UUID]] = []
-        # Failure injection: `verified_hours` raises, or the flip stops short.
         self.error = error
         self.flip_limit: int | None = None
 
@@ -686,8 +658,6 @@ class FakeOvertimeHoursPort:
 
 
 class FakeAttendanceHoursPort:
-    """Settable attendance facts; every requested employee gets a default 0."""
-
     def __init__(self) -> None:
         self.worked: dict[tuple[UUID, str, UUID], Decimal] = {}
         self.days: dict[tuple[UUID, str, UUID], int] = {}
@@ -718,8 +688,6 @@ class FakeAttendanceHoursPort:
 
 
 class FakeLeaveDaysPort:
-    """Settable approved-leave coverage; zero by default."""
-
     def __init__(self) -> None:
         self.days: dict[tuple[UUID, str, UUID], int] = {}
 

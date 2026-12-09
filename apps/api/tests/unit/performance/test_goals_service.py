@@ -1,16 +1,3 @@
-"""Unit tests for `GoalService` — the pinned goal rules (T5).
-
-Every call passes an explicit `NOW`; the service never reads the wall clock
-(`.ai/testing.md`: no wall-time assertions). The fake repository enforces the
-same tenant scope, list filters and conditional-transition guards as the
-Postgres adapter, so these tests exercise business logic, not I/O.
-
-Covered here (`.ai/features/performance.md` → T5, acceptance criteria 1–2):
-the lifecycle, every pinned failure code, role/scope checks, tenant isolation,
-the lost-race backstops, and the audit/event split (progress emits no event but
-is audited, PII never carries values).
-"""
-
 import json
 from datetime import date
 from uuid import UUID
@@ -90,9 +77,6 @@ async def _create(
     )
 
 
-# --- create ------------------------------------------------------------------
-
-
 async def test_create_defaults_to_own_employee_with_event_and_audit(
     service: GoalService,
     repo: FakePerformanceRepo,
@@ -140,8 +124,8 @@ async def test_create_defaults_to_own_employee_with_event_and_audit(
     assert entry.changes["status"] == {"old": None, "new": "draft"}
     assert entry.changes["progress_pct"] == {"old": None, "new": 25}
     assert entry.changes["due_date"] == {"old": None, "new": "2026-11-01"}
-    assert entry.changes["title"] == "changed"  # PII: marker only
-    assert entry.changes["description"] == "changed"  # PII: marker only
+    assert entry.changes["title"] == "changed"
+    assert entry.changes["description"] == "changed"
     encoded = json.dumps(entry.changes)
     assert PII_TITLE not in encoded
     assert PII_DESCRIPTION not in encoded
@@ -230,9 +214,6 @@ async def test_finance_cannot_manage_goals(
         await service.create_goal(
             identity(role=Role.FINANCE), GoalCreate(title="Finance goal"), NOW
         )
-
-
-# --- lifecycle ---------------------------------------------------------------
 
 
 async def test_activate_moves_draft_to_active_with_event_and_audit(
@@ -364,7 +345,6 @@ async def test_progress_update_is_audit_only(
 
     assert updated.progress_pct == 60
     assert updated.title == "Renamed goal"
-    # Progress is a field update, not a transition: no event.
     assert len(outbox.envelopes) == envelopes_after_transitions
     assert len(audit.entries) == entries_after_transitions + 1
     [entry] = audit.entries[entries_after_transitions:]
@@ -422,13 +402,9 @@ async def test_lost_transition_races_map_to_the_pinned_errors(
         await service.update_goal(caller, goal.id, GoalUpdate(progress_pct=10), NOW)
 
 
-# --- visibility and tenant isolation ----------------------------------------
-
-
 async def _seed_visible_world(
     service: GoalService, repo: FakePerformanceRepo
 ) -> dict[str, Goal]:
-    """Four active employees, one goal each (created by HR)."""
     for employee_id, manager_id in (
         (EMPLOYEE, None),
         (MANAGER, None),
@@ -526,7 +502,6 @@ async def test_detail_is_scope_checked_and_tenant_isolated(
     with pytest.raises(GoalNotFoundError):
         await service.get_goal(manager, peer_goal.id)
 
-    # Tenant B sees neither the row nor the employee behind it.
     tenant_b = identity(tenant_id=TENANT_B, role=Role.HR, employee_id=None)
     with pytest.raises(GoalNotFoundError):
         await service.get_goal(tenant_b, own_goal.id)

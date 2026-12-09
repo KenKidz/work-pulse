@@ -1,16 +1,3 @@
-"""T6 integration — persisted outbox envelopes match the event contracts.
-
-Drives all 7 catalogued transitions through the HTTP API, then validates every
-**persisted** `payload` with `jsonschema.Draft202012Validator` against
-`contracts/events/common/event-envelope.v1.json` and its type's `v1` payload
-schema, and reruns the PII-key sweep on the stored payloads (AC6). The
-port-rejects-a-non-envelope failure case lives in `tests/unit/outbox/`.
-
-This reads persisted rows through the session, which is why it sits in
-`tests/integration/` and not `tests/contract/` (the planned deviation from the
-feature spec's Surfaces table).
-"""
-
 import json
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -39,7 +26,7 @@ from tests.integration.conftest import (
 REPO_ROOT = Path(__file__).resolve().parents[4]
 SCHEMAS_DIR = REPO_ROOT / "contracts" / "events"
 ENVELOPE_PATH = SCHEMAS_DIR / "common" / "event-envelope.v1.json"
-CLOCK = datetime(2026, 9, 24, 11, 0, tzinfo=UTC)  # the late case's edge clock
+CLOCK = datetime(2026, 9, 24, 11, 0, tzinfo=UTC)
 SHIFT_PAYLOAD = {
     "name": "Always past",
     "start_time": "00:00",
@@ -47,7 +34,6 @@ SHIFT_PAYLOAD = {
     "grace_minutes": 0,
 }
 
-# The sweep's committed order — one row per emitted envelope.
 EXPECTED_TYPES = [
     "employee.created",
     "employee.updated",
@@ -61,8 +47,6 @@ EXPECTED_TYPES = [
 
 _PII_KEY_MARKERS = ("name", "email", "phone", "salary", "reason", "note")
 
-# `event_type` domain → `contracts/events/` directory (the employees domain's
-# events live under the plural directory).
 _SCHEMA_DIRECTORIES = {
     "employee": "employees",
     "attendance": "attendance",
@@ -78,14 +62,12 @@ def _load(path: Path) -> dict[str, Any]:
 
 
 def _schema_for(event_type: str) -> Path:
-    """`employee.updated` → `employees/employee-updated.v1.json` (and peers)."""
     domain, name = event_type.split(".", 1)
     directory = _SCHEMA_DIRECTORIES[domain]
     return SCHEMAS_DIR / directory / f"{domain}-{name.replace('_', '-')}.v1.json"
 
 
 def _pii_keys(obj: Any) -> list[str]:
-    """Return keys in the payload tree whose names look PII-shaped."""
     found: list[str] = []
     if isinstance(obj, dict):
         for key, value in obj.items():
@@ -127,7 +109,6 @@ async def test_persisted_envelopes_validate_against_their_contracts(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """AC6 — every stored payload conforms to the v1 envelope + payload schema."""
     async with client_factory() as client:
         refs_a = await create_org_refs(client)
         refs_b = await create_org_refs(client, suffix="-B")
@@ -169,8 +150,6 @@ async def test_persisted_envelopes_validate_against_their_contracts(
             )
         ).status_code == 200
 
-        # Pin the edge clock past a 00:00 + 0-grace shift: the second check-in
-        # of the day is late and emits its second envelope.
         monkeypatch.setattr(attendance_api, "_now", lambda: CLOCK)
         assert (
             await client.post("/api/v1/shifts", json=SHIFT_PAYLOAD)
@@ -187,12 +166,8 @@ async def test_persisted_envelopes_validate_against_their_contracts(
 
     envelope_validator = Draft202012Validator(_load(ENVELOPE_PATH))
     for row in rows:
-        # The stored envelope as a whole, then the typed payload against its
-        # own v1 schema (the mapping mirrors `tests/contract/` helpers).
         envelope_validator.validate(row.payload)
         Draft202012Validator(_load(_schema_for(row.event_type))).validate(
             row.payload["data"]
         )
-        # Persisted payloads carry no PII-shaped keys — same sweep as the
-        # builder-level contract tests (`.ai/security.md`).
         assert _pii_keys(row.payload) == [], f"PII-shaped key in {row.event_type}"

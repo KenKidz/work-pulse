@@ -1,13 +1,3 @@
-"""In-memory fakes for the Attendance domain unit tests.
-
-No I/O anywhere (`.ai/testing.md` — these tests pass with `postgres-test`
-stopped). Fakes honor tenant scope, the pinned filters and deterministic
-timestamps, and mirror the DB backstops: a second open record per employee
-raises `AttendanceAlreadyCheckedInError`, a second shift on the same scope
-raises `ShiftScopeTakenError` — the same domain errors the Postgres adapters
-map from `IntegrityError`.
-"""
-
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, time
 from typing import Any
@@ -29,11 +19,7 @@ class FakeAttendanceRepo:
     def __init__(self) -> None:
         self.records: dict[tuple[UUID, UUID], AttendanceRecord] = {}
         self.employees: dict[tuple[UUID, UUID], EmployeeContext] = {}
-        # Persisted lateness minutes (the OLTP column has no wire twin on the
-        # record schema): (tenant, record) → minutes. Check-out leaves it.
         self.minutes_late: dict[tuple[UUID, UUID], int | None] = {}
-        # Approved-leave coverage: (tenant, employee, workday) triples. The
-        # real adapter joins `leave_requests`; the fake stores resolved days.
         self.leave_days: set[tuple[UUID, UUID, date]] = set()
 
     def _tenant_records(self, tenant_id: UUID) -> list[AttendanceRecord]:
@@ -106,7 +92,6 @@ class FakeAttendanceRepo:
         minutes_late: int | None = None,
     ) -> AttendanceRecord:
         if await self.open_for_employee(tenant_id, employee_id) is not None:
-            # Partial unique index backstop: at most one open record.
             raise AttendanceAlreadyCheckedInError()
         record = AttendanceRecord(
             id=record_id,
@@ -138,7 +123,7 @@ class FakeAttendanceRepo:
     ) -> AttendanceRecord | None:
         record = self.records.get((tenant_id, record_id))
         if record is None or record.checked_out_at is not None:
-            return None  # already closed — never overwrite
+            return None
         closed = record.model_copy(
             update={
                 "checked_out_at": checked_out_at,
@@ -191,7 +176,6 @@ class FakeShiftRepo:
         rows = [
             row for (row_tenant, _), row in self.rows.items() if row_tenant == tenant_id
         ]
-        # Pinned order: tenant default (null scope) last, then name.
         rows.sort(
             key=lambda row: (
                 row.location_id is None,
@@ -229,7 +213,7 @@ class FakeShiftRepo:
         location_id: UUID | None,
     ) -> Shift:
         if await self.scope_taken(tenant_id, location_id):
-            raise ShiftScopeTakenError()  # partial unique index backstop
+            raise ShiftScopeTakenError()
         row = Shift(
             id=shift_id,
             tenant_id=tenant_id,

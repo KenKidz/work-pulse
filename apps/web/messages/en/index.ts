@@ -1,8 +1,3 @@
-/**
- * English catalog — the source of truth for the message shape. Every surface
- * owns one file; the index is the only place they are merged.
- */
-
 import attendance from "./attendance.json";
 import auth from "./auth.json";
 import common from "./common.json";

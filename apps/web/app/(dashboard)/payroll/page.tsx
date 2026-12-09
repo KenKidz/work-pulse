@@ -14,10 +14,7 @@ export default async function PayrollPage() {
 
   return (
     <section className="space-y-6">
-      <PageHeader
-        title={t("page.payrollTitle")}
-        description={t("page.payrollDescription")}
-      />
+      <PageHeader title={t("page.payrollTitle")} description={t("page.payrollDescription")} />
       <PayrollWorkspace />
     </section>
   );

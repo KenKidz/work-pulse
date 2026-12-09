@@ -1,13 +1,6 @@
 "use client";
 
-/**
- * Employee display names for payroll rows. The wire carries identifiers only;
- * the employee list is readable by HR, managers and admins, never Finance.
- * The query is gated by role so a Finance session does not fire a request it
- * knows will be refused — the format helper falls back to the id tail.
- */
-
-import { useListEmployees } from "@workpulse/api-client";
+import { useListEmployees } from "@workpulse/api-client/employees";
 
 import { useAuth } from "@/features/auth/components/AuthGate";
 

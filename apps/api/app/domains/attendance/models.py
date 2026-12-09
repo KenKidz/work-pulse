@@ -1,16 +1,3 @@
-"""SQLAlchemy models for the Attendance domain.
-
-`shifts` is minimal shift reference data (Decision #1): one shift per scope per
-tenant — at most one per location, plus at most one tenant default
-(`location_id IS NULL`) — enforced by partial unique indexes (the
-`shift_scope_taken` backstop). `attendance_records` appends a row per check-in
-and closes it at check-out; at most one OPEN record per employee is guaranteed
-by a partial unique index (the concurrent double check-in backstop). `late` is
-set once at check-in and never cleared; `duration_minutes` is `null` until
-check-out, then floor whole minutes. Notes are free text treated like PII and
-are never logged or emitted in events (`.ai/security.md`).
-"""
-
 from datetime import date, datetime, time
 from uuid import UUID
 
@@ -35,7 +22,6 @@ from app.infrastructure.postgres.base import Base
 class Shift(Base):
     __tablename__ = "shifts"
     __table_args__ = (
-        # At most one shift per location scope …
         Index(
             "uq_shifts_tenant_location",
             "tenant_id",
@@ -43,7 +29,6 @@ class Shift(Base):
             unique=True,
             postgresql_where=text("location_id IS NOT NULL"),
         ),
-        # … and at most one tenant-default shift (the null scope).
         Index(
             "uq_shifts_tenant_default",
             "tenant_id",
@@ -75,9 +60,6 @@ class Shift(Base):
 class AttendanceRecord(Base):
     __tablename__ = "attendance_records"
     __table_args__ = (
-        # At most one open record per employee — the DB backstop behind the
-        # check-in pre-check and the concurrent two-tab race
-        # (`attendance_already_checked_in`).
         Index(
             "uq_attendance_records_open_per_employee",
             "tenant_id",
@@ -108,9 +90,6 @@ class AttendanceRecord(Base):
     )
     work_mode: Mapped[str] = mapped_column(String(20), nullable=False)
     late: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    # Check-in lateness minutes (rule 5): the CDC projection's source. Null
-    # when not late or when the row predates migration 0020; check-out never
-    # rewrites it.
     minutes_late: Mapped[int | None] = mapped_column(Integer, nullable=True)
     shift_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("shifts.id"), nullable=True

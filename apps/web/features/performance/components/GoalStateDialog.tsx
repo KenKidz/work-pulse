@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * Goal lifecycle confirmation. Every transition is a deliberate action:
- * activating starts progress tracking, completing and cancelling are terminal.
- * The server's pinned `409` (`goal_not_draft` / `goal_not_active`) renders in
- * place, so a stale row keeps the dialog open with the mapped sentence. Client
- * leaf.
- */
-
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";

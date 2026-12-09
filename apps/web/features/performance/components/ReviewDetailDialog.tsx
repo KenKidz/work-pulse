@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Read-only review detail: the completed review the subject sees (rating,
- * period, strengths, improvements) and the author/HR view of the same record.
- * Feedback is appended only when the viewer has standing and is not the
- * subject — the subject's surface never mounts the feedback panel. Client leaf.
- */
-
 import { useLocale, useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
@@ -28,7 +21,6 @@ type ReviewDetailDialogProps = {
   onOpenChange: (open: boolean) => void;
   review: Review;
   employeeName: string;
-  /** Author/HR standing on a review the caller is not the subject of. */
   showFeedback: boolean;
 };
 

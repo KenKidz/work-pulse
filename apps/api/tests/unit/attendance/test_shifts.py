@@ -1,5 +1,3 @@
-"""Unit tests for `ShiftService` — scope uniqueness, windows, references, audit."""
-
 from datetime import UTC, datetime, time
 from uuid import UUID
 
@@ -55,7 +53,7 @@ async def test_create_shift_records_scope_and_audit(
     assert shift.start_time == time(9, 0)
     assert shift.end_time == time(18, 0)
     assert shift.grace_minutes == 10
-    assert shift.location_id is None  # the tenant default
+    assert shift.location_id is None
 
     entry = audit.entries[0]
     assert entry.action == "shift.created"
@@ -93,8 +91,8 @@ async def test_shift_scope_is_unique_per_location_and_for_the_default(
     location_repo: FakeLocationRepo,
 ) -> None:
     await seed_location(location_repo)
-    await seed_shift(shift_repo, location_id=LOCATION)  # location scope taken
-    await seed_shift(shift_repo)  # tenant default taken
+    await seed_shift(shift_repo, location_id=LOCATION)
+    await seed_shift(shift_repo)
 
     with pytest.raises(ShiftScopeTakenError) as exc:
         await shift_service.create(
@@ -109,12 +107,12 @@ async def test_shift_scope_is_unique_per_location_and_for_the_default(
 async def test_create_shift_requires_a_location_in_the_tenant(
     shift_service: ShiftService, location_repo: FakeLocationRepo
 ) -> None:
-    with pytest.raises(LocationNotFoundError) as exc:  # unknown id
+    with pytest.raises(LocationNotFoundError) as exc:
         await shift_service.create(identity(), shift_create(location_id=LOCATION), NOW)
     assert exc.value.code == "location_not_found"
     assert exc.value.status_code == 404
 
-    await seed_location(location_repo, tenant_id=TENANT_B)  # exists, other tenant
+    await seed_location(location_repo, tenant_id=TENANT_B)
     with pytest.raises(LocationNotFoundError):
         await shift_service.create(identity(), shift_create(location_id=LOCATION), NOW)
 
@@ -132,7 +130,7 @@ async def test_archived_location_is_still_referenceable(
         identity(), shift_create(location_id=LOCATION), NOW
     )
 
-    assert shift.location_id == LOCATION  # T1: archived locations stay valid
+    assert shift.location_id == LOCATION
 
 
 async def test_location_scope_and_tenant_default_coexist(
@@ -158,7 +156,7 @@ async def test_scope_uniqueness_is_tenant_scoped(
 async def test_update_validates_the_merged_window(
     shift_service: ShiftService, shift_repo: FakeShiftRepo
 ) -> None:
-    shift = await seed_shift(shift_repo)  # 09:00–18:00
+    shift = await seed_shift(shift_repo)
 
     with pytest.raises(ShiftTimeInvalidError):
         await shift_service.update(
@@ -174,7 +172,7 @@ async def test_update_to_a_taken_scope_is_a_conflict(
     shift_service: ShiftService, shift_repo: FakeShiftRepo
 ) -> None:
     scoped = await seed_shift(shift_repo, location_id=LOCATION)
-    await seed_shift(shift_repo)  # tenant default
+    await seed_shift(shift_repo)
 
     with pytest.raises(ShiftScopeTakenError):
         await shift_service.update(
@@ -185,7 +183,7 @@ async def test_update_to_a_taken_scope_is_a_conflict(
 async def test_update_shift_requires_a_location_in_the_tenant(
     shift_service: ShiftService, shift_repo: FakeShiftRepo
 ) -> None:
-    shift = await seed_shift(shift_repo)  # tenant default
+    shift = await seed_shift(shift_repo)
 
     with pytest.raises(LocationNotFoundError) as exc:
         await shift_service.update(
@@ -212,7 +210,7 @@ async def test_update_audits_old_and_new_values(
     shift_repo: FakeShiftRepo,
     audit: RecordingAuditWriter,
 ) -> None:
-    shift = await seed_shift(shift_repo)  # name "Day", grace 10
+    shift = await seed_shift(shift_repo)
     audit.entries.clear()
 
     updated = await shift_service.update(
@@ -259,7 +257,7 @@ async def test_list_orders_location_scopes_before_the_tenant_default(
     shift_service: ShiftService, shift_repo: FakeShiftRepo
 ) -> None:
     await seed_shift(shift_repo, name="Zulu", location_id=LOCATION)
-    await seed_shift(shift_repo, name="Alpha")  # tenant default
+    await seed_shift(shift_repo, name="Alpha")
 
     shifts = await shift_service.list(identity())
 
@@ -295,7 +293,7 @@ async def test_update_with_identical_values_is_a_noop(
     shift_repo: FakeShiftRepo,
     audit: RecordingAuditWriter,
 ) -> None:
-    shift = await seed_shift(shift_repo)  # name "Day", grace 10
+    shift = await seed_shift(shift_repo)
     audit.entries.clear()
 
     result = await shift_service.update(

@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Tenant payroll configuration — one currency, standard monthly hours and the
- * overtime multiplier. Finance/Admin/Super Admin edit; HR sees the same values
- * read-only. The helper sentence spells out the formula so the simulation is
- * inspectable (ADR 0003), not a black box. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";

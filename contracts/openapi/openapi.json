@@ -11,7 +11,6 @@
           "meta"
         ],
         "summary": "Healthz",
-        "description": "Liveness probe. Must not depend on external services.",
         "operationId": "healthz_healthz_get",
         "responses": {
           "200": {
@@ -37,7 +36,6 @@
           "meta"
         ],
         "summary": "Readyz",
-        "description": "Readiness probe: PostgreSQL reachable within `READYZ_TIMEOUT_SECONDS`.",
         "operationId": "readyz_readyz_get",
         "responses": {
           "200": {
@@ -63,7 +61,6 @@
           "auth"
         ],
         "summary": "Login",
-        "description": "Email + password \u2192 `200 User` + the `wp_session` cookie.\n\nUnknown email, wrong password and a deactivated account are one failure\npath (`401 invalid_credentials`, byte-identical bodies \u2014 no enumeration).",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -105,7 +102,6 @@
           "auth"
         ],
         "summary": "Logout",
-        "description": "Delete the session row and clear the cookie; idempotent (204) alone.",
         "operationId": "logout",
         "parameters": [
           {
@@ -148,7 +144,6 @@
           "auth"
         ],
         "summary": "Get Me",
-        "description": "The authenticated user \u2014 the session resolves exactly as elsewhere.",
         "operationId": "getCurrentUser",
         "parameters": [
           {
@@ -198,7 +193,6 @@
           "auth"
         ],
         "summary": "Change Password",
-        "description": "Change own password (current password required) \u2014 revokes all sessions.",
         "operationId": "changePassword",
         "parameters": [
           {
@@ -251,7 +245,6 @@
           "users"
         ],
         "summary": "List Users",
-        "description": "Tenant-scoped users; default order `email` ascending (pinned).",
         "operationId": "listUsers",
         "parameters": [
           {
@@ -368,7 +361,6 @@
           "users"
         ],
         "summary": "Create User",
-        "description": "Admin-provisioned account; the optional employee link must be unlinked.",
         "operationId": "createUser",
         "parameters": [
           {
@@ -428,7 +420,6 @@
           "users"
         ],
         "summary": "Get User",
-        "description": "Cross-tenant ids answer exactly like missing ones (`404 user_not_found`).",
         "operationId": "getUser",
         "parameters": [
           {
@@ -486,7 +477,6 @@
           "users"
         ],
         "summary": "Update User",
-        "description": "PATCH semantics (pinned): absent = unchanged, `employee_id: null` unlinks.\n\n`active` is never in PATCH \u2014 use the explicit activate/deactivate routes.",
         "operationId": "updateUser",
         "parameters": [
           {
@@ -556,7 +546,6 @@
           "users"
         ],
         "summary": "Activate User",
-        "description": "Restore access (idempotent `200` no-op when already active).",
         "operationId": "activateUser",
         "parameters": [
           {
@@ -616,7 +605,6 @@
           "users"
         ],
         "summary": "Deactivate User",
-        "description": "Revoke access (`409 last_admin` when it would strand the tenant).",
         "operationId": "deactivateUser",
         "parameters": [
           {
@@ -676,7 +664,6 @@
           "users"
         ],
         "summary": "Reset User Password",
-        "description": "Admin reset (no current password) \u2014 revokes every session of the user.",
         "operationId": "resetUserPassword",
         "parameters": [
           {
@@ -2601,7 +2588,6 @@
           "documents"
         ],
         "summary": "Create Document Upload",
-        "description": "Step 1: validate the claim and return a presigned POST for staging.",
         "operationId": "createDocumentUpload",
         "parameters": [
           {
@@ -2671,7 +2657,6 @@
           "documents"
         ],
         "summary": "Create Document",
-        "description": "Step 3: confirm the staged object \u2192 metadata row, audit and event.",
         "operationId": "createDocument",
         "parameters": [
           {
@@ -2739,7 +2724,6 @@
           "documents"
         ],
         "summary": "List Documents",
-        "description": "Paged live documents, visibility-scoped first, then category-filtered.",
         "operationId": "listDocuments",
         "parameters": [
           {
@@ -2835,7 +2819,6 @@
           "documents"
         ],
         "summary": "Get Document",
-        "description": "One live document; unknown, deleted and cross-tenant ids are `404`.",
         "operationId": "getDocument",
         "parameters": [
           {
@@ -2903,7 +2886,6 @@
           "documents"
         ],
         "summary": "Update Document",
-        "description": "Edit `title`/`category`/`expiry_date`; audited, never evented.",
         "operationId": "updateDocument",
         "parameters": [
           {
@@ -2981,7 +2963,6 @@
           "documents"
         ],
         "summary": "Delete Document",
-        "description": "Soft-delete the row and purge the object; a second delete is `404`.",
         "operationId": "deleteDocument",
         "parameters": [
           {
@@ -3044,7 +3025,6 @@
           "documents"
         ],
         "summary": "Download Document",
-        "description": "Mint a fresh short-lived presigned GET for every authorized call.",
         "operationId": "downloadDocument",
         "parameters": [
           {
@@ -3114,7 +3094,6 @@
           "attendance"
         ],
         "summary": "Check In",
-        "description": "Open a record for the actor \u2014 self-only, server time only (Decision #3).",
         "operationId": "checkIn",
         "parameters": [
           {
@@ -3174,7 +3153,6 @@
           "attendance"
         ],
         "summary": "Check Out",
-        "description": "Close the actor's open record; the workday is never recomputed.",
         "operationId": "checkOut",
         "parameters": [
           {
@@ -3244,7 +3222,6 @@
           "attendance"
         ],
         "summary": "List Attendance Records",
-        "description": "Filtered records, scoped to the actor's visibility (T1 role matrix).",
         "operationId": "listAttendanceRecords",
         "parameters": [
           {
@@ -3381,7 +3358,6 @@
           "attendance"
         ],
         "summary": "Get Attendance Board",
-        "description": "Live workforce board for one date (default: the server's UTC date).",
         "operationId": "getAttendanceBoard",
         "parameters": [
           {
@@ -3448,7 +3424,6 @@
           "shifts"
         ],
         "summary": "List Shifts",
-        "description": "Bare unpaged array, ordered `location_id` nulls-last then `name` (T1).",
         "operationId": "listShifts",
         "parameters": [
           {
@@ -3628,7 +3603,6 @@
           "leave"
         ],
         "summary": "Create Leave Request",
-        "description": "Submit a request for the actor's employee link \u2014 always `PENDING`.",
         "operationId": "createLeaveRequest",
         "parameters": [
           {
@@ -3686,7 +3660,6 @@
           "leave"
         ],
         "summary": "List Leave Requests",
-        "description": "Requests scoped to the actor's visibility (## Roles & access).",
         "operationId": "listLeaveRequests",
         "parameters": [
           {
@@ -3823,7 +3796,6 @@
           "leave"
         ],
         "summary": "Get Leave Request",
-        "description": "Request detail; unknown, cross-tenant and out-of-scope ids are `404`.",
         "operationId": "getLeaveRequest",
         "parameters": [
           {
@@ -3883,7 +3855,6 @@
           "leave"
         ],
         "summary": "Approve Leave Request",
-        "description": "Approve a pending request, deducting its balance in one transaction.",
         "operationId": "approveLeaveRequest",
         "parameters": [
           {
@@ -3953,7 +3924,6 @@
           "leave"
         ],
         "summary": "Reject Leave Request",
-        "description": "Reject a pending request \u2014 the balance is never touched.",
         "operationId": "rejectLeaveRequest",
         "parameters": [
           {
@@ -4023,7 +3993,6 @@
           "leave"
         ],
         "summary": "Withdraw Leave Request",
-        "description": "Withdraw the actor's own `PENDING` request \u2014 no balance to restore.",
         "operationId": "withdrawLeaveRequest",
         "parameters": [
           {
@@ -4083,7 +4052,6 @@
           "leave"
         ],
         "summary": "List Leave Types",
-        "description": "Seeded reference data, provisioned idempotently for the tenant.",
         "operationId": "listLeaveTypes",
         "parameters": [
           {
@@ -4137,7 +4105,6 @@
           "leave"
         ],
         "summary": "List Leave Balances",
-        "description": "Balances in the actor's visibility scope, optionally by year.",
         "operationId": "listLeaveBalances",
         "parameters": [
           {
@@ -4224,7 +4191,6 @@
           "overtime"
         ],
         "summary": "Create Overtime Request",
-        "description": "Submit a claim for the actor's employee link \u2014 always `requested`.",
         "operationId": "createOvertimeRequest",
         "parameters": [
           {
@@ -4282,7 +4248,6 @@
           "overtime"
         ],
         "summary": "List Overtime Requests",
-        "description": "Requests scoped to the actor's visibility (## Roles & access).",
         "operationId": "listOvertimeRequests",
         "parameters": [
           {
@@ -4419,7 +4384,6 @@
           "overtime"
         ],
         "summary": "Get Overtime Request",
-        "description": "Request detail; unknown, cross-tenant and out-of-scope ids are `404`.",
         "operationId": "getOvertimeRequest",
         "parameters": [
           {
@@ -4479,7 +4443,6 @@
           "overtime"
         ],
         "summary": "Approve Overtime Request",
-        "description": "Manager step: `requested \u2192 manager_approved`.",
         "operationId": "approveOvertimeRequest",
         "parameters": [
           {
@@ -4549,7 +4512,6 @@
           "overtime"
         ],
         "summary": "Verify Overtime Request",
-        "description": "HR step: `manager_approved \u2192 hr_verified`, hours unchanged.",
         "operationId": "verifyOvertimeRequest",
         "parameters": [
           {
@@ -4619,7 +4581,6 @@
           "overtime"
         ],
         "summary": "Reject Overtime Request",
-        "description": "Reject from any open state, recording the observed `rejected_from`.",
         "operationId": "rejectOvertimeRequest",
         "parameters": [
           {
@@ -4689,7 +4650,6 @@
           "overtime"
         ],
         "summary": "Withdraw Overtime Request",
-        "description": "Withdraw the actor's own open pre-verification request.",
         "operationId": "withdrawOvertimeRequest",
         "parameters": [
           {
@@ -4749,7 +4709,6 @@
           "performance"
         ],
         "summary": "Create Goal",
-        "description": "Create a goal in `draft` for the payload subject (default: self).",
         "operationId": "createGoal",
         "parameters": [
           {
@@ -4807,7 +4766,6 @@
           "performance"
         ],
         "summary": "List Goals",
-        "description": "Goals scoped to the actor's visibility (## Roles & access).",
         "operationId": "listGoals",
         "parameters": [
           {
@@ -4910,7 +4868,6 @@
           "performance"
         ],
         "summary": "Get Goal",
-        "description": "Goal detail; unknown, cross-tenant and out-of-scope ids are `404`.",
         "operationId": "getGoal",
         "parameters": [
           {
@@ -4968,7 +4925,6 @@
           "performance"
         ],
         "summary": "Update Goal",
-        "description": "Edit a `draft`/`active` goal; a terminal goal is `409 goal_terminal`.",
         "operationId": "updateGoal",
         "parameters": [
           {
@@ -5038,7 +4994,6 @@
           "performance"
         ],
         "summary": "Activate Goal",
-        "description": "`draft \u2192 active`; any other state is `409 goal_not_draft`.",
         "operationId": "activateGoal",
         "parameters": [
           {
@@ -5098,7 +5053,6 @@
           "performance"
         ],
         "summary": "Complete Goal",
-        "description": "`active \u2192 completed`; any other state is `409 goal_not_active`.",
         "operationId": "completeGoal",
         "parameters": [
           {
@@ -5158,7 +5112,6 @@
           "performance"
         ],
         "summary": "Cancel Goal",
-        "description": "`draft|active \u2192 cancelled`, terminal; a terminal goal is immutable.",
         "operationId": "cancelGoal",
         "parameters": [
           {
@@ -5218,7 +5171,6 @@
           "performance"
         ],
         "summary": "Create Review",
-        "description": "Start a `draft` review for an active employee other than the actor.",
         "operationId": "createReview",
         "parameters": [
           {
@@ -5276,7 +5228,6 @@
           "performance"
         ],
         "summary": "List Reviews",
-        "description": "Reviews scoped to the actor's visibility; `feedback_for_me` is the\nnominated-provider worklist.",
         "operationId": "listReviews",
         "parameters": [
           {
@@ -5389,7 +5340,6 @@
           "performance"
         ],
         "summary": "Get Review",
-        "description": "Review detail through the visibility matrix (subject: completed only).",
         "operationId": "getReview",
         "parameters": [
           {
@@ -5447,7 +5397,6 @@
           "performance"
         ],
         "summary": "Update Review",
-        "description": "Edit a `draft` review and/or its nomination set.",
         "operationId": "updateReview",
         "parameters": [
           {
@@ -5517,7 +5466,6 @@
           "performance"
         ],
         "summary": "Complete Review",
-        "description": "`draft \u2192 completed`; a missing rating is `409 review_incomplete`.",
         "operationId": "completeReview",
         "parameters": [
           {
@@ -5577,7 +5525,6 @@
           "performance"
         ],
         "summary": "Cancel Review",
-        "description": "`draft \u2192 cancelled`, terminal.",
         "operationId": "cancelReview",
         "parameters": [
           {
@@ -5637,7 +5584,6 @@
           "performance"
         ],
         "summary": "Submit Review Feedback",
-        "description": "A nominated provider files their one comment on a draft review.",
         "operationId": "submitReviewFeedback",
         "parameters": [
           {
@@ -5705,7 +5651,6 @@
           "performance"
         ],
         "summary": "List Review Feedback",
-        "description": "Feedback on the review: all for author/HR, the caller's own for a peer.",
         "operationId": "listReviewFeedback",
         "parameters": [
           {
@@ -5765,7 +5710,6 @@
           "performance"
         ],
         "summary": "Create Skill",
-        "description": "Add a catalog skill; a duplicate name (archived included) is `409`.",
         "operationId": "createSkill",
         "parameters": [
           {
@@ -5823,7 +5767,6 @@
           "performance"
         ],
         "summary": "List Skills",
-        "description": "The tenant catalog; archived rows only with `include_archived=true`.",
         "operationId": "listSkills",
         "parameters": [
           {
@@ -5919,7 +5862,6 @@
           "performance"
         ],
         "summary": "Update Skill",
-        "description": "Rename/re-describe a catalog skill; a duplicate name is `409`.",
         "operationId": "updateSkill",
         "parameters": [
           {
@@ -5989,7 +5931,6 @@
           "performance"
         ],
         "summary": "Archive Skill",
-        "description": "Soft delete; repeat archive is a `200` no-op without an audit entry.",
         "operationId": "archiveSkill",
         "parameters": [
           {
@@ -6049,7 +5990,6 @@
           "performance"
         ],
         "summary": "Restore Skill",
-        "description": "Clear `archived_at`; repeat restore is a `200` no-op without audit.",
         "operationId": "restoreSkill",
         "parameters": [
           {
@@ -6109,7 +6049,6 @@
           "performance"
         ],
         "summary": "Record Employee Skill",
-        "description": "Attach an active catalog skill to an employee.",
         "operationId": "recordEmployeeSkill",
         "parameters": [
           {
@@ -6177,7 +6116,6 @@
           "performance"
         ],
         "summary": "List Employee Skills",
-        "description": "The employee's skill rows, scoped own/team/tenant.",
         "operationId": "listEmployeeSkills",
         "parameters": [
           {
@@ -6237,7 +6175,6 @@
           "performance"
         ],
         "summary": "Update Employee Skill",
-        "description": "Replace proficiency/note in place; archived skills stay editable.",
         "operationId": "updateEmployeeSkill",
         "parameters": [
           {
@@ -6315,7 +6252,6 @@
           "performance"
         ],
         "summary": "Remove Employee Skill",
-        "description": "Delete the employee's skill row; audited, never evented.",
         "operationId": "removeEmployeeSkill",
         "parameters": [
           {
@@ -6378,7 +6314,6 @@
           "notifications"
         ],
         "summary": "List Notifications",
-        "description": "The caller's own inbox, newest first, with the stored message of record.",
         "operationId": "listNotifications",
         "parameters": [
           {
@@ -6448,7 +6383,6 @@
           "notifications"
         ],
         "summary": "Get Notification Unread Count",
-        "description": "The caller's unread total \u2014 the header badge's only input.",
         "operationId": "getNotificationUnreadCount",
         "parameters": [
           {
@@ -6498,7 +6432,6 @@
           "notifications"
         ],
         "summary": "Mark All Notifications Read",
-        "description": "Mark the caller's currently-unread rows; idempotent and never partial.",
         "operationId": "markAllNotificationsRead",
         "parameters": [
           {
@@ -6541,7 +6474,6 @@
           "notifications"
         ],
         "summary": "Mark Notification Read",
-        "description": "Mark one own notification read; a repeated call keeps the timestamp.",
         "operationId": "markNotificationRead",
         "parameters": [
           {
@@ -6594,7 +6526,6 @@
           "payroll"
         ],
         "summary": "Get Payroll Config",
-        "description": "The tenant's payroll config (defaults provisioned on first read).",
         "operationId": "getPayrollConfig",
         "parameters": [
           {
@@ -6642,7 +6573,6 @@
           "payroll"
         ],
         "summary": "Update Payroll Config",
-        "description": "Partial config update \u2014 Finance/Admin/Super Admin only.",
         "operationId": "updatePayrollConfig",
         "parameters": [
           {
@@ -6702,7 +6632,6 @@
           "payroll"
         ],
         "summary": "List Payroll Deductions",
-        "description": "All transparent tenant deduction rules, ordered by `code`.",
         "operationId": "listPayrollDeductions",
         "parameters": [
           {
@@ -6754,7 +6683,6 @@
           "payroll"
         ],
         "summary": "Create Payroll Deduction",
-        "description": "Add one deduction rule (code unique per tenant).",
         "operationId": "createPayrollDeduction",
         "parameters": [
           {
@@ -6814,7 +6742,6 @@
           "payroll"
         ],
         "summary": "Update Payroll Deduction",
-        "description": "Patch a rule; `code` is immutable.",
         "operationId": "updatePayrollDeduction",
         "parameters": [
           {
@@ -6884,7 +6811,6 @@
           "payroll"
         ],
         "summary": "List Salaries",
-        "description": "Paged append-only salary history, newest `effective_from` first.",
         "operationId": "listSalaries",
         "parameters": [
           {
@@ -6969,7 +6895,6 @@
           "payroll"
         ],
         "summary": "Create Salary",
-        "description": "Append a salary record; currency comes from tenant config.",
         "operationId": "createSalary",
         "parameters": [
           {
@@ -7029,7 +6954,6 @@
           "payroll"
         ],
         "summary": "Create Payroll Run",
-        "description": "Queue a run for a closed month (Finance/Admin/Super Admin).",
         "operationId": "createPayrollRun",
         "parameters": [
           {
@@ -7087,7 +7011,6 @@
           "payroll"
         ],
         "summary": "List Payroll Runs",
-        "description": "Paged run history, newest period first (HR+).",
         "operationId": "listPayrollRuns",
         "parameters": [
           {
@@ -7190,7 +7113,6 @@
           "payroll"
         ],
         "summary": "Recalculate Payroll Run",
-        "description": "Re-queue a calculated/failed run; finalized runs are immutable.",
         "operationId": "recalculatePayrollRun",
         "parameters": [
           {
@@ -7250,7 +7172,6 @@
           "payroll"
         ],
         "summary": "Finalize Payroll Run",
-        "description": "Issue payslips and flip counted overtime exactly once.",
         "operationId": "finalizePayrollRun",
         "parameters": [
           {
@@ -7310,7 +7231,6 @@
           "payroll"
         ],
         "summary": "Create Run Bonus",
-        "description": "Add a bonus for an employee in the calculated run.",
         "operationId": "createRunBonus",
         "parameters": [
           {
@@ -7380,7 +7300,6 @@
           "payroll"
         ],
         "summary": "Get Payroll Run",
-        "description": "One run and its PII-free summary.",
         "operationId": "getPayrollRun",
         "parameters": [
           {
@@ -7440,7 +7359,6 @@
           "payroll"
         ],
         "summary": "List Run Timesheets",
-        "description": "Informational worked/overtime/leave facts for the run's scope.",
         "operationId": "listRunTimesheets",
         "parameters": [
           {
@@ -7520,7 +7438,6 @@
           "payroll"
         ],
         "summary": "List Run Payslips",
-        "description": "Every payslip of one run (provisional, issued and superseded).",
         "operationId": "listRunPayslips",
         "parameters": [
           {
@@ -7600,7 +7517,6 @@
           "payroll"
         ],
         "summary": "List My Payslips",
-        "description": "The caller's own payslips, every role (issued + superseded).",
         "operationId": "listMyPayslips",
         "parameters": [
           {
@@ -7670,7 +7586,6 @@
           "payroll"
         ],
         "summary": "Get Payslip",
-        "description": "Own payslip, or any payslip for HR/Finance/Admin/Super Admin.",
         "operationId": "getPayslip",
         "parameters": [
           {
@@ -7730,7 +7645,6 @@
           "realtime"
         ],
         "summary": "Get Realtime Board",
-        "description": "The current workday's board \u2014 initial render and degraded mode.\n\nServes from PostgreSQL only (the bus is never touched): a Redis outage\ndegrades latency on the live stream, never this snapshot's correctness.",
         "operationId": "getRealtimeBoard",
         "parameters": [
           {
@@ -7780,7 +7694,6 @@
           "reports"
         ],
         "summary": "Get Overtime Report",
-        "description": "Verified overtime by bucket and dimensions (HR-verified hours only).",
         "operationId": "getOvertimeReport",
         "parameters": [
           {
@@ -7920,7 +7833,6 @@
           "reports"
         ],
         "summary": "Get Attendance Report",
-        "description": "Attendance, worked time and lateness by bucket and dimensions.",
         "operationId": "getAttendanceReport",
         "parameters": [
           {
@@ -8060,7 +7972,6 @@
           "reports"
         ],
         "summary": "Get Leave Report",
-        "description": "Approved leave by bucket and dimensions (`leave_type` allowed here).",
         "operationId": "getLeaveReport",
         "parameters": [
           {
@@ -8200,7 +8111,6 @@
           "reports"
         ],
         "summary": "Get Headcount Report",
-        "description": "Headcount at bucket end plus joiners/leavers for the bucket.",
         "operationId": "getHeadcountReport",
         "parameters": [
           {
@@ -8340,7 +8250,6 @@
           "recruitment"
         ],
         "summary": "Create Job",
-        "description": "Create a job in `draft`.",
         "operationId": "createJob",
         "parameters": [
           {
@@ -8398,7 +8307,6 @@
           "recruitment"
         ],
         "summary": "List Jobs",
-        "description": "Jobs scoped to the caller's visibility (## Roles & access).",
         "operationId": "listJobs",
         "parameters": [
           {
@@ -8517,7 +8425,6 @@
           "recruitment"
         ],
         "summary": "Get Job",
-        "description": "Job detail; unknown, cross-tenant and out-of-scope ids are `404`.",
         "operationId": "getJob",
         "parameters": [
           {
@@ -8575,7 +8482,6 @@
           "recruitment"
         ],
         "summary": "Update Job",
-        "description": "Edit a `draft`/`open` job (`409 job_not_open` when closed).",
         "operationId": "updateJob",
         "parameters": [
           {
@@ -8645,7 +8551,6 @@
           "recruitment"
         ],
         "summary": "Open Job",
-        "description": "Open a draft job: `draft \u2192 open` (`409 job_not_draft` otherwise).",
         "operationId": "openJob",
         "parameters": [
           {
@@ -8705,7 +8610,6 @@
           "recruitment"
         ],
         "summary": "Close Job",
-        "description": "Close an open job: `open \u2192 closed`, terminal.",
         "operationId": "closeJob",
         "parameters": [
           {
@@ -8765,7 +8669,6 @@
           "recruitment"
         ],
         "summary": "Create Candidate",
-        "description": "Add an application to an `open` job \u2014 always `applied`.",
         "operationId": "createCandidate",
         "parameters": [
           {
@@ -8835,7 +8738,6 @@
           "recruitment"
         ],
         "summary": "List Candidates",
-        "description": "Candidates scoped to the caller's visibility (## Roles & access).",
         "operationId": "listCandidates",
         "parameters": [
           {
@@ -8954,7 +8856,6 @@
           "recruitment"
         ],
         "summary": "Get Candidate",
-        "description": "Candidate detail; unknown, cross-tenant and out-of-scope ids are `404`.",
         "operationId": "getCandidate",
         "parameters": [
           {
@@ -9012,7 +8913,6 @@
           "recruitment"
         ],
         "summary": "Update Candidate",
-        "description": "Edit contact fields; the job-scoped email uniqueness guard applies.",
         "operationId": "updateCandidate",
         "parameters": [
           {
@@ -9082,7 +8982,6 @@
           "recruitment"
         ],
         "summary": "Advance Candidate",
-        "description": "Step exactly one stage forward (`409 candidate_stage_conflict`).",
         "operationId": "advanceCandidate",
         "parameters": [
           {
@@ -9142,7 +9041,6 @@
           "recruitment"
         ],
         "summary": "Reject Candidate",
-        "description": "Terminal reject from any pre-hire stage.",
         "operationId": "rejectCandidate",
         "parameters": [
           {
@@ -9212,7 +9110,6 @@
           "recruitment"
         ],
         "summary": "Withdraw Candidate",
-        "description": "HR records a candidate withdrawal from any pre-hire stage.",
         "operationId": "withdrawCandidate",
         "parameters": [
           {
@@ -9282,7 +9179,6 @@
           "recruitment"
         ],
         "summary": "Hire Candidate",
-        "description": "Hire an `offered` candidate; creates the Employee through the seam.",
         "operationId": "hireCandidate",
         "parameters": [
           {
@@ -9352,7 +9248,6 @@
           "recruitment"
         ],
         "summary": "Schedule Interview",
-        "description": "Schedule an interview for an `interviewing` candidate.",
         "operationId": "scheduleInterview",
         "parameters": [
           {
@@ -9422,7 +9317,6 @@
           "recruitment"
         ],
         "summary": "List Interviews",
-        "description": "Interviews scoped to the caller (`mine=1` for any caller).",
         "operationId": "listInterviews",
         "parameters": [
           {
@@ -9603,7 +9497,6 @@
           "recruitment"
         ],
         "summary": "Update Interview",
-        "description": "Reschedule / re-assign / re-note while `scheduled` (management-only).",
         "operationId": "updateInterview",
         "parameters": [
           {
@@ -9673,7 +9566,6 @@
           "recruitment"
         ],
         "summary": "Complete Interview",
-        "description": "The assigned interviewer files feedback: `scheduled \u2192 completed`.",
         "operationId": "completeInterview",
         "parameters": [
           {
@@ -9743,7 +9635,6 @@
           "recruitment"
         ],
         "summary": "Cancel Interview",
-        "description": "Cancel a `scheduled` interview (management-only), terminal.",
         "operationId": "cancelInterview",
         "parameters": [
           {
@@ -9826,8 +9717,7 @@
           }
         },
         "type": "object",
-        "title": "ArchiveRequest",
-        "description": "Archive body \u2014 the reason is stored on the audit entry only."
+        "title": "ArchiveRequest"
       },
       "AttendanceRecord": {
         "properties": {
@@ -9997,8 +9887,7 @@
           "interval",
           "rows"
         ],
-        "title": "AttendanceReport",
-        "description": "`GET /api/v1/reports/attendance` response."
+        "title": "AttendanceReport"
       },
       "AttendanceReportRow": {
         "properties": {
@@ -10057,8 +9946,7 @@
           "late_rate",
           "avg_minutes_late"
         ],
-        "title": "AttendanceReportRow",
-        "description": "Attendance/lateness metrics for one bucket \u00d7 group."
+        "title": "AttendanceReportRow"
       },
       "Board": {
         "properties": {
@@ -10154,8 +10042,7 @@
           "absent",
           "checked_out"
         ],
-        "title": "BoardCounts",
-        "description": "Independent counts \u2014 not a partition (a person can be present and late)."
+        "title": "BoardCounts"
       },
       "BonusCreate": {
         "properties": {
@@ -10317,8 +10204,7 @@
           "created_at",
           "updated_at"
         ],
-        "title": "Candidate",
-        "description": "One application and its pipeline state (pinned response shape)."
+        "title": "Candidate"
       },
       "CandidateCreate": {
         "properties": {
@@ -10377,8 +10263,7 @@
           "email",
           "source"
         ],
-        "title": "CandidateCreate",
-        "description": "HR-entered intake on an open job (no public application surface)."
+        "title": "CandidateCreate"
       },
       "CandidateDecision": {
         "properties": {
@@ -10398,8 +10283,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "CandidateDecision",
-        "description": "Optional reject/withdraw or cancel note \u2014 1..500 characters (PII)."
+        "title": "CandidateDecision"
       },
       "CandidateDetail": {
         "properties": {
@@ -10534,8 +10418,7 @@
           "created_at",
           "updated_at"
         ],
-        "title": "CandidateDetail",
-        "description": "Candidate plus its interviews (management: all; interviewer: own)."
+        "title": "CandidateDetail"
       },
       "CandidateListPage": {
         "properties": {
@@ -10564,8 +10447,7 @@
           "interviewing",
           "offered"
         ],
-        "title": "CandidateRejectedFrom",
-        "description": "The observed pre-rejection state recorded on rejected rows."
+        "title": "CandidateRejectedFrom"
       },
       "CandidateSource": {
         "type": "string",
@@ -10575,8 +10457,7 @@
           "agency",
           "other"
         ],
-        "title": "CandidateSource",
-        "description": "How the candidate reached the pipeline (intake is HR-entered)."
+        "title": "CandidateSource"
       },
       "CandidateStatus": {
         "type": "string",
@@ -10588,8 +10469,7 @@
           "rejected",
           "withdrawn"
         ],
-        "title": "CandidateStatus",
-        "description": "Pinned candidate pipeline and its terminal side exits."
+        "title": "CandidateStatus"
       },
       "CandidateUpdate": {
         "properties": {
@@ -10670,8 +10550,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "CandidateUpdate",
-        "description": "Edit contact fields; absent fields are unchanged."
+        "title": "CandidateUpdate"
       },
       "ChangePasswordRequest": {
         "properties": {
@@ -11088,8 +10967,7 @@
           "created_at",
           "updated_at"
         ],
-        "title": "Document",
-        "description": "One document's metadata (pinned response shape).\n\nDeleted rows never serialize: there is no `deleted_at` field, and the\nservice returns `404 document_not_found` instead."
+        "title": "Document"
       },
       "DocumentCategory": {
         "type": "string",
@@ -11099,8 +10977,7 @@
           "certification",
           "other"
         ],
-        "title": "DocumentCategory",
-        "description": "Pinned document category (`contract|identification|certification|other`)."
+        "title": "DocumentCategory"
       },
       "DocumentCreate": {
         "properties": {
@@ -11140,8 +11017,7 @@
           "title",
           "category"
         ],
-        "title": "DocumentCreate",
-        "description": "Step 3: confirm the staged object and create the metadata row."
+        "title": "DocumentCreate"
       },
       "DocumentDownload": {
         "properties": {
@@ -11161,8 +11037,7 @@
           "url",
           "expires_at"
         ],
-        "title": "DocumentDownload",
-        "description": "A fresh short-lived presigned GET URL (never cached or prefetched)."
+        "title": "DocumentDownload"
       },
       "DocumentListPage": {
         "properties": {
@@ -11182,8 +11057,7 @@
           "items",
           "page"
         ],
-        "title": "DocumentListPage",
-        "description": "The pinned list envelope (`{\"items\": [...], \"page\": Page}`)."
+        "title": "DocumentListPage"
       },
       "DocumentUpdate": {
         "properties": {
@@ -11225,8 +11099,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "DocumentUpdate",
-        "description": "Edit `title`, `category` or `expiry_date`; absent fields are unchanged.\n\nAt least one field is required. Explicit `null` clears `expiry_date` but is\nrejected for `title`/`category`."
+        "title": "DocumentUpdate"
       },
       "DocumentUpload": {
         "properties": {
@@ -11262,8 +11135,7 @@
           "fields",
           "expires_at"
         ],
-        "title": "DocumentUpload",
-        "description": "Step 1 response: a presigned POST pinned to the staging key."
+        "title": "DocumentUpload"
       },
       "DocumentUploadCreate": {
         "properties": {
@@ -11293,8 +11165,7 @@
           "content_type",
           "size_bytes"
         ],
-        "title": "DocumentUploadCreate",
-        "description": "Step 1: the claimed MIME type and size for a presigned upload."
+        "title": "DocumentUploadCreate"
       },
       "Employee": {
         "properties": {
@@ -11617,8 +11488,7 @@
           "created_at",
           "updated_at"
         ],
-        "title": "EmployeeSkill",
-        "description": "One employee's proficiency in one catalog skill (pinned response)."
+        "title": "EmployeeSkill"
       },
       "EmployeeSkillCreate": {
         "properties": {
@@ -11653,8 +11523,7 @@
           "skill_id",
           "proficiency"
         ],
-        "title": "EmployeeSkillCreate",
-        "description": "Attach an active catalog skill to an employee."
+        "title": "EmployeeSkillCreate"
       },
       "EmployeeSkillList": {
         "properties": {
@@ -11670,8 +11539,7 @@
         "required": [
           "items"
         ],
-        "title": "EmployeeSkillList",
-        "description": "The pinned `GET \u2026/employees/{employee_id}/skills` envelope."
+        "title": "EmployeeSkillList"
       },
       "EmployeeSkillUpdate": {
         "properties": {
@@ -11700,8 +11568,7 @@
         "required": [
           "proficiency"
         ],
-        "title": "EmployeeSkillUpdate",
-        "description": "Replace the proficiency/note on an existing employee-skill row."
+        "title": "EmployeeSkillUpdate"
       },
       "EmployeeStatus": {
         "type": "string",
@@ -11800,8 +11667,7 @@
           "status",
           "hired_at"
         ],
-        "title": "EmployeeSummary",
-        "description": "List rows \u2014 Employee minus tenant_id, phone, created_at, updated_at."
+        "title": "EmployeeSummary"
       },
       "Employment": {
         "properties": {
@@ -11964,8 +11830,7 @@
           "created_at",
           "updated_at"
         ],
-        "title": "Goal",
-        "description": "One goal and its state (pinned response shape)."
+        "title": "Goal"
       },
       "GoalCreate": {
         "properties": {
@@ -12025,8 +11890,7 @@
         "required": [
           "title"
         ],
-        "title": "GoalCreate",
-        "description": "Create a goal \u2014 always `draft`; the subject defaults to the actor."
+        "title": "GoalCreate"
       },
       "GoalListPage": {
         "properties": {
@@ -12056,8 +11920,7 @@
           "completed",
           "cancelled"
         ],
-        "title": "GoalStatus",
-        "description": "Pinned goal lifecycle (`draft \u2192 active \u2192 completed | cancelled`)."
+        "title": "GoalStatus"
       },
       "GoalUpdate": {
         "properties": {
@@ -12115,8 +11978,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "GoalUpdate",
-        "description": "Edit a `draft`/`active` goal; absent fields are unchanged.\n\nProgress is a field update, not a state transition. Explicit `null` clears\nthe optional `description`/`due_date` but is rejected for `title` and\n`progress_pct`."
+        "title": "GoalUpdate"
       },
       "HTTPValidationError": {
         "properties": {
@@ -12169,8 +12031,7 @@
           "interval",
           "rows"
         ],
-        "title": "HeadcountReport",
-        "description": "`GET /api/v1/reports/headcount` response."
+        "title": "HeadcountReport"
       },
       "HeadcountReportRow": {
         "properties": {
@@ -12214,8 +12075,7 @@
           "joiners",
           "leavers"
         ],
-        "title": "HeadcountReportRow",
-        "description": "Workforce metrics at the bucket's as-of date."
+        "title": "HeadcountReportRow"
       },
       "HireCandidate": {
         "properties": {
@@ -12310,8 +12170,7 @@
           "employment_type",
           "hired_at"
         ],
-        "title": "HireCandidate",
-        "description": "Hire terms; names/email/phone override the candidate's record.\n\n`hired_at` in the future is a service `422` (the validator cannot read the\ninjected clock \u2014 risk 6 in the spec)."
+        "title": "HireCandidate"
       },
       "Interview": {
         "properties": {
@@ -12428,8 +12287,7 @@
           "created_at",
           "updated_at"
         ],
-        "title": "Interview",
-        "description": "One scheduled conversation (pinned response shape)."
+        "title": "Interview"
       },
       "InterviewFeedback": {
         "properties": {
@@ -12458,8 +12316,7 @@
         "required": [
           "rating"
         ],
-        "title": "InterviewFeedback",
-        "description": "The assigned interviewer's completion feedback \u2014 `interview.completed`."
+        "title": "InterviewFeedback"
       },
       "InterviewListPage": {
         "properties": {
@@ -12513,8 +12370,7 @@
           "interviewer_id",
           "scheduled_at"
         ],
-        "title": "InterviewSchedule",
-        "description": "Schedule on an `interviewing` candidate for an active employee."
+        "title": "InterviewSchedule"
       },
       "InterviewStatus": {
         "type": "string",
@@ -12523,8 +12379,7 @@
           "completed",
           "cancelled"
         ],
-        "title": "InterviewStatus",
-        "description": "Pinned interview lifecycle (`scheduled \u2192 completed | cancelled`)."
+        "title": "InterviewStatus"
       },
       "InterviewUpdate": {
         "properties": {
@@ -12568,8 +12423,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "InterviewUpdate",
-        "description": "Reschedule / re-assign / re-note while `scheduled`."
+        "title": "InterviewUpdate"
       },
       "Job": {
         "properties": {
@@ -12674,8 +12528,7 @@
           "created_at",
           "updated_at"
         ],
-        "title": "Job",
-        "description": "One hiring opening (pinned response shape)."
+        "title": "Job"
       },
       "JobCreate": {
         "properties": {
@@ -12727,8 +12580,7 @@
           "position_id",
           "location_id"
         ],
-        "title": "JobCreate",
-        "description": "Create a job \u2014 always `draft` (opening is its own action)."
+        "title": "JobCreate"
       },
       "JobListPage": {
         "properties": {
@@ -12757,8 +12609,7 @@
           "open",
           "closed"
         ],
-        "title": "JobStatus",
-        "description": "Pinned job lifecycle (`draft \u2192 open \u2192 closed`)."
+        "title": "JobStatus"
       },
       "JobUpdate": {
         "properties": {
@@ -12838,8 +12689,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "JobUpdate",
-        "description": "Edit a job while `draft`/`open`; absent fields are unchanged."
+        "title": "JobUpdate"
       },
       "LeaveBalance": {
         "properties": {
@@ -12873,7 +12723,6 @@
           "remaining_days": {
             "type": "integer",
             "title": "Remaining Days",
-            "description": "Entitlement minus usage \u2014 never negative (DB-checked).",
             "readOnly": true
           }
         },
@@ -12907,8 +12756,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "LeaveDecision",
-        "description": "Optional decision note \u2014 1..500 characters when provided (PII)."
+        "title": "LeaveDecision"
       },
       "LeaveReport": {
         "properties": {
@@ -12948,8 +12796,7 @@
           "interval",
           "rows"
         ],
-        "title": "LeaveReport",
-        "description": "`GET /api/v1/reports/leave` response."
+        "title": "LeaveReport"
       },
       "LeaveReportRow": {
         "properties": {
@@ -12988,8 +12835,7 @@
           "approved_day_count",
           "approved_request_count"
         ],
-        "title": "LeaveReportRow",
-        "description": "Approved-leave metrics for one bucket \u00d7 group."
+        "title": "LeaveReportRow"
       },
       "LeaveRequest": {
         "properties": {
@@ -13144,8 +12990,7 @@
           "start_date",
           "end_date"
         ],
-        "title": "LeaveRequestCreate",
-        "description": "Submit a request \u2014 always for the caller's linked employee."
+        "title": "LeaveRequestCreate"
       },
       "LeaveRequestListPage": {
         "properties": {
@@ -13203,8 +13048,7 @@
           "name",
           "counts_against_balance"
         ],
-        "title": "LeaveType",
-        "description": "Seeded leave type \u2014 the pinned wire shape (four fields, no defaults)."
+        "title": "LeaveType"
       },
       "LeaveTypeCode": {
         "type": "string",
@@ -13448,8 +13292,7 @@
           "body",
           "created_at"
         ],
-        "title": "NotificationItem",
-        "description": "One inbox row \u2014 the stored message of record plus its read state.\n\nBuilt by explicit mapping from `Notification`; the worker's projection\nfields `event_id`/`event_type` and the row's `recipient_*` snapshot are\ndeliberately absent, as is every delivery field (rule 6)."
+        "title": "NotificationItem"
       },
       "NotificationKind": {
         "type": "string",
@@ -13460,8 +13303,7 @@
           "leave_withdrawn",
           "attendance_late"
         ],
-        "title": "NotificationKind",
-        "description": "The five v1 trigger kinds of the pinned trigger map (ADR 0015)."
+        "title": "NotificationKind"
       },
       "NotificationListPage": {
         "properties": {
@@ -13481,8 +13323,7 @@
           "items",
           "page"
         ],
-        "title": "NotificationListPage",
-        "description": "Paged inbox response, newest first (house `Page` envelope)."
+        "title": "NotificationListPage"
       },
       "NotificationUnreadCount": {
         "properties": {
@@ -13495,8 +13336,7 @@
         "required": [
           "unread_count"
         ],
-        "title": "NotificationUnreadCount",
-        "description": "The caller's own unread total \u2014 the header badge's only input."
+        "title": "NotificationUnreadCount"
       },
       "OvertimeDecision": {
         "properties": {
@@ -13516,8 +13356,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "OvertimeDecision",
-        "description": "Optional decision note \u2014 1..500 characters when provided (PII).\n\nThe service routes it to `manager_note` on the manager step (`requested`)\nand to `hr_note` on the HR step (`manager_approved`/`hr_verified`) (T1)."
+        "title": "OvertimeDecision"
       },
       "OvertimeRejectedFrom": {
         "type": "string",
@@ -13526,8 +13365,7 @@
           "manager_approved",
           "hr_verified"
         ],
-        "title": "OvertimeRejectedFrom",
-        "description": "The observed pre-rejection state, recorded on rejected rows."
+        "title": "OvertimeRejectedFrom"
       },
       "OvertimeReport": {
         "properties": {
@@ -13567,8 +13405,7 @@
           "interval",
           "rows"
         ],
-        "title": "OvertimeReport",
-        "description": "`GET /api/v1/reports/overtime` response."
+        "title": "OvertimeReport"
       },
       "OvertimeReportRow": {
         "properties": {
@@ -13622,8 +13459,7 @@
           "active_employee_count",
           "hours_per_employee"
         ],
-        "title": "OvertimeReportRow",
-        "description": "Verified-overtime metrics for one bucket \u00d7 group."
+        "title": "OvertimeReportRow"
       },
       "OvertimeRequest": {
         "properties": {
@@ -13815,8 +13651,7 @@
           "created_at",
           "updated_at"
         ],
-        "title": "OvertimeRequest",
-        "description": "One overtime claim and its decision trail (pinned response shape)."
+        "title": "OvertimeRequest"
       },
       "OvertimeRequestCreate": {
         "properties": {
@@ -13851,8 +13686,7 @@
           "work_date",
           "hours"
         ],
-        "title": "OvertimeRequestCreate",
-        "description": "Submit a claim \u2014 always for the caller's linked employee (PO Decision 1).\n\nOvertime is a claim for hours already worked: the service refuses a future\n`work_date`; the bounds and precision here are schema `422`s."
+        "title": "OvertimeRequestCreate"
       },
       "OvertimeRequestListPage": {
         "properties": {
@@ -13884,8 +13718,7 @@
           "rejected",
           "withdrawn"
         ],
-        "title": "OvertimeRequestStatus",
-        "description": "Pinned request lifecycle (`REQUESTED` \u2192 `MANAGER_APPROVED` \u2192 \u2026)."
+        "title": "OvertimeRequestStatus"
       },
       "Page": {
         "properties": {
@@ -13913,8 +13746,7 @@
           "total_items",
           "total_pages"
         ],
-        "title": "Page",
-        "description": "Pagination metadata returned with every list response."
+        "title": "Page"
       },
       "PayrollBonus": {
         "properties": {
@@ -13968,8 +13800,7 @@
           "created_by",
           "created_at"
         ],
-        "title": "PayrollBonus",
-        "description": "A per-run, per-employee bonus entry (amount and note are PII)."
+        "title": "PayrollBonus"
       },
       "PayrollConfig": {
         "properties": {
@@ -14005,8 +13836,7 @@
           "overtime_multiplier",
           "updated_at"
         ],
-        "title": "PayrollConfig",
-        "description": "One tenant payroll configuration (single currency)."
+        "title": "PayrollConfig"
       },
       "PayrollConfigUpdate": {
         "properties": {
@@ -14049,8 +13879,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "PayrollConfigUpdate",
-        "description": "Partial update; every field is optional and validated when present."
+        "title": "PayrollConfigUpdate"
       },
       "PayrollDeduction": {
         "properties": {
@@ -14100,8 +13929,7 @@
           "created_at",
           "updated_at"
         ],
-        "title": "PayrollDeduction",
-        "description": "One transparent tenant deduction rule."
+        "title": "PayrollDeduction"
       },
       "PayrollDeductionCreate": {
         "properties": {
@@ -14200,8 +14028,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "PayrollDeductionUpdate",
-        "description": "Partial update; `code` is immutable once created."
+        "title": "PayrollDeductionUpdate"
       },
       "PayrollRun": {
         "properties": {
@@ -14329,8 +14156,7 @@
           "created_at",
           "updated_at"
         ],
-        "title": "PayrollRun",
-        "description": "A monthly run attempt and its PII-free summary."
+        "title": "PayrollRun"
       },
       "PayrollRunCreate": {
         "properties": {
@@ -14383,16 +14209,14 @@
           "employee_id",
           "reason"
         ],
-        "title": "PayrollRunSkip",
-        "description": "One employee omitted from a run, with the stable reason."
+        "title": "PayrollRunSkip"
       },
       "PayrollRunSkipReason": {
         "type": "string",
         "enum": [
           "no_salary"
         ],
-        "title": "PayrollRunSkipReason",
-        "description": "Stable run-summary skip reasons (v1 has exactly one)."
+        "title": "PayrollRunSkipReason"
       },
       "PayrollRunStatus": {
         "type": "string",
@@ -14403,8 +14227,7 @@
           "finalized",
           "failed"
         ],
-        "title": "PayrollRunStatus",
-        "description": "Pinned run lifecycle (`queued \u2192 calculating \u2192 calculated \u2192 finalized`)."
+        "title": "PayrollRunStatus"
       },
       "PayrollRunTotals": {
         "properties": {
@@ -14437,8 +14260,7 @@
           "deductions",
           "net"
         ],
-        "title": "PayrollRunTotals",
-        "description": "Run totals, the sum of payslip lines rounded per line (ADR 0017)."
+        "title": "PayrollRunTotals"
       },
       "Payslip": {
         "properties": {
@@ -14513,8 +14335,7 @@
           "bonuses",
           "net"
         ],
-        "title": "Payslip",
-        "description": "One employee's calculated pay for a run; `net` may be negative."
+        "title": "Payslip"
       },
       "PayslipDeductionLine": {
         "properties": {
@@ -14546,8 +14367,7 @@
           "value",
           "amount"
         ],
-        "title": "PayslipDeductionLine",
-        "description": "One inspectable deduction line; `value` is the rule, `amount` the result."
+        "title": "PayslipDeductionLine"
       },
       "PayslipListPage": {
         "properties": {
@@ -14780,8 +14600,7 @@
           "status",
           "late"
         ],
-        "title": "PresenceRow",
-        "description": "One employee's presence for the workday \u2014 the full-row upsert shape.\n\n`minutes_late` is recomputed from the record's shift at read/publish time\n(the stored `late` flag itself is immutable); `since` is `checked_in_at`\nwhile open, `checked_out_at` once closed, `null` for absent/on_leave rows."
+        "title": "PresenceRow"
       },
       "RealtimeActivityEntry": {
         "properties": {
@@ -14810,8 +14629,7 @@
           "employee_id",
           "action"
         ],
-        "title": "RealtimeActivityEntry",
-        "description": "One recent attendance transition for the activity rail.\n\nNames are joined web-side from the employee data the web already holds."
+        "title": "RealtimeActivityEntry"
       },
       "RealtimeBoardCounts": {
         "properties": {
@@ -14849,8 +14667,7 @@
           "absent",
           "checked_out"
         ],
-        "title": "RealtimeBoardCounts",
-        "description": "Independent counts \u2014 not a partition (a person can be present and late)."
+        "title": "RealtimeBoardCounts"
       },
       "RealtimeBoardSnapshot": {
         "properties": {
@@ -14884,8 +14701,7 @@
           "presence",
           "activity"
         ],
-        "title": "RealtimeBoardSnapshot",
-        "description": "The one board payload: REST `200` of `GET /realtime/board`.\n\nThe `snapshot` frame is this body plus `type` (see\n`RealtimeSnapshotFrame`), so the first WS frame and the REST body can\nnever drift. Rows are unordered (the client sorts); `presence` is\nuncapped, `activity` is newest-first capped 20."
+        "title": "RealtimeBoardSnapshot"
       },
       "ReportDimension": {
         "type": "string",
@@ -14896,8 +14712,7 @@
           "seniority",
           "leave_type"
         ],
-        "title": "ReportDimension",
-        "description": "Every `group_by` dimension the four reports accept."
+        "title": "ReportDimension"
       },
       "ReportGroup": {
         "properties": {
@@ -14919,8 +14734,7 @@
           "key",
           "label"
         ],
-        "title": "ReportGroup",
-        "description": "One group-by dimension value on a report row."
+        "title": "ReportGroup"
       },
       "ReportInterval": {
         "type": "string",
@@ -14930,8 +14744,7 @@
           "month",
           "total"
         ],
-        "title": "ReportInterval",
-        "description": "Time bucketing; `week` starts Monday, `total` has `bucket = null`."
+        "title": "ReportInterval"
       },
       "ResetPasswordRequest": {
         "properties": {
@@ -15053,8 +14866,7 @@
           "created_at",
           "updated_at"
         ],
-        "title": "Review",
-        "description": "One review and its state (pinned response shape).\n\nThe provider shell leaves every evaluative field `None`; the subject-facing\nserialization omits `feedback_provider_ids` (T6)."
+        "title": "Review"
       },
       "ReviewCreate": {
         "properties": {
@@ -15091,8 +14903,7 @@
         "required": [
           "employee_id"
         ],
-        "title": "ReviewCreate",
-        "description": "Start a draft review for an active employee other than the actor."
+        "title": "ReviewCreate"
       },
       "ReviewFeedback": {
         "properties": {
@@ -15129,8 +14940,7 @@
           "comment",
           "created_at"
         ],
-        "title": "ReviewFeedback",
-        "description": "One immutable feedback comment (pinned response shape)."
+        "title": "ReviewFeedback"
       },
       "ReviewFeedbackCreate": {
         "properties": {
@@ -15146,8 +14956,7 @@
         "required": [
           "comment"
         ],
-        "title": "ReviewFeedbackCreate",
-        "description": "A nominated provider's one feedback comment on a draft review."
+        "title": "ReviewFeedbackCreate"
       },
       "ReviewFeedbackList": {
         "properties": {
@@ -15163,8 +14972,7 @@
         "required": [
           "items"
         ],
-        "title": "ReviewFeedbackList",
-        "description": "The pinned `GET \u2026/reviews/{id}/feedback` envelope."
+        "title": "ReviewFeedbackList"
       },
       "ReviewListPage": {
         "properties": {
@@ -15193,8 +15001,7 @@
           "completed",
           "cancelled"
         ],
-        "title": "ReviewStatus",
-        "description": "Pinned review lifecycle (`draft \u2192 completed | cancelled`)."
+        "title": "ReviewStatus"
       },
       "ReviewUpdate": {
         "properties": {
@@ -15269,8 +15076,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "ReviewUpdate",
-        "description": "Edit a draft review; absent fields are unchanged.\n\n`feedback_provider_ids` may be cleared with `[]` but not `null` (omitting it\nmeans unchanged)."
+        "title": "ReviewUpdate"
       },
       "Role": {
         "type": "string",
@@ -15282,8 +15088,7 @@
           "admin",
           "super_admin"
         ],
-        "title": "Role",
-        "description": "The six pinned Phase 1 roles (`.ai/security.md`)."
+        "title": "Role"
       },
       "Salary": {
         "properties": {
@@ -15332,8 +15137,7 @@
           "created_at",
           "created_by"
         ],
-        "title": "Salary",
-        "description": "One append-only salary record (amount and currency are PII)."
+        "title": "Salary"
       },
       "SalaryCreate": {
         "properties": {
@@ -15602,8 +15406,7 @@
           "id",
           "name"
         ],
-        "title": "Skill",
-        "description": "One catalog skill (pinned response shape)."
+        "title": "Skill"
       },
       "SkillCreate": {
         "properties": {
@@ -15632,8 +15435,7 @@
         "required": [
           "name"
         ],
-        "title": "SkillCreate",
-        "description": "Add a skill to the tenant catalog."
+        "title": "SkillCreate"
       },
       "SkillListPage": {
         "properties": {
@@ -15686,8 +15488,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "SkillUpdate",
-        "description": "Rename or re-describe a catalog skill; absent fields are unchanged."
+        "title": "SkillUpdate"
       },
       "TerminationRequest": {
         "properties": {
@@ -15748,8 +15549,7 @@
           "leave_days",
           "attendance_days"
         ],
-        "title": "Timesheet",
-        "description": "Informational time facts for one employee in one run (no proration)."
+        "title": "Timesheet"
       },
       "TimesheetListPage": {
         "properties": {

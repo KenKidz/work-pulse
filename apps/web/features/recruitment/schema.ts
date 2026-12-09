@@ -1,11 +1,3 @@
-/**
- * Form schemas for the recruitment workspace (react-hook-form + zod). The
- * server remains the authority — these mirror the pinned contract in
- * `.ai/features/recruitment.md`: title 1..200, description up to 5000,
- * organization references are uuids, and a job has at least one opening.
- * Factories take the translated validation copy.
- */
-
 import { z } from "zod";
 
 import { dayjs } from "@/lib/datetime";
@@ -47,7 +39,6 @@ export type RecruitmentValidationKey =
 
 type RecruitmentValidation = (key: RecruitmentValidationKey) => string;
 
-/** A real calendar date, not just the `YYYY-MM-DD` shape (dayjs rolls over). */
 function isCalendarDate(value: string): boolean {
   const parsed = dayjs.utc(value);
   return parsed.isValid() && parsed.format("YYYY-MM-DD") === value;
@@ -73,7 +64,6 @@ export type JobFormValues = z.infer<ReturnType<typeof jobFormSchema>>;
 
 const candidateSource = z.enum(["referral", "job_board", "agency", "other"]);
 
-/** Contact fields shared by intake (create) and edit (update). */
 export function candidateFormSchema(t: RecruitmentValidation) {
   return z.object({
     first_name: z.string().trim().min(1, t("firstNameRequired")).max(200, t("firstNameTooLong")),
@@ -90,7 +80,6 @@ export function candidateFormSchema(t: RecruitmentValidation) {
   });
 }
 
-/** Intake also pins the open job the application belongs to. */
 export function candidateCreateSchema(t: RecruitmentValidation) {
   return candidateFormSchema(t).extend({
     job_id: z.string().uuid(t("jobRequired")),
@@ -99,7 +88,6 @@ export function candidateCreateSchema(t: RecruitmentValidation) {
 
 export type CandidateCreateValues = z.infer<ReturnType<typeof candidateCreateSchema>>;
 
-/** Reject/withdraw note — up to 500 characters when present. */
 export function candidateDecisionSchema(t: RecruitmentValidation) {
   return z.object({
     note: z.string().trim().max(500, t("noteTooLong")),
@@ -108,10 +96,6 @@ export function candidateDecisionSchema(t: RecruitmentValidation) {
 
 export type CandidateDecisionValues = z.infer<ReturnType<typeof candidateDecisionSchema>>;
 
-/**
- * Hire terms. Contact overrides start blank and fall back to the candidate
- * record; department/position/location always come from the job (server).
- */
 export function hireFormSchema(t: RecruitmentValidation) {
   const optionalEmail = z
     .string()
@@ -141,7 +125,6 @@ export function hireFormSchema(t: RecruitmentValidation) {
 
 export type HireFormValues = z.infer<ReturnType<typeof hireFormSchema>>;
 
-/** Scheduling mirrors `InterviewSchedule`: interviewer, time, optional notes. */
 export function interviewScheduleSchema(t: RecruitmentValidation) {
   const dateTimeInput = z
     .string()
@@ -158,10 +141,8 @@ export function interviewScheduleSchema(t: RecruitmentValidation) {
 
 export type InterviewScheduleValues = z.infer<ReturnType<typeof interviewScheduleSchema>>;
 
-/** The pinned feedback scale, as the strings a form control produces. */
 export const INTERVIEW_RATINGS = ["1", "2", "3", "4", "5"] as const;
 
-/** Feedback: the rating is an explicit 1..5 choice; notes are optional. */
 export function interviewFeedbackSchema(t: RecruitmentValidation) {
   return z.object({
     rating: z

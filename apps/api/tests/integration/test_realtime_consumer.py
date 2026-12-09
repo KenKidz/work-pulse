@@ -1,19 +1,3 @@
-"""T6 integration — the full realtime hop against real brokers (AC1–AC9).
-
-One hop, all real parts: the real `OutboxRelay` drains committed rows to
-`kafka-test` (:9093), the real `RealtimeConsumer` (unique group per test,
-`latest`) projects `workpulse.events` onto `redis-test` (:6380), and the wall's
-own subscriber surfaces the facts — either the raw `RedisPresenceStream`
-(`FactFeed`) or the real `RealtimeService.stream` frames for the ≤2s/parity
-proof. No fakes: the wire format, the consumer group semantics and the
-transient fan-out are the feature (decision 4 of `outbox-relay.md`, ADR 0013).
-
-Test isolation: every consumer group is unique and starts at the topic tip, so
-records left by earlier tests (the topic outlives the truncated test database)
-are invisible; the relay reads committed rows through its own connections, so
-each test commits explicitly where production's `get_session` would.
-"""
-
 import asyncio
 import json
 import time
@@ -80,17 +64,15 @@ SHIFT_PAYLOAD = {
     "grace_minutes": 0,
 }
 CLOCK = datetime(2026, 9, 24, 11, 0, tzinfo=UTC)
-LATE_MINUTES = 660  # 00:00 + 0 grace → 11:00
+LATE_MINUTES = 660
 HR_EMPLOYEE = UUID("00000000-0000-4000-8000-0000000000f1")
 
 
 def _utc_now() -> datetime:
-    """The relay's injected clock (mirrors `workers.relay.main`)."""
     return datetime.now(UTC)
 
 
 async def _seed_actor(session: AsyncSession, refs: tuple[str, str, str]) -> None:
-    """Give the default actor an employee row in tenant A (self-service)."""
     await PostgresEmployeeRepository(session).add(
         TENANT_A,
         ACTOR,
@@ -115,11 +97,6 @@ async def _seed_world(
     *,
     late: bool = False,
 ) -> None:
-    """Create the org refs (+ late shift), seed the actor and commit.
-
-    The consumer never reads PostgreSQL, but the hop's relay and the REST
-    board do; committing here makes the seed visible to their own sessions.
-    """
     async with client_factory() as admin:
         refs = await create_org_refs(admin)
         if late:
@@ -129,27 +106,16 @@ async def _seed_world(
     await session.commit()
 
 
-# --- the hop ------------------------------------------------------------------
-
-
 @dataclass
 class Hop:
-    """The running relay + consumer pair and a direct topic producer."""
-
     publisher: KafkaEnvelopePublisher
 
     async def publish(self, envelope: dict[str, Any]) -> None:
-        """Publish one envelope as the broker would (redelivery/synthetic)."""
         await self.publisher.publish(envelope)
 
 
 @asynccontextmanager
 async def _hop() -> AsyncIterator[Hop]:
-    """Run the production relay + consumer loop against the test brokers.
-
-    The consumer starts first and its `started` event is awaited — the fresh
-    group has joined and pinned `latest` — then the relay starts publishing.
-    """
     publisher = KafkaEnvelopePublisher(
         bootstrap_servers=KAFKA_BOOTSTRAP,
         topic=TOPIC,
@@ -199,16 +165,7 @@ async def _hop() -> AsyncIterator[Hop]:
         await publisher.stop()
 
 
-# --- the wall's subscribers ---------------------------------------------------
-
-
 async def _wait_subscribed(channel: str) -> None:
-    """Wait until the SUBSCRIBE command has landed on the server.
-
-    An async generator's body (and so `pubsub.subscribe`) only runs at the
-    first `__anext__()`; polling `PUBSUB CHANNELS` removes the race between
-    "consumer started" and "message published" without a sleep guess.
-    """
     for _ in range(200):
         if channel.encode() in await get_redis().pubsub_channels():
             return
@@ -217,8 +174,6 @@ async def _wait_subscribed(channel: str) -> None:
 
 
 class FactFeed:
-    """A wall subscriber: one tenant channel, delivered `PresenceFact`s."""
-
     def __init__(self, tenant_id: UUID) -> None:
         self._tenant_id = tenant_id
         self._queue: asyncio.Queue[PresenceFact] = asyncio.Queue()
@@ -246,7 +201,6 @@ class FactFeed:
             async for fact in self._generator:
                 await self._queue.put(fact)
         except RedisError:
-            # A dead bus ends this feed; the test fails on its next timeout.
             pass
 
     async def next(self, *, timeout: float = 10.0) -> PresenceFact:
@@ -255,7 +209,6 @@ class FactFeed:
     async def next_for(
         self, attendance_id: UUID, *, timeout: float = 10.0
     ) -> PresenceFact:
-        """The next fact for one attendance record (older backlog skipped)."""
         try:
             async with asyncio.timeout(timeout):
                 while True:
@@ -268,16 +221,11 @@ class FactFeed:
             ) from None
 
     async def expect_none(self, *, window: float = 1.0) -> None:
-        """Assert no further fact arrives inside `window` seconds."""
         with pytest.raises(TimeoutError):
             await asyncio.wait_for(self._queue.get(), window)
 
 
-# --- REST helpers -------------------------------------------------------------
-
-
 async def _rest_row(client_factory: ClientFactory) -> dict[str, Any]:
-    """The actor's row in the REST realtime snapshot (the board projection)."""
     async with client_factory() as admin:
         response = await admin.get("/api/v1/realtime/board")
     assert response.status_code == 200
@@ -286,7 +234,6 @@ async def _rest_row(client_factory: ClientFactory) -> dict[str, Any]:
 
 
 def _assert_fact_matches_row(fact: PresenceFact, row: dict[str, Any]) -> None:
-    """WS fact → row ≡ the REST snapshot row (identifiers and state only)."""
     assert row["employee_id"] == str(fact.employee_id)
     assert row["status"] == fact.status
     assert row["late"] is fact.late
@@ -295,15 +242,11 @@ def _assert_fact_matches_row(fact: PresenceFact, row: dict[str, Any]) -> None:
     assert row["attendance_id"] == str(fact.attendance_id)
 
 
-# --- tests --------------------------------------------------------------------
-
-
 async def test_check_in_reaches_the_ws_row_under_2s_and_matches_the_rest_board(
     client_factory: ClientFactory,
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """AC6 — HTTP 201 → WS `presence.upsert` <2s, row ≡ the REST board row."""
     monkeypatch.setattr(attendance_api, "_now", lambda: CLOCK)
     monkeypatch.setattr(realtime_api, "_now", lambda: CLOCK)
     await _seed_world(client_factory, session, late=True)
@@ -319,8 +262,6 @@ async def test_check_in_reaches_the_ws_row_under_2s_and_matches_the_rest_board(
             snapshot = json.loads(await frames.__anext__())
             assert snapshot["type"] == "snapshot"
             pending = asyncio.ensure_future(frames.__anext__())
-            # The stream subscribes only on the second `__anext__`; make sure
-            # the SUBSCRIBE is on the server before the transition happens.
             await _wait_subscribed(tenant_channel(TENANT_A))
 
             async with client_factory() as client:
@@ -375,7 +316,6 @@ async def test_one_transition_produces_exactly_one_fact(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """AC1 — a late check-in's `checked_in` + `late` pair yields one fact."""
     monkeypatch.setattr(attendance_api, "_now", lambda: CLOCK)
     await _seed_world(client_factory, session, late=True)
 
@@ -389,9 +329,6 @@ async def test_one_transition_produces_exactly_one_fact(
         await session.commit()
 
         fact = await feed.next()
-        # The `attendance.late` envelope follows in the same transaction and
-        # must be filtered — a second frame would violate "at most one delta
-        # per transition" (R8). One second is far past the hop's tail.
         await feed.expect_none(window=1.0)
 
     assert fact.attendance_id == UUID(record["id"])
@@ -406,7 +343,6 @@ async def test_check_out_fact_matches_the_rest_board_row(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """AC2 — the closed record's fact ≡ the REST board row (late + minutes)."""
     monkeypatch.setattr(attendance_api, "_now", lambda: CLOCK)
     monkeypatch.setattr(realtime_api, "_now", lambda: CLOCK)
     await _seed_world(client_factory, session, late=True)
@@ -443,7 +379,6 @@ async def test_redelivering_the_same_envelope_upserts_identically(
     client_factory: ClientFactory,
     session: AsyncSession,
 ) -> None:
-    """AC7 — at-least-once Kafka redelivery yields an identical full-row fact."""
     await _seed_world(client_factory, session)
 
     async with _hop() as hop, FactFeed(TENANT_A) as feed:
@@ -466,8 +401,6 @@ async def test_redelivering_the_same_envelope_upserts_identically(
         first_copy = await feed.next()
         second_copy = await feed.next()
 
-        # A pre-extension checked-out envelope (new keys absent) defaults to
-        # the values its absence implies (`false` / `null`).
         legacy = attendance_checked_out(
             tenant_id=TENANT_A,
             actor_id=UUID("00000000-0000-4000-8000-000000000031"),
@@ -495,7 +428,6 @@ async def test_tenant_b_never_sees_tenant_a_deltas(
     client_factory: ClientFactory,
     session: AsyncSession,
 ) -> None:
-    """AC8 — the envelope's tenant binds the fact to one channel only."""
     await _seed_world(client_factory, session)
 
     async with _hop(), FactFeed(TENANT_A) as feed_a, FactFeed(TENANT_B) as feed_b:
@@ -516,7 +448,6 @@ async def test_degraded_hop_never_blocks_the_write_path(
     client_factory: ClientFactory,
     session: AsyncSession,
 ) -> None:
-    """AC9 — hop down: writes + board correct, no delta; hop up: next flows."""
     await _seed_world(client_factory, session)
 
     async with FactFeed(TENANT_A) as feed:
@@ -544,8 +475,6 @@ async def test_degraded_hop_never_blocks_the_write_path(
         assert len(board["activity"]) == 2
         await feed.expect_none(window=1.0)
 
-        # The hop starts later: the backlog (writes that happened while it was
-        # down) drains first; the *next* transition must flow within 2s.
         async with _hop():
             async with client_factory() as client:
                 next_response = await client.post(
@@ -566,7 +495,6 @@ async def test_bad_topic_messages_never_stall_the_consumer(
     client_factory: ClientFactory,
     session: AsyncSession,
 ) -> None:
-    """Malformed/foreign messages are skipped; the next good transition flows."""
     await _seed_world(client_factory, session)
     foreign = json.dumps({"event_type": "employee.hired", "version": 1, "data": {}})
 
@@ -593,18 +521,9 @@ async def test_bad_topic_messages_never_stall_the_consumer(
     assert fact.reason == "checked_in"
 
 
-# --- leave approval through the hop (T7, ADR 0014) ----------------------------
-
-
 async def _seed_leave_request(
     client_factory: ClientFactory, *, now: datetime
 ) -> dict[str, Any]:
-    """Submit one annual day for the actor and commit it before the hop.
-
-    The request's `leave.requested` envelope is written but unpublished; the
-    consumer starts at the topic tip so only events published after the hop is
-    live can reach it. The approval therefore proves the mapped transition.
-    """
     async with client_factory(identity(role=Role.EMPLOYEE)) as employee:
         types = (await employee.get("/api/v1/leave/types")).json()
         annual = next(row for row in types if row["code"] == "annual")
@@ -632,7 +551,6 @@ async def _approve_leave(
 
 
 async def _board_counts(client_factory: ClientFactory) -> dict[str, Any]:
-    """The REST board counts for the current workday."""
     async with client_factory() as admin:
         response = await admin.get("/api/v1/attendance/board")
     assert response.status_code == 200
@@ -644,7 +562,6 @@ async def test_leave_approval_reaches_the_wall_under_2s(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """AC: approve → `on_leave` fact ≤2s, row ≡ the REST board, absent corrected."""
     now = datetime.now(UTC)
     monkeypatch.setattr(leave_api, "_now", lambda: now)
     await _seed_world(client_factory, session, late=True)
@@ -653,7 +570,7 @@ async def test_leave_approval_reaches_the_wall_under_2s(
 
     before = await _board_counts(client_factory)
     assert before["on_leave"] == 0
-    assert before["absent"] == 1  # the always-on shift has started, no record
+    assert before["absent"] == 1
 
     async with _hop(), FactFeed(TENANT_A) as feed:
         approved = await _approve_leave(client_factory, request["id"])
@@ -687,7 +604,6 @@ async def test_out_of_window_and_other_leave_events_are_filtered(
     client_factory: ClientFactory,
     session: AsyncSession,
 ) -> None:
-    """Future/past approvals and non-approved transitions never reach the wall."""
     today = datetime.now(UTC).date()
     await _seed_world(client_factory, session)
     await session.commit()
@@ -757,7 +673,6 @@ async def test_out_of_window_and_other_leave_events_are_filtered(
             await hop.publish(envelope)
         await feed.expect_none(window=1.5)
 
-        # The feed is live: the covering approval (only) becomes one fact.
         await hop.publish(covering)
         fact = await feed.next()
 
@@ -770,7 +685,6 @@ async def test_leave_redelivery_upserts_identically(
     client_factory: ClientFactory,
     session: AsyncSession,
 ) -> None:
-    """At-least-once redelivery of `leave.approved` maps to the same fact."""
     today = datetime.now(UTC).date()
     await _seed_world(client_factory, session)
     await session.commit()

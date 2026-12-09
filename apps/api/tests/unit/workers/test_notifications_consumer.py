@@ -1,14 +1,3 @@
-"""Unit tests — the notification consumer loop against stubs (T5, ADR 0015).
-
-The real `NotificationsConsumer` runs with an in-memory source, directory and
-store, recording sender fakes and a recording sleeper: no broker, database or
-provider is touched and no test waits on the wall clock (`.ai/testing.md`).
-Pinned here: every deliberate skip commits and the loop continues; the offset
-advances only after terminal deliveries; store failures retry without a commit
-and never kill the loop; readiness (`started`) fires after the first completed
-fetch round; and log lines are ids-only.
-"""
-
 import json
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
@@ -58,7 +47,6 @@ ATTENDANCE = UUID("00000000-0000-4000-8000-0000000000a1")
 SHIFT = UUID("00000000-0000-4000-8000-0000000000b1")
 NOW = datetime(2026, 10, 21, 9, 0, tzinfo=UTC)
 WORKDAY = date(2026, 10, 21)
-# A leak test value: it must never appear in a log line (ids-only contract).
 SENTINEL = "Zorblax Qqweird pii-unique@example.test"
 
 MANAGER_RECIPIENT = Recipient(
@@ -136,15 +124,11 @@ def _bytes(envelope: Mapping[str, Any]) -> bytes:
 
 
 class StubMessage:
-    """The fetched-record shape the loop reads (`message.value`)."""
-
     def __init__(self, value: bytes | None) -> None:
         self.value = value
 
 
 class StubSource:
-    """Scripted source: `getmany` hands out one queued batch per call."""
-
     def __init__(
         self,
         batches: Sequence[Sequence[bytes]] = (),
@@ -180,8 +164,6 @@ class StubSource:
 
 
 class StubDirectory:
-    """Read-only directory double: per-id answers, no I/O."""
-
     def __init__(
         self,
         *,
@@ -210,8 +192,6 @@ class StubDirectory:
 
 @dataclass(frozen=True, slots=True)
 class StubUnit:
-    """The async-context wrapper `UnitFactory` returns."""
-
     unit: NotificationUnit
 
     async def __aenter__(self) -> NotificationUnit:
@@ -234,8 +214,6 @@ def _factory(directory: StubDirectory, service: Any) -> UnitFactory:
 
 
 class JournalCommitter:
-    """Records the service's transaction boundaries in the source journal."""
-
     def __init__(self, journal: list[str]) -> None:
         self._journal = journal
         self.calls = 0
@@ -246,8 +224,6 @@ class JournalCommitter:
 
 
 class FlakyRepository(FakeNotificationRepository):
-    """Fails the first `get_or_create` calls (a transient store outage)."""
-
     def __init__(self, failures: int) -> None:
         super().__init__()
         self._remaining = failures
@@ -306,7 +282,6 @@ def _manager_directory(*, manager_id: UUID | None = MANAGER) -> StubDirectory:
 def _record_pauses(
     monkeypatch: pytest.MonkeyPatch, consumer: NotificationsConsumer, *, stop_after: int
 ) -> list[float]:
-    """Replace the loop's sleep with a recorder; the Nth pause stops the loop."""
     pauses: list[float] = []
 
     async def fake_pause(seconds: float) -> None:
@@ -343,7 +318,6 @@ async def test_leave_requested_delivers_to_the_manager_on_both_channels() -> Non
     assert slack.sent[0][0] == MANAGER_RECIPIENT
     assert len(email.sent) == 1
     assert len(slack.sent) == 1
-    # Terminal store writes happen before the Kafka offset commit.
     assert source.journal[-1] == "kafka_commit"
     assert "store_commit" in source.journal[:-1]
     assert source.commits == 1
@@ -403,15 +377,15 @@ async def test_skip_messages_commit_and_the_loop_continues() -> None:
 
     assert len(repo.notifications) == 1
     assert len(email.sent) == 1
-    assert source.commits == 4  # every message was handled — skips advance too
+    assert source.commits == 4
     skipped = [entry for entry in logs if entry["event"] == "consumer_message_skipped"]
     assert {entry["error"] for entry in skipped} == {
         "malformed_envelope",
         "unknown_event_type",
     }
     dumped = json.dumps(logs, default=str)
-    assert SENTINEL not in dumped  # hostile event type never echoed
-    assert "evt_unknown" in dumped  # ids-only identification
+    assert SENTINEL not in dumped
+    assert "evt_unknown" in dumped
 
 
 async def test_unresolvable_recipients_write_no_rows_and_commit() -> None:
@@ -441,7 +415,7 @@ async def test_unresolvable_recipients_write_no_rows_and_commit() -> None:
     no_account_source = StubSource([[_bytes(_requested())]])
     no_account_directory = StubDirectory(
         facts={EMPLOYEE: SubjectFacts("Ada Lovelace", MANAGER)},
-        recipients={},  # the manager has no linked account
+        recipients={},
     )
     no_account_repo = FakeNotificationRepository()
     no_account_consumer = _consumer(
@@ -459,8 +433,6 @@ async def test_unresolvable_recipients_write_no_rows_and_commit() -> None:
 
 
 class StubService:
-    """Returns scripted summaries; records every call in the shared journal."""
-
     def __init__(
         self, summaries: Sequence[DeliverySummary], journal: list[str]
     ) -> None:
@@ -513,7 +485,7 @@ async def test_a_non_terminal_summary_never_authorizes_a_commit(
 
     await consumer.run()
 
-    assert pauses == [0.5]  # one retry after the non-terminal summary
+    assert pauses == [0.5]
     assert service.calls == 2
     assert journal == ["service_call", "service_call", "kafka_commit"]
     assert source.commits == 1
@@ -540,8 +512,8 @@ async def test_store_failure_retries_without_committing_and_the_loop_lives(
     with structlog.testing.capture_logs() as logs:
         await consumer.run()
 
-    assert [0.5, 1.0] == pauses  # bounded, doubling backoff with no sleeps
-    assert len(repo.notifications) == 2  # both messages eventually stored
+    assert [0.5, 1.0] == pauses
+    assert len(repo.notifications) == 2
     assert source.commits == 2
     assert sum(1 for entry in logs if entry["event"] == "consumer_handle_failed") == 2
 
@@ -566,7 +538,7 @@ async def test_commit_failure_never_kills_the_loop() -> None:
 
     assert len(repo.notifications) == 2
     assert source.journal.count("kafka_commit") == 2
-    assert source.commits == 1  # the first commit failed, the loop kept going
+    assert source.commits == 1
 
 
 async def test_fetch_failures_back_off_and_never_kill_the_loop(
@@ -597,7 +569,7 @@ async def test_started_fires_only_after_the_first_completed_fetch_round(
 
     await consumer.run()
 
-    assert pauses == [0.5, 1.0]  # failed rounds never signalled readiness
+    assert pauses == [0.5, 1.0]
     assert consumer.started.is_set()
 
 
@@ -622,7 +594,7 @@ def test_backoff_caps_at_the_maximum() -> None:
     )
 
     assert [consumer._backoff_seconds(n) for n in range(1, 5)] == [1.0, 2.0, 4.0, 5.0]
-    assert consumer._backoff_seconds(5000) == 5.0  # bounded exponent, no overflow
+    assert consumer._backoff_seconds(5000) == 5.0
 
 
 def test_invalid_configuration_is_rejected() -> None:
@@ -642,7 +614,6 @@ def test_invalid_configuration_is_rejected() -> None:
 
 
 def test_the_five_trigger_types_are_the_only_mapped_kinds() -> None:
-    """Guardrail: adding a mapping entry must be a deliberate spec/ADR change."""
     from workers.notifications.mapping import TRIGGER_EVENT_TYPES
 
     assert TRIGGER_EVENT_TYPES == {

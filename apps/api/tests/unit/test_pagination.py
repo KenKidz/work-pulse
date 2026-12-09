@@ -1,5 +1,3 @@
-"""Unit tests for pagination clamping (pinned contract: clamped, never an error)."""
-
 from app.shared.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, clamp_page_params
 
 

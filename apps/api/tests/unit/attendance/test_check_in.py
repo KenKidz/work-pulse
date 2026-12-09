@@ -1,8 +1,3 @@
-"""Unit tests for `AttendanceService.check_in` — rules pinned in the spec.
-
-Every call passes an explicit `now`; no test reads the wall clock.
-"""
-
 from datetime import UTC, date, datetime, time
 from uuid import UUID
 
@@ -33,9 +28,9 @@ from tests.unit.attendance.fakes import FakeAttendanceRepo, FakeShiftRepo
 from tests.unit.organizations.fakes import RecordingAuditWriter
 from tests.unit.outbox.fakes import RecordingEventOutbox
 
-EARLY = datetime(2026, 9, 24, 1, 0, tzinfo=UTC)  # 08:00 in Asia/Ho_Chi_Minh
-BOUNDARY = datetime(2026, 9, 24, 2, 10, tzinfo=UTC)  # exactly start + grace
-LATE_30 = datetime(2026, 9, 24, 2, 40, tzinfo=UTC)  # 30 minutes past the boundary
+EARLY = datetime(2026, 9, 24, 1, 0, tzinfo=UTC)
+BOUNDARY = datetime(2026, 9, 24, 2, 10, tzinfo=UTC)
+LATE_30 = datetime(2026, 9, 24, 2, 40, tzinfo=UTC)
 
 
 async def test_check_in_records_open_record_and_audit(
@@ -58,7 +53,6 @@ async def test_check_in_records_open_record_and_audit(
     assert record.shift_id == shift.id
     assert record.check_in_note == "commute"
     assert record.duration_minutes is None
-    # Rule 5: not late â†’ the persisted CDC source stays null.
     assert attendance_repo.minutes_late[(record.tenant_id, record.id)] is None
 
     assert [event["event_type"] for event in mutation.events] == [
@@ -66,7 +60,6 @@ async def test_check_in_records_open_record_and_audit(
     ]
     assert mutation.events[0]["data"]["late"] is False
     assert mutation.events[0]["data"]["work_mode"] == "onsite"
-    # ADR 0013 wire rule: the extension key is present and null when not late.
     assert mutation.events[0]["data"]["minutes_late"] is None
 
     assert [entry.action for entry in audit.entries] == ["attendance.checked_in"]
@@ -77,7 +70,6 @@ async def test_check_in_records_open_record_and_audit(
     assert entry.changes is not None
     assert entry.changes["late"] == {"old": None, "new": False}
     assert entry.changes["work_mode"] == {"old": None, "new": "onsite"}
-    # Notes are PII: neither the field nor its value reaches audit `changes`.
     assert "check_in_note" not in entry.changes
     assert "commute" not in str(entry.changes)
 
@@ -109,7 +101,6 @@ async def test_check_in_past_boundary_is_late_with_minutes_and_late_event(
     mutation = await check_in(service, now=LATE_30)
 
     assert mutation.record.late is True
-    # Rule 5: the row persists the same minutes the events carry.
     assert (
         attendance_repo.minutes_late[(mutation.record.tenant_id, mutation.record.id)]
         == 30
@@ -119,7 +110,7 @@ async def test_check_in_past_boundary_is_late_with_minutes_and_late_event(
         "attendance.late",
     ]
     assert mutation.events[0]["data"]["late"] is True
-    assert mutation.events[0]["data"]["minutes_late"] == 30  # rides the fact too
+    assert mutation.events[0]["data"]["minutes_late"] == 30
     late_payload = mutation.events[1]["data"]
     assert late_payload["attendance_id"] == str(mutation.record.id)
     assert late_payload["employee_id"] == str(mutation.record.employee_id)
@@ -147,8 +138,7 @@ async def test_check_in_resolves_location_shift_before_tenant_default(
     attendance_repo: FakeAttendanceRepo,
     shift_repo: FakeShiftRepo,
 ) -> None:
-    seed_employee(attendance_repo)  # located at LOCATION
-    # The default would make 08:00 late; the location's shift must win.
+    seed_employee(attendance_repo)
     await seed_shift(shift_repo, name="Default", start_time=time(0, 0), grace_minutes=0)
     location_shift = await seed_shift(
         shift_repo,
@@ -170,12 +160,10 @@ async def test_workday_uses_location_timezone_not_utc(
     seed_employee(attendance_repo)
     seed_employee(attendance_repo, employee_id=REPORT)
 
-    # 23:58 in Asia/Ho_Chi_Minh on 09-24 …
     late_night = datetime(2026, 9, 24, 16, 58, tzinfo=UTC)
     first = await check_in(service, now=late_night)
     assert first.record.workday == date(2026, 9, 24)
 
-    # … and 00:10 on 09-25 in the location tz while UTC is still on 09-24.
     after_midnight = datetime(2026, 9, 24, 17, 10, tzinfo=UTC)
     second = await check_in(
         service, caller=identity(employee_id=REPORT), now=after_midnight
@@ -211,9 +199,8 @@ async def test_terminated_employee_cannot_check_in(
 async def test_check_in_on_a_day_covered_by_approved_leave_is_rejected(
     service: AttendanceService, attendance_repo: FakeAttendanceRepo
 ) -> None:
-    """Leave spec decision 9 / ADR 0014: `ON_LEAVE` contradicts `PRESENT`."""
     seed_employee(attendance_repo)
-    seed_leave_coverage(attendance_repo)  # covers TODAY
+    seed_leave_coverage(attendance_repo)
 
     with pytest.raises(EmployeeOnLeaveError) as exc:
         await check_in(service)
@@ -236,7 +223,6 @@ async def test_check_in_is_allowed_when_leave_covers_another_day(
 async def test_not_active_wins_over_on_leave(
     service: AttendanceService, attendance_repo: FakeAttendanceRepo
 ) -> None:
-    """Pinned order: the status check fires immediately before coverage."""
     seed_employee(attendance_repo, status=EmployeeStatus.TERMINATED)
     seed_leave_coverage(attendance_repo)
 
@@ -245,8 +231,6 @@ async def test_not_active_wins_over_on_leave(
 
 
 class _RaceLostRepo(FakeAttendanceRepo):
-    """The pre-check missed an open record — the insert backstop must fire."""
-
     async def open_for_employee(
         self, tenant_id: UUID, employee_id: UUID
     ) -> AttendanceRecord | None:
@@ -266,18 +250,15 @@ class _RaceLostRepo(FakeAttendanceRepo):
         check_in_note: str | None,
         minutes_late: int | None = None,
     ) -> AttendanceRecord:
-        # What the Postgres adapter raises after mapping the partial unique
-        # index violation.
         raise AttendanceAlreadyCheckedInError()
 
 
 async def test_insert_backstop_still_rejects_the_second_check_in(
     shift_repo: FakeShiftRepo, audit: RecordingAuditWriter
 ) -> None:
-    """Concurrent two-tab check-in: one record, one `409` (T1, spec Risk 5)."""
     raced = FakeAttendanceRepo()
     seed_employee(raced)
-    await seed_record(raced)  # the other tab's insert landed first
+    await seed_record(raced)
     repo = _RaceLostRepo()
     repo.employees = raced.employees
     repo.records = raced.records
@@ -317,7 +298,6 @@ async def test_actor_without_employee_record_is_not_found(
 async def test_check_in_without_employee_link_is_not_found(
     service: AttendanceService,
 ) -> None:
-    """A user with no employee link fails closed (404, never a server error)."""
     with pytest.raises(EmployeeNotFoundError) as exc:
         await check_in(service, caller=identity(employee_id=None))
 

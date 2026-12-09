@@ -1,10 +1,5 @@
 "use client";
 
-/**
- * Create/edit dialog for a single department — RHF + zod, server errors
- * rendered as visible field errors (AC9). Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -53,9 +48,7 @@ const NO_PARENT = "none";
 type DepartmentFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `null` = create mode; a department = edit mode. */
   department: Department | null;
-  /** Resolved current parent (covers archived parents hidden from picker). */
   currentParent?: Department | null;
 };
 
@@ -73,7 +66,6 @@ export function DepartmentFormDialog({
   const updateDepartment = useDepartmentUpdate();
   const mutation = isEdit ? updateDepartment : createDepartment;
 
-  // Archived departments are hidden from pickers (pinned contract).
   const parentsQuery = useDepartments(
     { include_archived: false, page_size: 100 },
     { query: { enabled: open } },
@@ -85,8 +77,7 @@ export function DepartmentFormDialog({
 
   const selectedParentId = department?.parent_department_id ?? null;
   const missingCurrentParent =
-    selectedParentId !== null &&
-    !parentOptions.some((option) => option.id === selectedParentId);
+    selectedParentId !== null && !parentOptions.some((option) => option.id === selectedParentId);
 
   const form = useForm<DepartmentFormValues>({
     resolver: zodResolver(

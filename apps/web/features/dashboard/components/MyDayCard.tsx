@@ -1,21 +1,11 @@
 "use client";
 
-/**
- * The dashboard's self-service rail: today's check-in state, leave balances
- * and the latest payslip, with deep links to the surfaces that own the
- * mutations. Accounts without an employee link get the quick-actions card
- * instead — a personal rail would be empty for them.
- */
-
 import { CheckCircle2, LogIn } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import {
-  useListAttendanceRecords,
-  useListLeaveBalances,
-  useListLeaveTypes,
-  useListMyPayslips,
-} from "@workpulse/api-client";
+import { useListAttendanceRecords } from "@workpulse/api-client/attendance";
+import { useListLeaveBalances, useListLeaveTypes } from "@workpulse/api-client/leave";
+import { useListMyPayslips } from "@workpulse/api-client/payroll";
 import type { User } from "@workpulse/api-client/index.schemas";
 
 import { Button } from "@/components/ui/button";

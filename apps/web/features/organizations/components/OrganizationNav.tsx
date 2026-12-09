@@ -1,10 +1,5 @@
 "use client";
 
-/**
- * Tab navigation for the organization settings section. Client leaf — the
- * surrounding layout stays a Server Component.
- */
-
 import { cn } from "cn";
 import Link from "next/link";
 import { usePathname } from "next/navigation";

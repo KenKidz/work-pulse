@@ -1,8 +1,3 @@
-/**
- * initialsFromEmail tests — the avatar mark derives from the email local part
- * (the `User` wire type carries no display name). Pure function, no render.
- */
-
 import { describe, expect, it } from "vitest";
 
 import { initialsFromEmail } from "@/features/auth/labels";

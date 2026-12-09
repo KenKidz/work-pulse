@@ -1,10 +1,3 @@
-/**
- * Documents panel — HR sees the full row action set, a manager gets a
- * read-only list (the API is the authority), and loading / empty / error /
- * denied / expired states render with the shipped copy. The generated
- * api-client is mocked wholesale; hooks and components are the real thing.
- */
-
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +9,7 @@ import {
   useDeleteDocument,
   useListDocuments,
   useUpdateDocument,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/documents";
 
 import { DocumentsPanel } from "@/features/documents/components/DocumentsPanel";
 import type { Document } from "@/features/documents/types";
@@ -46,9 +39,13 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", async () =>
+vi.mock("@workpulse/api-client/documents", async () =>
   (await import("./api-client-mock")).createDocumentsApiClientMock(),
 );
+
+vi.mock("@workpulse/api-client/employees", () => ({
+  useGetCurrentEmployee: vi.fn(),
+}));
 
 const EMPLOYEE_ID = "01900000-0000-7000-8000-0000000000a1";
 const UPLOADED_BY = "01900000-0000-7000-8000-0000000000b1";

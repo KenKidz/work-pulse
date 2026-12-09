@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * One payroll run: status, totals, timesheets and every payslip line. Finalize
- * is deliberately gated on `calculated` and confirmed (it is terminal); a
- * correction run is the only way to change a finalized month. The list and
- * detail queries poll while the worker is queued/calculating, so the transition
- * to `calculated` appears without a reload. Client leaf.
- */
-
 import {
   CircleAlert,
   ClipboardList,
@@ -184,9 +176,7 @@ export function RunDetail({ runId }: { runId: string }) {
   async function onRecalculate() {
     try {
       await recalculate.mutateAsync({ id: runId });
-    } catch {
-      // The hook toast is the visible error; keep the page stable.
-    }
+    } catch {}
   }
 
   async function onFinalize() {

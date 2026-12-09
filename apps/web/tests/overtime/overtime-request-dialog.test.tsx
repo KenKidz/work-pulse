@@ -1,16 +1,8 @@
-/**
- * OvertimeRequestDialog — the pinned create payload, the `409
- * overtime_overlaps` / `overtime_work_date_in_future` refusals rendered on the
- * work-date field (dialog stays open), and the hours bound enforced locally.
- * The generated api-client is mocked; hooks, schema and error mapping are the
- * real thing.
- */
-
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useCreateOvertimeRequest } from "@workpulse/api-client";
+import { useCreateOvertimeRequest } from "@workpulse/api-client/overtime";
 import { toast } from "sonner";
 
 import { OvertimeRequestDialog } from "@/features/overtime/components/OvertimeRequestDialog";
@@ -21,11 +13,14 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  getListOvertimeRequestsQueryKey: () => ["/api/v1/overtime/requests"],
-  useListOvertimeRequests: vi.fn(),
+vi.mock("@workpulse/api-client/employees", () => ({
   useListEmployees: vi.fn(),
   useGetCurrentEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/overtime", () => ({
+  getListOvertimeRequestsQueryKey: () => ["/api/v1/overtime/requests"],
+  useListOvertimeRequests: vi.fn(),
   useCreateOvertimeRequest: vi.fn(),
   useApproveOvertimeRequest: vi.fn(),
   useVerifyOvertimeRequest: vi.fn(),
@@ -46,8 +41,6 @@ async function fillForm(
   workDate = "2026-10-01",
   hours = "2.5",
 ) {
-  // Native date/number inputs sanitize per-keystroke; one change event sets
-  // the exact value the form should validate.
   fireEvent.change(screen.getByLabelText("Work date"), { target: { value: workDate } });
   fireEvent.change(screen.getByLabelText("Hours"), { target: { value: hours } });
   await user.type(screen.getByLabelText("Reason (optional)"), "Quarter close");

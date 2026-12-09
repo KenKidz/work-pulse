@@ -1,10 +1,3 @@
-"""Payroll routes (T5/T6/T9): config, inputs, run lifecycle, bonuses and reads.
-
-Routers stay thin: identity → policy (inside the service) → service, with `now`
-read at this edge only. operationIds are pinned in `.ai/features/payroll.md` and
-drive the orval-generated web hooks.
-"""
-
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -37,11 +30,7 @@ router = APIRouter()
 
 
 def _now() -> datetime:
-    """The single place wall-clock time is read (time is a parameter below)."""
     return datetime.now(UTC)
-
-
-# --- configuration -----------------------------------------------------------
 
 
 @router.get(
@@ -53,7 +42,6 @@ async def get_payroll_config(
     identity: IdentityDep,
     service: PayrollServiceDep,
 ) -> PayrollConfig:
-    """The tenant's payroll config (defaults provisioned on first read)."""
     return await service.get_config(identity, _now())
 
 
@@ -67,11 +55,7 @@ async def update_payroll_config(
     identity: IdentityDep,
     service: PayrollServiceDep,
 ) -> PayrollConfig:
-    """Partial config update — Finance/Admin/Super Admin only."""
     return await service.update_config(identity, payload, _now())
-
-
-# --- deduction lines ---------------------------------------------------------
 
 
 @router.get(
@@ -83,7 +67,6 @@ async def list_payroll_deductions(
     identity: IdentityDep,
     service: PayrollServiceDep,
 ) -> list[PayrollDeduction]:
-    """All transparent tenant deduction rules, ordered by `code`."""
     return list(await service.list_deductions(identity))
 
 
@@ -98,7 +81,6 @@ async def create_payroll_deduction(
     identity: IdentityDep,
     service: PayrollServiceDep,
 ) -> PayrollDeduction:
-    """Add one deduction rule (code unique per tenant)."""
     return await service.create_deduction(identity, payload, _now())
 
 
@@ -113,11 +95,7 @@ async def update_payroll_deduction(
     identity: IdentityDep,
     service: PayrollServiceDep,
 ) -> PayrollDeduction:
-    """Patch a rule; `code` is immutable."""
     return await service.update_deduction(identity, id, payload, _now())
-
-
-# --- salary records ----------------------------------------------------------
 
 
 @router.get(
@@ -131,7 +109,6 @@ async def list_salaries(
     page: PageParamsDep,
     employee_id: UUID | None = Query(default=None),
 ) -> SalaryListPage:
-    """Paged append-only salary history, newest `effective_from` first."""
     return await service.list_salaries(identity, employee_id=employee_id, page=page)
 
 
@@ -146,11 +123,7 @@ async def create_salary(
     identity: IdentityDep,
     service: PayrollServiceDep,
 ) -> Salary:
-    """Append a salary record; currency comes from tenant config."""
     return await service.create_salary(identity, payload, _now())
-
-
-# --- run lifecycle -----------------------------------------------------------
 
 
 @router.post(
@@ -164,7 +137,6 @@ async def create_payroll_run(
     identity: IdentityDep,
     service: PayrollServiceDep,
 ) -> PayrollRun:
-    """Queue a run for a closed month (Finance/Admin/Super Admin)."""
     return await service.create_run(identity, payload, _now())
 
 
@@ -178,7 +150,6 @@ async def recalculate_payroll_run(
     identity: IdentityDep,
     service: PayrollServiceDep,
 ) -> PayrollRun:
-    """Re-queue a calculated/failed run; finalized runs are immutable."""
     return await service.recalculate_run(identity, id, _now())
 
 
@@ -192,7 +163,6 @@ async def finalize_payroll_run(
     identity: IdentityDep,
     service: PayrollServiceDep,
 ) -> PayrollRun:
-    """Issue payslips and flip counted overtime exactly once."""
     return await service.finalize_run(identity, id, _now())
 
 
@@ -208,11 +178,7 @@ async def create_run_bonus(
     identity: IdentityDep,
     service: PayrollServiceDep,
 ) -> PayrollBonus:
-    """Add a bonus for an employee in the calculated run."""
     return await service.create_bonus(identity, id, payload, _now())
-
-
-# --- queries (T9) ------------------------------------------------------------
 
 
 @router.get(
@@ -227,7 +193,6 @@ async def list_payroll_runs(
     period: str | None = Query(default=None, pattern=PERIOD_PATTERN),
     status: PayrollRunStatus | None = Query(default=None),
 ) -> PayrollRunListPage:
-    """Paged run history, newest period first (HR+)."""
     return await service.list_runs(identity, period=period, status=status, page=page)
 
 
@@ -241,7 +206,6 @@ async def get_payroll_run(
     identity: IdentityDep,
     service: PayrollServiceDep,
 ) -> PayrollRun:
-    """One run and its PII-free summary."""
     return await service.get_run(identity, id)
 
 
@@ -256,7 +220,6 @@ async def list_run_timesheets(
     service: PayrollServiceDep,
     page: PageParamsDep,
 ) -> TimesheetListPage:
-    """Informational worked/overtime/leave facts for the run's scope."""
     return await service.list_run_timesheets(identity, id, page)
 
 
@@ -271,7 +234,6 @@ async def list_run_payslips(
     service: PayrollServiceDep,
     page: PageParamsDep,
 ) -> PayslipListPage:
-    """Every payslip of one run (provisional, issued and superseded)."""
     return await service.list_run_payslips(identity, id, page)
 
 
@@ -285,7 +247,6 @@ async def list_my_payslips(
     service: PayrollServiceDep,
     page: PageParamsDep,
 ) -> PayslipListPage:
-    """The caller's own payslips, every role (issued + superseded)."""
     return await service.list_my_payslips(identity, page)
 
 
@@ -299,5 +260,4 @@ async def get_payslip(
     identity: IdentityDep,
     service: PayrollServiceDep,
 ) -> Payslip:
-    """Own payslip, or any payslip for HR/Finance/Admin/Super Admin."""
     return await service.get_payslip(identity, id)

@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Shift management panel — the minimal reference data that makes lateness
- * real. Bare unpaged list (contract), create + edit dialogs, visible server
- * errors (`shift_scope_taken`, `shift_time_invalid`). Read is hr/admin-scoped
- * server-side; a denied role renders the document state. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert, Clock, Pencil, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -203,7 +196,6 @@ export function ShiftsPanel() {
 type ShiftFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `null` = create mode; a shift = edit mode. */
   shift: Shift | null;
   locations: { id: string; name: string; archived_at?: string | null }[];
 };
@@ -233,8 +225,6 @@ export function ShiftFormDialog({ open, onOpenChange, shift, locations }: ShiftF
     defaultValues: shiftDefaults(shift),
   });
 
-  // Reopening starts from the shift's saved values; closing clears any server
-  // error via `handleOpenChange` so no effect calls setState synchronously.
   useEffect(() => {
     if (open) {
       form.reset(shiftDefaults(shift));

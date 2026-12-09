@@ -1,19 +1,10 @@
-/**
- * Notification inbox hooks — thin wrappers over the generated client hooks.
- *
- * The badge opts into window-focus refetch because the global QueryClient
- * disables it (`app/providers.tsx`); that is this surface's pull-based
- * freshness (spec rule 8, decision 7). Both mutations invalidate the list and
- * the count so a read-state change lands on the badge without a reload.
- */
-
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useGetNotificationUnreadCount,
   useListNotifications,
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/notifications";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -30,10 +21,6 @@ export function useNotifications(params?: ListNotificationsParams, enabled = tru
   return useListNotifications(params, { query: { enabled } });
 }
 
-/**
- * The header badge's only input. The per-query opt-in is deliberate: focus
- * refetch is off globally, and only the badge needs to resync on return.
- */
 export function useUnreadCount() {
   return useGetNotificationUnreadCount({ query: { refetchOnWindowFocus: true } });
 }

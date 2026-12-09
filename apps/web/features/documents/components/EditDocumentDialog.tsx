@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Edit a document's metadata (title, category, expiry). This is a field
- * update, not a state transition: the API audits it and emits no event. The
- * dialog sends only the fields that actually changed. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";

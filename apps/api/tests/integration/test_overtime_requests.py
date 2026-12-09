@@ -1,21 +1,3 @@
-"""HTTP integration tests for overtime requests, transitions, audit and outbox (T5).
-
-Every test drives the real router, domain service and PostgreSQL adapter
-through the shared session. The router clock is injected (`overtime_api._now`),
-so date rules never depend on wall time.
-
-Covered here (`.ai/features/overtime.md` → T5):
-
-- submit → `201 requested` + audit + valid `overtime.requested` envelope;
-- approve → `manager_approved`, verify → `hr_verified` with their envelopes
-  and notes stored but absent from events/audit values;
-- reject from every open state with the right `rejected_from`, own withdraw;
-- the pinned failure codes at the HTTP edge (future date, overlap, wrong state,
-  not-open, `hours` bounds);
-- list filters, inclusive `from`/`to` and clamped pagination;
-- two concurrent decides: exactly one wins, the other gets the wrong-state 409.
-"""
-
 import asyncio
 from datetime import UTC, date, datetime
 from typing import Any
@@ -163,7 +145,6 @@ async def _outbox_rows(session: AsyncSession) -> list[EventOutboxRow]:
 
 
 def _hr() -> Any:
-    """A decider identity that is not the requester (never self-decision)."""
     return identity(role=Role.HR, employee_id=HR_EMPLOYEE)
 
 
@@ -189,7 +170,7 @@ async def test_submit_returns_201_requested_with_audit_and_event(
     assert body["tenant_id"] == str(TENANT_A)
     assert body["employee_id"] == str(ACTOR)
     assert body["work_date"] == "2026-10-21"
-    assert body["hours"] == 2.5  # JSON number, never a formatted string
+    assert body["hours"] == 2.5
     assert body["status"] == "requested"
     assert body["reason"] == PII_REASON
     assert body["manager_note"] is None
@@ -204,7 +185,7 @@ async def test_submit_returns_201_requested_with_audit_and_event(
     assert changes["status"] == {"old": None, "new": "requested"}
     assert changes["work_date"] == {"old": None, "new": "2026-10-21"}
     assert changes["hours"] == {"old": None, "new": "2.50"}
-    assert changes["reason"] == "changed"  # PII marker, never the value
+    assert changes["reason"] == "changed"
     assert PII_REASON not in str(changes)
 
     outbox = await _outbox_rows(session)
@@ -259,7 +240,7 @@ async def test_approve_and_verify_store_notes_but_never_emit_them(
     assert verified_body["hr_note"] == PII_HR_NOTE
     assert verified_body["verified_by"] is not None
     assert verified_body["verified_at"] is not None
-    assert verified_body["hours"] == 2.5  # HR never adjusts the hours
+    assert verified_body["hours"] == 2.5
 
     audit = await _audit_rows(session)
     assert [row.action for row in audit] == [
@@ -440,7 +421,6 @@ async def test_open_overlap_blocks_and_terminal_rows_never_do(
         after_withdrawn = await _submit(employee, work_date=work_date)
     assert after_withdrawn.status_code == 201
 
-    # An included row is counted separately and must not block a new claim.
     await session.execute(
         update(overtime_orm.OvertimeRequest)
         .where(overtime_orm.OvertimeRequest.id == UUID(after_withdrawn.json()["id"]))
@@ -506,16 +486,12 @@ async def test_wrong_states_and_hours_bounds_are_pinned_errors(
     assert long_note.status_code == 422
     assert verified.status_code == 200
 
-    # Withdraw is own-only and pre-verification: the requester cannot withdraw
-    # an HR-verified (payroll-bound) row.
     async with client_factory(identity(role=Role.EMPLOYEE)) as employee:
         withdrawn = await employee.post(
             f"/api/v1/overtime/requests/{request_id}/withdraw"
         )
     _assert_error(withdrawn, 409, "overtime_not_open")
 
-    # HR may reject the verified row (the ADR 0018 un-verify window); after
-    # that the row is terminal and both reject and withdraw are not-open.
     async with client_factory(_hr()) as hr:
         unverified = await hr.post(
             f"/api/v1/overtime/requests/{request_id}/reject", json={}
@@ -527,8 +503,6 @@ async def test_wrong_states_and_hours_bounds_are_pinned_errors(
     assert unverified.json()["rejected_from"] == "hr_verified"
     _assert_error(reject_terminal, 409, "overtime_not_open")
 
-    # Included rows are payroll's terminal accounting fact: neither the
-    # requester nor HR can withdraw or reject them.
     async with client_factory(identity(role=Role.EMPLOYEE)) as employee:
         included = await _submit(employee, work_date=date(2026, 10, 20))
     included_id = UUID(included.json()["id"])
@@ -613,7 +587,6 @@ async def test_concurrent_decides_have_exactly_one_winner(
         submitted = await _submit(employee, work_date=date(2026, 10, 21))
     request_id = UUID(submitted.json()["id"])
 
-    # The fresh sessions in the race must see the committed setup rows.
     await session.commit()
 
     session_factory = get_session_factory()

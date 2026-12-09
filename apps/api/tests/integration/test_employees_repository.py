@@ -1,5 +1,3 @@
-"""Repository integration tests: tenant scoping, filters, code generation, history."""
-
 from datetime import date
 from uuid import UUID
 
@@ -45,8 +43,6 @@ def employments(session: AsyncSession) -> PostgresEmploymentRepository:
 
 
 class OrgRefs:
-    """Deterministic organization rows to reference from employees."""
-
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.departments = PostgresDepartmentRepository(session)
@@ -109,9 +105,7 @@ async def test_employee_scoping_both_directions(
     )
 
     assert (await employees.get(TENANT_A, employee_a.id)) is not None
-    assert (
-        await employees.get(TENANT_B, employee_a.id) is None
-    )  # A's row invisible to B
+    assert await employees.get(TENANT_B, employee_a.id) is None
     assert await employees.get(TENANT_A, employee_b.id) is None
 
     items_a, total_a = await employees.list(TENANT_A, EmployeeFilters(), PageParams())
@@ -119,11 +113,10 @@ async def test_employee_scoping_both_directions(
     assert total_a == 1 and [item.id for item in items_a] == [employee_a.id]
     assert total_b == 1 and [item.id for item in items_b] == [employee_b.id]
 
-    # Uniqueness is per tenant: the same email/code may exist in another tenant.
     assert await employees.email_taken(TENANT_A, "ada@example.test") is True
     assert await employees.email_taken(TENANT_B, "ada@example.test") is False
     assert await employees.code_taken(TENANT_A, "EMP-00001") is True
-    assert await employees.code_taken(TENANT_A, "emp-00001") is False  # exact match
+    assert await employees.code_taken(TENANT_A, "emp-00001") is False
 
 
 async def test_next_employee_code_is_monotonic_per_tenant(
@@ -135,7 +128,6 @@ async def test_next_employee_code_is_monotonic_per_tenant(
     assert await employees.next_employee_code(TENANT_A) == "EMP-00001"
     await _add_employee(employees, TENANT_A, refs_a, employee_code="EMP-00001")
     assert await employees.next_employee_code(TENANT_A) == "EMP-00002"
-    # An HR-supplied non-numeric override is ignored by the scan.
     await _add_employee(
         employees,
         TENANT_A,
@@ -143,7 +135,6 @@ async def test_next_employee_code_is_monotonic_per_tenant(
         employee_code="EMP-TEMP",
         email="temp@example.test",
     )
-    # So is a numeric override too large to cast safely (regression: no 500).
     await _add_employee(
         employees,
         TENANT_A,
@@ -152,7 +143,6 @@ async def test_next_employee_code_is_monotonic_per_tenant(
         email="huge@example.test",
     )
     assert await employees.next_employee_code(TENANT_A) == "EMP-00002"
-    # Other tenants have their own sequence.
     assert await employees.next_employee_code(TENANT_B) == "EMP-00001"
 
 
@@ -191,12 +181,10 @@ async def test_list_filters_and_ordering(
         status=EmployeeStatus.ON_LEAVE,
     )
 
-    # Default order: last_name, first_name ascending — stable across pages.
     items, total = await employees.list(TENANT_A, EmployeeFilters(), PageParams())
     assert total == 3
     assert [item.last_name for item in items] == ["Hopper", "Lovelace", "Turing"]
 
-    # q — case-insensitive substring over first/last name, email, code.
     by_name, _ = await employees.list(TENANT_A, EmployeeFilters(q="LOVE"), PageParams())
     assert [item.email for item in by_name] == ["ada@example.test"]
     by_email, _ = await employees.list(
@@ -231,7 +219,6 @@ async def test_list_filters_and_ordering(
     assert total_reports == 1 and items_reports[0] is not None
     assert items_reports[0].employee_code == "EMP-00002"
 
-    # Pagination + total are consistent.
     page1, _ = await employees.list(
         TENANT_A, EmployeeFilters(), PageParams(page=1, page_size=2)
     )
@@ -252,8 +239,6 @@ async def test_duplicate_email_and_code_map_to_taken(
         await _add_employee(employees, TENANT_A, refs, employee_code="EMP-00002")
     await session.rollback()
 
-    # The failed flush rolled the whole test transaction back: re-seed, then
-    # race a case-variant email (the functional unique index is the backstop).
     refs = await OrgRefs(session).seed(TENANT_A, "A2")
     await _add_employee(employees, TENANT_A, refs, employee_code="EMP-00001")
     with pytest.raises(EmployeeEmailTakenError):
@@ -357,10 +342,9 @@ async def test_employment_current_history_close_and_append(
         effective_from=EFFECTIVE_AT,
     )
     history = await employments.history(TENANT_A, employee.id)
-    assert [item.id for item in history] == [second.id, first.id]  # newest first
+    assert [item.id for item in history] == [second.id, first.id]
     assert await employments.current(TENANT_A, employee.id) is not None
 
-    # Tenant scoping: B sees nothing of A's history.
     assert await employments.current(TENANT_B, employee.id) is None
     assert await employments.history(TENANT_B, employee.id) == []
 
@@ -368,7 +352,6 @@ async def test_employment_current_history_close_and_append(
 async def test_close_is_guarded_and_one_open_period_is_enforced(
     employments: PostgresEmploymentRepository, session: AsyncSession
 ) -> None:
-    """A closed period is never rewritten; two open periods are impossible."""
     refs = await OrgRefs(session).seed(TENANT_A, "A")
     employees = PostgresEmployeeRepository(session)
     employee = await _add_employee(employees, TENANT_A, refs, employee_code="EMP-00001")
@@ -387,12 +370,10 @@ async def test_close_is_guarded_and_one_open_period_is_enforced(
     closed = await employments.close(TENANT_A, first.id, EFFECTIVE_AT)
     assert closed is not None and closed.effective_to == EFFECTIVE_AT
 
-    # Closing again must not rewrite the already-closed period.
     assert await employments.close(TENANT_A, first.id, date(2026, 8, 1)) is None
     reopened = await employments.history(TENANT_A, employee.id)
     assert reopened[0] is not None and reopened[0].effective_to == EFFECTIVE_AT
 
-    # The partial unique index backstops "at most one open period".
     await employments.add(
         TENANT_A,
         uuid7(),
@@ -420,7 +401,6 @@ async def test_close_is_guarded_and_one_open_period_is_enforced(
 async def test_list_ties_are_ordered_by_id_for_stable_pages(
     employees: PostgresEmployeeRepository, session: AsyncSession
 ) -> None:
-    """Equal names keep a deterministic order across pages (AC2 stability)."""
     refs = await OrgRefs(session).seed(TENANT_A, "A")
     created_ids = []
     for index in range(3):
@@ -444,13 +424,12 @@ async def test_list_ties_are_ordered_by_id_for_stable_pages(
 
     paged_ids = [item.id for item in page1] + [item.id for item in page2]
     assert total == 3
-    assert paged_ids == sorted(created_ids)  # id ascending, no repeats/drops
+    assert paged_ids == sorted(created_ids)
 
 
 async def test_employment_check_constraint_rejects_backwards_period(
     employments: PostgresEmploymentRepository, session: AsyncSession
 ) -> None:
-    """`effective_to >= effective_from` is enforced by the DB, not only code."""
     refs = await OrgRefs(session).seed(TENANT_A, "A")
     employees = PostgresEmployeeRepository(session)
     employee = await _add_employee(employees, TENANT_A, refs, employee_code="EMP-00001")

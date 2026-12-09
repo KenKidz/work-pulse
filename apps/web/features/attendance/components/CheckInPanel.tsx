@@ -1,15 +1,5 @@
 "use client";
 
-/**
- * Check-in / check-out panel — the actor's own action.
- *
- * Server time is authoritative (Decision #3): the form exposes only the
- * required `work_mode` toggle and an optional note. The open state renders as
- * an open record banner with a Check out action; a rejected check-in (e.g.
- * `409 attendance_already_checked_in`) renders as the pinned visible error
- * state (AC12) and stays until a refresh settles. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert, LogIn, LogOut } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -50,7 +40,6 @@ import { checkInFormSchema, type CheckInFormValues } from "../schema";
 import { formatClockTime, formatDate } from "./dates";
 
 type CheckInPanelProps = {
-  /** The actor's own open record for the visible day, or `null` when none. */
   openRecord: AttendanceRecord | null;
 };
 
@@ -163,7 +152,6 @@ export function CheckInPanel({ openRecord }: CheckInPanelProps) {
                         aria-label={t("workModeAria")}
                         className="grid grid-cols-2"
                         onKeyDown={(event) => {
-                          // WAI-ARIA radio group: arrows move selection and focus.
                           if (
                             !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)
                           ) {
@@ -222,8 +210,6 @@ export function CheckInPanel({ openRecord }: CheckInPanelProps) {
                         value={field.value ?? ""}
                         placeholder={t("notePlaceholder")}
                         className="min-h-11"
-                        // Clearing an optional note makes it absent, not a
-                        // failed min-length validation.
                         onChange={(event) =>
                           field.onChange(event.target.value === "" ? null : event.target.value)
                         }

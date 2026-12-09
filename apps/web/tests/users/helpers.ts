@@ -1,20 +1,11 @@
-/**
- * Shared test plumbing for the users feature suites — the generated
- * api-client is mocked wholesale (inline per suite, vi.mock factories are
- * hoisted); hooks, error mapping and components are the real thing
- * (pattern from the employees suites).
- */
-
 import { vi, type Mock } from "vitest";
 
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 
-/** Wire a mocked generated query hook to a state object. */
 export function wireQuery(hook: unknown, state: unknown): void {
   (hook as ReturnType<typeof vi.fn>).mockReturnValue(state);
 }
 
-/** Build the query-state shape the generated use* hooks return. */
 export function listState<T>(items: T[], overrides: Record<string, unknown> = {}) {
   return {
     data: {
@@ -41,7 +32,6 @@ export type MutationOptionsLike = {
   };
 };
 
-/** Wire a mocked generated mutation hook to a controllable mutateAsync fn. */
 export function wireMutation(hook: unknown, mutateAsync: MutateFn): void {
   const impl = (options?: MutationOptionsLike) => {
     async function run(variables: unknown, rethrow: boolean) {
@@ -66,7 +56,6 @@ export function wireMutation(hook: unknown, mutateAsync: MutateFn): void {
   (hook as ReturnType<typeof vi.fn>).mockImplementation(impl as never);
 }
 
-/** ApiError with the pinned failure code (visible-error fixtures). */
 export function apiError(status: number, code: string, message: string): ApiError {
   return new ApiError(status, code, message);
 }

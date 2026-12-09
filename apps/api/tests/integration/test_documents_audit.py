@@ -1,20 +1,3 @@
-"""Documents audit + PII sweep (T5).
-
-One flow drives upload → metadata update → delete, then inspects the
-append-only audit rows, the persisted outbox envelopes and captured logs:
-
-- exactly one audit entry per mutation (`document.uploaded`,
-  `document.updated`, `document.deleted`);
-- `title` and `filename` appear only as the `"changed"` marker — never as a
-  value; category/expiry show old → new codes, never free text;
-- event payloads carry `document_id`, `employee_id`, `category` only;
-- no concrete title, filename, storage key or presigned URL reaches audit,
-  events or logs (`.ai/security.md`).
-
-A metadata update is a field update, not a state transition: it is audited and
-emits **no** event.
-"""
-
 import json
 from datetime import UTC, datetime
 from typing import Any
@@ -141,7 +124,6 @@ async def test_documents_are_audited_without_pii(
         "new": CLOCK.isoformat(),
     }
 
-    # PII keys only ever carry the marker; no concrete value is anywhere.
     for row in audit:
         for key, value in (row.changes or {}).items():
             if key in PII_CHANGE_KEYS:
@@ -161,7 +143,6 @@ async def test_documents_are_audited_without_pii(
             assert value not in dump
         assert storage_key not in dump
 
-    # Two events only (upload + delete); the metadata update emits nothing.
     assert [row.event_type for row in outbox] == [
         "document.uploaded",
         "document.deleted",
@@ -179,7 +160,6 @@ async def test_documents_are_audited_without_pii(
         assert row.payload["tenant_id"] == str(TENANT_A)
         assert row.payload["actor_id"] == str(USER)
 
-    # The row is kept (soft delete) for traceability; the bytes are not.
     row = (
         await session.execute(
             select(DocumentRow).where(DocumentRow.id == UUID(document_id))

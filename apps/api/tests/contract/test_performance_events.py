@@ -1,18 +1,3 @@
-"""Contract tests — performance event builders vs. the v1 JSON schemas (T3).
-
-Guards the invariants the T5–T7 producers and later consumers depend on:
-
-1. The pure builders in `app.domains.performance.events` produce payloads that
-   validate against `contracts/events/performance/*.v1.json` and wrap in an
-   envelope that validates against `contracts/events/common/event-envelope.v1.json`.
-2. No PII-shaped key — goal text, review period/strengths/improvements, the
-   feedback comment, skill notes or the rating — can appear in any payload
-   (`.ai/features/performance.md` → PII; `.ai/security.md`).
-3. The eight schemas stay exactly as the spec's Events table pins them, every
-   payload carries the subject `employee_id` first for the Kafka key (ADR 0012,
-   no amendment), and every payload is ids + state only.
-"""
-
 import json
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -30,7 +15,6 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 SCHEMAS_DIR = REPO_ROOT / "contracts" / "events" / "performance"
 ENVELOPE_PATH = REPO_ROOT / "contracts" / "events" / "common" / "event-envelope.v1.json"
 
-# Deterministic synthetic fixtures (.ai/testing.md rule 6) — no real people.
 TENANT_ID = UUID("00000000-0000-4000-8000-000000000001")
 ACTOR_ID = UUID("00000000-0000-4000-8000-000000000002")
 GOAL_ID = UUID("00000000-0000-4000-8000-000000000003")
@@ -144,7 +128,6 @@ BUILDER_CASES: list[tuple[str, Callable[[], dict[str, Any]]]] = [
     ),
 ]
 
-# The pinned Events table, key for key (`.ai/features/performance.md` → Events).
 EXPECTED_PAYLOAD_KEYS: dict[str, set[str]] = {
     "performance-goal-created.v1.json": {"goal_id", "employee_id", "status"},
     "performance-goal-activated.v1.json": {"goal_id", "employee_id", "status"},
@@ -160,8 +143,6 @@ EXPECTED_PAYLOAD_KEYS: dict[str, set[str]] = {
     },
 }
 
-# Every performance payload is subject-keyed: `data.employee_id` is the first
-# field of the ADR 0012 fallback order, so no amendment is needed.
 EXPECTED_MESSAGE_KEY = str(EMPLOYEE_ID)
 
 EXPECTED_STATUSES: dict[str, str | None] = {
@@ -182,13 +163,11 @@ def _load(path: Path) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def envelope_schema() -> dict[str, Any]:
-    """The shared v1 envelope every event must validate against."""
     return _load(ENVELOPE_PATH)
 
 
 @pytest.fixture(scope="module")
 def validators() -> dict[str, Draft202012Validator]:
-    """One checked Draft 2020-12 validator per performance event schema."""
     by_schema: dict[str, Draft202012Validator] = {}
     for schema_path in sorted(SCHEMAS_DIR.glob("*.v1.json")):
         schema = _load(schema_path)
@@ -198,7 +177,6 @@ def validators() -> dict[str, Draft202012Validator]:
 
 
 def _pii_keys(obj: Any) -> list[str]:
-    """Return keys in the payload tree whose names look PII-shaped."""
     found: list[str] = []
     if isinstance(obj, dict):
         for key, value in obj.items():
@@ -214,12 +192,10 @@ def _pii_keys(obj: Any) -> list[str]:
 def test_schema_files_match_builder_cases(
     validators: dict[str, Draft202012Validator],
 ) -> None:
-    """Every `contracts/events/performance/*.v1.json` schema has a builder case."""
     assert set(validators) == {schema_file for schema_file, _ in BUILDER_CASES}
 
 
 def test_the_eight_pinned_event_types_are_built() -> None:
-    """The spec's eight-event set is exactly the builder set (no extras)."""
     assert {build()["event_type"] for _, build in BUILDER_CASES} == {
         "performance.goal_created",
         "performance.goal_activated",
@@ -239,7 +215,6 @@ def test_builder_output_validates_contract(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """The whole event validates against the envelope and its own schema."""
     event = build()
 
     Draft202012Validator(envelope_schema).validate(event)
@@ -251,7 +226,6 @@ def test_builder_output_carries_no_pii(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """No PII-shaped key (`title`, `strengths`, `comment`, `rating`, …) appears."""
     event = build()
 
     pii = _pii_keys(event)
@@ -277,7 +251,6 @@ def test_schema_rejects_pii_keys(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """`additionalProperties: false` rejects free text smuggled into a payload."""
     for pii_key in _PII_KEYS:
         tampered = {**build()["data"], pii_key: "sensitive text"}
         with pytest.raises(ValidationError):
@@ -290,7 +263,6 @@ def test_schema_requires_every_pinned_field(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """Every pinned payload key is `required` — dropping one fails validation."""
     data = build()["data"]
     for field in data:
         missing = {key: value for key, value in data.items() if key != field}
@@ -299,11 +271,6 @@ def test_schema_requires_every_pinned_field(
 
 
 def test_builder_event_type_matches_schema_file() -> None:
-    """`event_type` = `<prefix>.<event>` mirrors the schema filename.
-
-    `performance-goal-created.v1.json` → `performance.goal_created` (the hyphens
-    inside the event name become underscores).
-    """
     for schema_file, build in BUILDER_CASES:
         event = build()
         base, version = schema_file.removesuffix(".json").rsplit(".v", 1)
@@ -313,7 +280,6 @@ def test_builder_event_type_matches_schema_file() -> None:
 
 
 def test_payload_keys_match_the_pinned_events_table() -> None:
-    """The spec's Events table, key for key (`.ai/features/performance.md`)."""
     for schema_file, build in BUILDER_CASES:
         assert set(build()["data"]) == EXPECTED_PAYLOAD_KEYS[schema_file]
         schema = _load(SCHEMAS_DIR / schema_file)
@@ -321,7 +287,6 @@ def test_payload_keys_match_the_pinned_events_table() -> None:
 
 
 def test_builders_pass_the_outbox_write_gate() -> None:
-    """The producer's write gate accepts every builder unchanged (ADR 0012)."""
     for _, build in BUILDER_CASES:
         EventEnvelope.model_validate(build())
 
@@ -331,14 +296,12 @@ def test_every_event_is_keyed_by_the_subject_employee(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """`data.employee_id` wins the ADR 0012 fallback — no amendment needed."""
     event = build()
     assert event["data"]["employee_id"] == EXPECTED_MESSAGE_KEY
     assert kafka_message_key(event) == EXPECTED_MESSAGE_KEY
 
 
 def test_feedback_is_keyed_by_the_subject_not_the_review() -> None:
-    """The feedback event carries the review's subject for per-employee order."""
     event = dict(BUILDER_CASES)["performance-feedback-submitted.v1.json"]()
     assert event["data"]["review_id"] == str(REVIEW_ID)
     assert event["data"]["feedback_id"] == str(FEEDBACK_ID)
@@ -351,7 +314,6 @@ def test_statuses_match_the_pinned_state(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """Each transition payload carries exactly its post-transition state."""
     expected = EXPECTED_STATUSES[schema_file]
     data = build()["data"]
     if expected is None:
@@ -415,7 +377,6 @@ def test_schemas_reject_invalid_values(
     schema_file: str,
     tampering: dict[str, Any],
 ) -> None:
-    """Status constants, id types and the no-PII rule are enforced."""
     build = dict(BUILDER_CASES)[schema_file]
     tampered = {**build()["data"], **tampering}
 

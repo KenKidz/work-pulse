@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * The shared filters above every report tab. Date range, interval, grouping
- * order (a checkbox menu, because the API takes the dimensions in row order)
- * and the three dimension filters. Controls commit immediately; only inputs
- * that refetch per keystroke would need the debounce hook, and none do here.
- */
-
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 

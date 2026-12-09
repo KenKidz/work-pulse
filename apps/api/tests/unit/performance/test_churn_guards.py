@@ -1,10 +1,3 @@
-"""Unit tests for the churn backstops shared by the performance fakes (T4).
-
-The Postgres adapter enforces the same rules under the review row lock (T6
-integration covers those queries); these tests keep the in-memory fake from
-masking a service bug during T5–T7 unit work.
-"""
-
 from uuid import UUID
 
 import pytest
@@ -82,7 +75,6 @@ async def test_non_nominated_employee_cannot_file_feedback(
 async def test_subject_cannot_file_feedback_even_if_nominated(
     repo: FakePerformanceRepo,
 ) -> None:
-    """The service rejects this nomination; the fake backstops the submission."""
     review = await _review(repo, providers=(EMPLOYEE,))
 
     with pytest.raises(PerformanceDeniedError):
@@ -139,7 +131,6 @@ async def test_removing_a_provider_without_feedback_is_allowed(
 async def test_update_review_rejects_provider_churn_field(
     repo: FakePerformanceRepo,
 ) -> None:
-    """Provider changes must use `replace_review_providers`, like the adapter."""
     review = await _review(repo)
 
     with pytest.raises(ValueError, match="replace_review_providers"):

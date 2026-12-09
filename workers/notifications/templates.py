@@ -1,17 +1,3 @@
-"""Pure server-side notification templates (ADR 0015 decision 6).
-
-English in v1. A template may use exactly the trigger table's content fields —
-display names, leave type, inclusive dates, `days`, `workday`, `minutes_late`
-and the decider name — plus the recipient's own name. It must never render
-`reason`, `decision_note`, salaries, addresses or any other free text
-(`.ai/security.md`). The `NotificationContent` allowlist makes the forbidden
-fields structurally unreachable; these helpers only format the allowed ones.
-
-`decided_by` is a user id (ADR 0010) and its display name is resolved through
-the directory by the consumer. When it does not resolve (a non-employee admin
-account), the decider clause is omitted rather than printing an id (spec R3).
-"""
-
 from datetime import date
 
 from app.domains.notifications.models import NotificationKind, RenderedMessage
@@ -31,14 +17,6 @@ def render(
     recipient_name: str,
     actor_name: str | None = None,
 ) -> RenderedMessage:
-    """Render the message of record for one intent.
-
-    `subject_name` is the affected employee's display name (the person the
-    trigger table names); `recipient_name` is the resolved account holder the
-    message greets; `actor_name` is the decider's display name when resolvable.
-    Raises `ValueError` only for a malformed intent (a mapping/render bug), never
-    for hostile event content — the allowlist has already discarded it.
-    """
     content = intent.content
     if intent.kind is NotificationKind.LEAVE_REQUESTED:
         leave = _leave_label(content.leave_type_code)
@@ -83,7 +61,6 @@ def render(
                 f"Your leave request from {_window(content)} was withdrawn."
             ),
         )
-    # `NotificationKind` has exactly five values; the last is attendance lateness.
     workday = _required_date(content.workday, "workday")
     minutes = _required_int(content.minutes_late, "minutes_late")
     return RenderedMessage(
@@ -97,14 +74,12 @@ def render(
 
 
 def _leave_label(code: str | None) -> str:
-    """The human label for an allowlisted leave type; anything else is a bug."""
     if code not in _LEAVE_LABELS:
         raise ValueError("leave_type_code is required")
     return _LEAVE_LABELS[code]
 
 
 def _window(content: NotificationContent) -> str:
-    """Inclusive date range in ISO form (the contract's date fields)."""
     start = _required_date(content.start_date, "start_date")
     end = _required_date(content.end_date, "end_date")
     return f"{start.isoformat()} to {end.isoformat()}"
@@ -123,10 +98,8 @@ def _required_int(value: int | None, field: str) -> int:
 
 
 def _decider_clause(actor_name: str | None) -> str:
-    """` by <name>` only when the actor resolved; never a raw user id."""
     return f" by {actor_name}" if actor_name else ""
 
 
 def _plural(count: int, singular: str) -> str:
-    """`day`/`days`, `minute`/`minutes` — no free-text pluralization engine."""
     return singular if count == 1 else f"{singular}s"

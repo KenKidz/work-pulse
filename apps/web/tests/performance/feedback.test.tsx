@@ -1,22 +1,13 @@
-/**
- * Feedback worklist and immutable submission — a nominated peer sees only the
- * review shell, files exactly one comment, and a second attempt keeps the copy
- * and shows the pinned refusal. The review author's feedback panel is the only
- * surface that reads every comment. The generated api-client is mocked
- * wholesale.
- */
-
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useGetCurrentEmployee, useListEmployees } from "@workpulse/api-client/employees";
 import {
-  useGetCurrentEmployee,
-  useListEmployees,
   useListReviewFeedback,
   useListReviews,
   useSubmitReviewFeedback,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/performance";
 import { toast } from "sonner";
 
 import { ReviewsPanel } from "@/features/performance/components/ReviewsPanel";
@@ -47,7 +38,12 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", async () =>
+vi.mock("@workpulse/api-client/employees", () => ({
+  useListEmployees: vi.fn(),
+  useGetCurrentEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/performance", async () =>
   (await import("./api-client-mock")).createPerformanceApiClientMock(),
 );
 
@@ -190,8 +186,6 @@ describe("feedback worklist", () => {
     renderWithClient(<ReviewsPanel />);
 
     expect(await screen.findByText("Feedback requested")).toBeInTheDocument();
-    // The provider sees the worklist shell: the subject and state only, never
-    // the draft's rating or evaluative text.
     expect(screen.getByText("Draft")).toBeInTheDocument();
     expect(screen.queryByText("4 / 5")).not.toBeInTheDocument();
     expect(screen.queryByText("Owned the migration end to end.")).not.toBeInTheDocument();

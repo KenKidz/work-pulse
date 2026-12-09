@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * Interviews tab — HR schedules a conversation on an interviewing candidate,
- * reschedules/re-assigns or cancels while it is `scheduled`, and the assigned
- * interviewer (when that is the signed-in user) files the feedback that
- * completes it. Loading, empty, denied and error states are part of the
- * surface; pinned `409`/`404` codes render as mapped sentences. Client leaf.
- */
-
 import { CalendarClock, CircleAlert, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -54,7 +46,6 @@ import { RecruitmentPagination } from "./RecruitmentPagination";
 
 const ANY = "any";
 
-/** Page size for the interviews list query. */
 export const INTERVIEWS_PAGE_SIZE = 20;
 
 const STATUS_ORDER: InterviewStatus[] = ["scheduled", "completed", "cancelled"];
@@ -220,8 +211,6 @@ export function InterviewsPanel() {
               <TableBody>
                 {interviews.map((interview) => {
                   const name = candidateLabel(interview);
-                  // Completed rows show the interviewer's feedback; when the
-                  // feedback notes are empty, keep the scheduling context.
                   const notes =
                     interview.status === "completed"
                       ? (interview.feedback_notes ?? interview.notes)

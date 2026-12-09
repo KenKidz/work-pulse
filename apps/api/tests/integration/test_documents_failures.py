@@ -1,20 +1,3 @@
-"""Documents failure paths over HTTP (T5).
-
-The happy paths live in `test_documents_api.py`; this suite pins every refusal
-the feature spec promises (`.ai/features/employee-documents.md` → Error codes):
-
-- `422 document_type_not_allowed` / `document_too_large` at intent time **and**
-  re-checked at confirm time against the staged object;
-- `409 document_upload_not_completed` for a missing staged object, a replay
-  after a successful confirm, and missing protocol metadata;
-- `404 document_not_found` after a delete (get/download/update/second delete);
-- every refusal writes no row, no audit entry and no event.
-
-Adversarial staged objects are written directly with boto3: the presigned POST
-policy would normally refuse them, so confirm's re-check is the belt-and-braces
-path the spec pins.
-"""
-
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -79,7 +62,6 @@ async def _seed_actor(client_factory: ClientFactory, session: AsyncSession) -> N
 
 
 async def _assert_nothing_written(session: AsyncSession) -> None:
-    """No document row, no *document* audit entry and no event."""
     assert (await session.execute(select(DocumentRow))).scalars().all() == []
     document_audit = (
         (
@@ -109,7 +91,6 @@ async def test_intent_rejects_disallowed_type_or_size(
     size_bytes: int,
     code: str,
 ) -> None:
-    """AC2 — a bad claim is 422 and never yields a presigned URL."""
     await _seed_actor(client_factory, session)
     async with client_factory(_hr()) as hr:
         response = await request_upload(
@@ -126,7 +107,6 @@ async def test_confirm_rechecks_the_staged_content_type(
     document_bucket: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A staged object whose MIME type is outside the allowlist is `422`."""
     monkeypatch.setattr(documents_api, "_now", lambda: CLOCK)
     await _seed_actor(client_factory, session)
     async with client_factory(_hr()) as hr:
@@ -144,7 +124,6 @@ async def test_confirm_rechecks_the_staged_content_type(
         response = await confirm_document(hr, ACTOR, str(upload_id))
 
     _assert_error(response, 422, "document_type_not_allowed")
-    # A refused confirm never moves or purges the staged object.
     assert document_bucket.head_object(Bucket=get_settings().storage_bucket, Key=key)
     await _assert_nothing_written(session)
 
@@ -155,7 +134,6 @@ async def test_confirm_rechecks_the_staged_size_against_the_claim(
     document_bucket: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A staged object larger than the claim is `422 document_too_large`."""
     monkeypatch.setattr(documents_api, "_now", lambda: CLOCK)
     await _seed_actor(client_factory, session)
     async with client_factory(_hr()) as hr:
@@ -191,7 +169,6 @@ async def test_confirm_requires_the_protocol_metadata(
     filename: str | None,
     claimed_size: int | None,
 ) -> None:
-    """Missing `x-amz-meta-*` protocol fields are an incomplete upload (`409`)."""
     monkeypatch.setattr(documents_api, "_now", lambda: CLOCK)
     await _seed_actor(client_factory, session)
     async with client_factory(_hr()) as hr:
@@ -218,7 +195,6 @@ async def test_confirm_without_an_object_is_incomplete(
     document_bucket: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A never-uploaded `upload_id` is `409`, never a row or a 500."""
     monkeypatch.setattr(documents_api, "_now", lambda: CLOCK)
     await _seed_actor(client_factory, session)
     async with client_factory(_hr()) as hr:
@@ -236,7 +212,6 @@ async def test_confirm_replay_after_success_is_incomplete(
     document_bucket: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The staging object is gone after the move, so a replay is `409`."""
     monkeypatch.setattr(documents_api, "_now", lambda: CLOCK)
     await _seed_actor(client_factory, session)
     async with client_factory(_hr()) as hr:
@@ -269,7 +244,6 @@ async def test_deleted_document_is_404_on_every_operational_read(
     document_bucket: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """After delete: get/download/update 404; a second delete is 404 too."""
     monkeypatch.setattr(documents_api, "_now", lambda: CLOCK)
     await _seed_actor(client_factory, session)
     async with client_factory(_hr()) as hr:
@@ -289,7 +263,6 @@ async def test_deleted_document_is_404_on_every_operational_read(
     _assert_error(updated, 404, "document_not_found")
     _assert_error(deleted_again, 404, "document_not_found")
 
-    # The failed calls wrote nothing further: one upload + one delete audit row.
     assert [
         row.action
         for row in (

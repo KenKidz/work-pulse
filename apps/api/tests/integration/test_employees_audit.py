@@ -1,5 +1,3 @@
-"""AC10 — one audit entry per mutation, `changes` carry no PII values."""
-
 import json
 
 from sqlalchemy import select
@@ -20,7 +18,6 @@ PII_VALUES = ["Zorblax", "Qqweird", "pii-unique@example.test", "+84-555-0100"]
 
 
 async def _rows(session: AsyncSession) -> list[AuditEntry]:
-    """Only employee entries — org setup via HTTP is audited too."""
     result = await session.execute(
         select(AuditEntry)
         .where(AuditEntry.entity_type == "employee")
@@ -83,9 +80,8 @@ async def test_full_lifecycle_writes_one_row_per_mutation(
     cleared = rows[5]
     assert str(cleared.entity_id) == report["id"]
     assert cleared.changes == {"manager_id": {"old": manager["id"], "new": None}}
-    assert rows[4].reason == "offboarding"  # reason lives on the audit entry only
+    assert rows[4].reason == "offboarding"
 
-    # AC10: no name/email/phone value anywhere in `changes`.
     dumped = json.dumps([row.changes for row in rows])
     for value in PII_VALUES:
         assert value not in dumped

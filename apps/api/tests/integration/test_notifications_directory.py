@@ -1,12 +1,3 @@
-"""Recipient-directory integration tests for Notifications (T3).
-
-The directory is the read-only seam that turns identifiers from the event
-stream into display names, a direct manager and the linked account address
-(ADR 0015 decision 1/8). These tests run it against real `employees`/`users`
-rows: manager resolution, account resolution through `users.email`,
-non-employee actors and tenant scoping.
-"""
-
 from datetime import date
 from uuid import UUID
 
@@ -138,7 +129,6 @@ async def test_subject_facts_resolves_name_and_manager(session: AsyncSession) ->
     assert unmanaged_facts is not None
     assert unmanaged_facts.manager_id is None
 
-    # Unknown and cross-tenant ids are `None`, never another tenant's person.
     assert await directory.subject_facts(TENANT_A, uuid7()) is None
     assert await directory.subject_facts(TENANT_B, employee) is None
 
@@ -158,7 +148,6 @@ async def test_recipient_uses_the_linked_account_address(
         email="ada.work@example.test",
     )
 
-    # No linked account → person-addressed delivery is impossible.
     assert await directory.recipient(TENANT_A, employee) is None
 
     user_id = await _add_user(
@@ -172,11 +161,9 @@ async def test_recipient_uses_the_linked_account_address(
         employee_id=employee,
         user_id=user_id,
         display_name="Ada Lovelace",
-        # The account address, deliberately not `employees.email`.
         account_address="ada.account@example.test",
     )
 
-    # Tenant scoping and unknown employees resolve to `None`.
     assert await directory.recipient(TENANT_B, employee) is None
     assert await directory.recipient(TENANT_A, uuid7()) is None
 
@@ -203,7 +190,6 @@ async def test_actor_display_name_only_resolves_linked_accounts(
     )
 
     assert await directory.actor_display_name(TENANT_A, linked_user) == "Ada Lovelace"
-    # Admin/HR accounts have no employee identity → the template omits the clause.
     assert await directory.actor_display_name(TENANT_A, unlinked_user) is None
     assert await directory.actor_display_name(TENANT_A, uuid7()) is None
 
@@ -229,7 +215,6 @@ async def test_actor_display_name_only_resolves_linked_accounts(
 async def test_multiple_linked_accounts_pick_lowest_id_and_log(
     session: AsyncSession,
 ) -> None:
-    """Spec R6: identity forbids this at the service level; stay deterministic."""
     directory = PostgresRecipientDirectory(session)
     refs = await _seed_refs(session, TENANT_A, "A")
     employee = await _add_employee(
@@ -271,7 +256,6 @@ async def test_multiple_linked_accounts_pick_lowest_id_and_log(
     assert len(warnings) == 1
     assert warnings[0]["employee_id"] == str(employee)
     assert warnings[0]["linked_accounts"] == 2
-    # Ids only — no email address or display name in the log line.
     dumped = str(warnings[0])
     assert "first@example.test" not in dumped
     assert "Ada Lovelace" not in dumped

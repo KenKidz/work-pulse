@@ -1,21 +1,13 @@
-/**
- * HrVerificationQueue — manager-approved claims verify/reject, verified rows
- * still inside the un-verify window (reject only), self-decision withheld, the
- * wrong-state 409 surfaced in the dialog, and the HR-role gate. The generated
- * api-client is mocked.
- */
-
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useGetCurrentEmployee, useListEmployees } from "@workpulse/api-client/employees";
 import {
-  useGetCurrentEmployee,
-  useListEmployees,
   useListOvertimeRequests,
   useRejectOvertimeRequest,
   useVerifyOvertimeRequest,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/overtime";
 import { toast } from "sonner";
 
 import { HrVerificationQueue } from "@/features/overtime/components/HrVerificationQueue";
@@ -56,11 +48,14 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  getListOvertimeRequestsQueryKey: () => ["/api/v1/overtime/requests"],
-  useListOvertimeRequests: vi.fn(),
+vi.mock("@workpulse/api-client/employees", () => ({
   useListEmployees: vi.fn(),
   useGetCurrentEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/overtime", () => ({
+  getListOvertimeRequestsQueryKey: () => ["/api/v1/overtime/requests"],
+  useListOvertimeRequests: vi.fn(),
   useCreateOvertimeRequest: vi.fn(),
   useApproveOvertimeRequest: vi.fn(),
   useVerifyOvertimeRequest: vi.fn(),

@@ -1,13 +1,3 @@
-"""Delivery service over the real database (T3).
-
-The real `PostgresNotificationRepository` + `NotificationService` with
-recording sender fakes and a recording sleeper: no provider is hit and no test
-waits on the wall clock. Proves the adapter preserves the pinned semantics the
-T2 unit tests pin in memory — dedupe, terminal-only re-attempts, bounded
-retries with payload-free `last_error`, per-channel independence and the
-commit gate (`DeliverySummary.terminal`).
-"""
-
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -137,7 +127,6 @@ async def test_handle_persists_notification_and_both_deliveries(
 
     assert len(email.sent) == 1
     assert len(slack.sent) == 1
-    # Email's idempotency key is the delivery id (crash-window protection).
     assert email.sent[0][2] == by_channel[DeliveryChannel.EMAIL].id
     assert slack.sent[0][0] == RECIPIENT
 
@@ -162,7 +151,6 @@ async def test_redelivery_creates_nothing_and_resends_no_sent_delivery(
 async def test_email_failure_is_bounded_and_slack_still_completes(
     session: AsyncSession,
 ) -> None:
-    """AC: ≤ 3 attempts, `failed` with payload-free `last_error`, Slack unaffected."""
     hostile = RuntimeError(
         f"provider echoed {MESSAGE.body} for {RECIPIENT.account_address} "
         f"({RECIPIENT.display_name})"
@@ -179,7 +167,6 @@ async def test_email_failure_is_bounded_and_slack_still_completes(
     assert summary.terminal is True
     assert len(email.calls) == 3
     assert len(slack.sent) == 1
-    # Two bounded backoffs between the three attempts, never a wall-clock wait.
     assert sleeper.delays == [0.0, 0.0]
 
     failed = outcomes[DeliveryChannel.EMAIL]
@@ -215,7 +202,7 @@ async def test_not_configured_channel_skips_without_retrying(
     assert outcomes[DeliveryChannel.EMAIL].attempts == 0
     assert outcomes[DeliveryChannel.SLACK].status is DeliveryStatus.SENT
     assert summary.terminal is True
-    assert len(email.calls) == 1  # attempted once, never retried
+    assert len(email.calls) == 1
 
     repo = PostgresNotificationRepository(session)
     stored = {
@@ -230,7 +217,6 @@ async def test_not_configured_channel_skips_without_retrying(
 async def test_redelivery_reattempts_only_pending_deliveries(
     session: AsyncSession,
 ) -> None:
-    """A crash between the notification and a channel insert leaves work behind."""
     repo = PostgresNotificationRepository(session)
     service, email, slack, _ = _service(session)
     intent = _intent()
@@ -289,10 +275,9 @@ async def test_redelivery_reattempts_only_pending_deliveries(
     assert outcomes[DeliveryChannel.SLACK].status is DeliveryStatus.SENT
     assert outcomes[DeliveryChannel.SLACK].attempts == 1
     assert len(email.sent) == 1
-    assert slack.calls == []  # already `sent` — never re-posted
+    assert slack.calls == []
     assert len(await _rows(session)) == 1
     assert pending_email.id != sent_slack.id
-    # The pending re-attempt sends the stored message of record.
     assert email.sent[0][1] == stored_message
 
 

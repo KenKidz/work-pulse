@@ -1,8 +1,3 @@
-/**
- * Global hotkey hook — triggers on matching shortcuts, ignores editable
- * controls and IME composition, and cleans up listeners on unmount.
- */
-
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 

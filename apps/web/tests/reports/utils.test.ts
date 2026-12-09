@@ -1,8 +1,3 @@
-/**
- * Reports math — filter/param mapping, the chart/table pivot and every
- * formatter. Pure functions, no React, no network.
- */
-
 import { describe, expect, it } from "vitest";
 
 import { dayjs } from "@/lib/datetime";

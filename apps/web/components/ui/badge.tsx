@@ -12,7 +12,6 @@ const badgeVariants = cva(
         secondary: "border-transparent bg-secondary text-secondary-foreground",
         destructive: "border-transparent bg-destructive text-destructive-foreground",
         outline: "text-foreground",
-        /* Semantic states — tinted chip that keeps text contrast AA in both themes. */
         success: "border-transparent bg-success/10 text-success",
         warning: "border-transparent bg-warning/15 text-warning",
         muted: "border-transparent bg-muted text-muted-foreground",

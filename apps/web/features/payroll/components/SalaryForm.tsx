@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * Effective-dated, append-only salary records. The form appends one record per
- * employee and effective date; the history table below is the audit surface
- * Finance/HR read. Roles that may read the employee directory get a picker;
- * a Finance session (which may not read employees) enters the employee id the
- * same way the API targets it. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert, Coins, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";

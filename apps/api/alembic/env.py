@@ -1,15 +1,8 @@
-"""Alembic environment — async engine, metadata from the app.
-
-Imports every model module so `Base.metadata` (and autogenerate) sees all
-tables: domains models + the audit and outbox models.
-"""
-
 import asyncio
 from logging.config import fileConfig
 
 from sqlalchemy.ext.asyncio import create_async_engine
 
-# Import model modules for their side effects (registering tables on Base).
 import app.domains.attendance.models  # noqa: F401
 import app.domains.documents.models  # noqa: F401
 import app.domains.employees.models  # noqa: F401
@@ -36,13 +29,11 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
-    """Explicit config URL wins (tests); otherwise app settings."""
     url = config.get_main_option("sqlalchemy.url")
     return url if url else get_settings().database_url
 
 
 def run_migrations_offline() -> None:
-    """Run migrations in 'offline' mode (emit SQL without a DBAPI)."""
     context.configure(
         url=_database_url(),
         target_metadata=target_metadata,
@@ -71,7 +62,6 @@ async def run_async_migrations() -> None:
 
 
 def run_migrations_online() -> None:
-    """Run migrations in 'online' mode with an async engine."""
     asyncio.run(run_async_migrations())
 
 

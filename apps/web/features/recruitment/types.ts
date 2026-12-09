@@ -1,9 +1,3 @@
-/**
- * Re-exports of the generated recruitment wire types — feature code imports
- * from here, never from the generated schemas file directly (overtime/leave
- * pattern).
- */
-
 export type {
   Candidate,
   CandidateCreate,

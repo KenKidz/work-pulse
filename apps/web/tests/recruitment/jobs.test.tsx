@@ -1,24 +1,20 @@
-/**
- * Jobs tab — list rendering with resolved organization references, filters
- * and debounce, create/edit dialogs, open/close transitions and the loading,
- * empty and error states. The generated api-client is mocked wholesale.
- */
-
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   getListDepartmentsQueryOptions,
-  useCloseJob,
-  useCreateJob,
   useListDepartments,
-  useListJobs,
   useListLocations,
   useListPositions,
+} from "@workpulse/api-client/organizations";
+import {
+  useCloseJob,
+  useCreateJob,
+  useListJobs,
   useOpenJob,
   useUpdateJob,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/recruitment";
 import { toast } from "sonner";
 
 import { JobsTable } from "@/features/recruitment/components/JobsTable";
@@ -37,28 +33,31 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  // Query keys used by the feature invalidation helpers.
-  getListJobsQueryKey: () => ["/api/v1/recruitment/jobs"],
-  getListCandidatesQueryKey: () => ["/api/v1/recruitment/candidates"],
-  getListInterviewsQueryKey: () => ["/api/v1/recruitment/interviews"],
+vi.mock("@workpulse/api-client/employees", () => ({
   getListEmployeesQueryKey: () => ["/api/v1/employees"],
   getGetEmployeeQueryKey: (id: string) => ["/api/v1/employees", id],
   getListEmploymentsQueryKey: (id: string) => ["/api/v1/employees", id, "employments"],
-  // Directory paging (only invoked when a first page has more pages).
-  getListJobsQueryOptions: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/organizations", () => ({
   getListDepartmentsQueryOptions: vi.fn(),
   getListPositionsQueryOptions: vi.fn(),
   getListLocationsQueryOptions: vi.fn(),
-  // Hooks.
+  useListDepartments: vi.fn(),
+  useListPositions: vi.fn(),
+  useListLocations: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/recruitment", () => ({
+  getListJobsQueryKey: () => ["/api/v1/recruitment/jobs"],
+  getListCandidatesQueryKey: () => ["/api/v1/recruitment/candidates"],
+  getListInterviewsQueryKey: () => ["/api/v1/recruitment/interviews"],
+  getListJobsQueryOptions: vi.fn(),
   useListJobs: vi.fn(),
   useCreateJob: vi.fn(),
   useUpdateJob: vi.fn(),
   useOpenJob: vi.fn(),
   useCloseJob: vi.fn(),
-  useListDepartments: vi.fn(),
-  useListPositions: vi.fn(),
-  useListLocations: vi.fn(),
 }));
 
 const TENANT_ID = "01900000-0000-7000-8000-000000000001";
@@ -197,7 +196,7 @@ describe("JobsTable", () => {
     renderWithClient(<JobsTable />);
 
     const backendNames = await screen.findAllByText("Backend Engineer");
-    expect(backendNames.length).toBeGreaterThan(1); // job title + the position column
+    expect(backendNames.length).toBeGreaterThan(1);
     expect(screen.getByText("Platform Engineer")).toBeInTheDocument();
     expect(screen.getByText("Legacy Role")).toBeInTheDocument();
     expect(screen.getAllByText("Engineering").length).toBeGreaterThan(0);
@@ -211,7 +210,6 @@ describe("JobsTable", () => {
     expect(screen.getByRole("button", { name: "Open Backend Engineer" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit Platform Engineer" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close Platform Engineer" })).toBeInTheDocument();
-    // Closed jobs are terminal: no edit/open/close actions.
     expect(screen.queryByRole("button", { name: "Edit Legacy Role" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Legacy Role$/ })).not.toBeInTheDocument();
   });
@@ -248,7 +246,6 @@ describe("JobsTable", () => {
 
     await user.type(screen.getByLabelText("Title"), "Staff Engineer");
     const openings = screen.getByLabelText("Openings");
-    // jsdom's userEvent.clear does not reset a controlled number input.
     fireEvent.change(openings, { target: { value: "2" } });
 
     await user.click(screen.getByRole("combobox", { name: "Department" }));
@@ -288,7 +285,6 @@ describe("JobsTable", () => {
     expect(document.getElementById(descriptionId ?? "")).toHaveTextContent(
       "Hiring stops once this many candidates are hired.",
     );
-    // The always-visible FormDescription line is gone; the hint lives in the label.
     expect(document.querySelector('[data-slot="form-description"]')).toBeNull();
 
     const openingsItem = openings.closest('[data-slot="form-item"]');
@@ -366,7 +362,6 @@ describe("JobsTable", () => {
     renderWithClient(<JobsTable />);
 
     const next = await screen.findByRole("button", { name: "Next page of jobs" });
-    // The page-2 response is empty and reports a single total page.
     wireQuery(useListJobs, jobsPageState(2, 1, []));
     await user.click(next);
 

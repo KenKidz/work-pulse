@@ -1,5 +1,3 @@
-"""HTTP failure cases — every pinned 4xx code, over the wire (AC4–AC6 and friends)."""
-
 from datetime import date
 from uuid import UUID, uuid4
 
@@ -76,7 +74,7 @@ async def test_double_check_in_conflicts(
             "/api/v1/attendance/check-ins", json={"work_mode": "onsite"}
         )
 
-    _assert_error(second, 409, "attendance_already_checked_in")  # AC4
+    _assert_error(second, 409, "attendance_already_checked_in")
 
 
 async def test_check_out_of_closed_record_conflicts(
@@ -100,7 +98,7 @@ async def test_check_out_of_closed_record_conflicts(
             f"/api/v1/attendance/records/{opened['id']}/check-out", json={}
         )
 
-    _assert_error(second, 409, "attendance_not_open")  # AC5
+    _assert_error(second, 409, "attendance_not_open")
 
 
 async def test_check_out_of_unknown_record_is_404(
@@ -137,7 +135,6 @@ async def test_check_out_of_someone_elses_record_is_404(
             f"/api/v1/attendance/records/{opened['id']}/check-out", json={}
         )
 
-    # Never 403 — the record's existence is not leaked (T1).
     _assert_error(response, 404, "attendance_record_not_found")
 
 
@@ -190,8 +187,8 @@ async def test_terminated_employee_cannot_check_in_or_out(
             f"/api/v1/attendance/records/{opened['id']}/check-out", json={}
         )
 
-    _assert_error(never_checked_in, 409, "employee_not_active")  # AC6
-    _assert_error(check_out, 409, "employee_not_active")  # Risk 4: stays open
+    _assert_error(never_checked_in, 409, "employee_not_active")
+    _assert_error(check_out, 409, "employee_not_active")
 
 
 async def test_invalid_work_mode_is_400(
@@ -222,7 +219,6 @@ async def test_check_in_rejects_client_timestamps(
             json={"work_mode": "onsite", "checked_in_at": "2026-09-01T08:00:00Z"},
         )
 
-    # `additionalProperties: false` — server time is authoritative (Decision #3).
     _assert_error(response, 422, "validation_error")
 
 
@@ -263,7 +259,6 @@ async def test_shift_time_invalid_is_422(client_factory: ClientFactory) -> None:
         )
         assert response.status_code == 422
         created = (await client.post("/api/v1/shifts", json=DEFAULT_SHIFT)).json()
-        # A patch is validated against the merged window, not just the payload.
         patched = await client.patch(
             f"/api/v1/shifts/{created['id']}", json={"start_time": "19:00"}
         )

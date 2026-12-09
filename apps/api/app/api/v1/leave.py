@@ -1,18 +1,3 @@
-"""Leave routes: the eight routes pinned in `.ai/features/leave.md`.
-
-Thin by rule: identity → policy → service; `now` is taken at this edge only
-(`_now()` is the single wall-clock read, every service method takes it as its
-last parameter). operationIds are pinned and drive the orval-generated web
-hooks.
-
-Requesting, viewing and withdrawing are own-only operations: the service
-resolves the actor's employee link (`identity.employee_id`) and applies the
-visibility matrix, so there is no role guard on those routes. Deciding has a
-role guard here (`ensure_can_decide`) *and* inside the service — a direct
-caller cannot bypass it, and self-approval stays a service-level `403` because
-only the service knows the request's owner.
-"""
-
 from datetime import UTC, date, datetime
 from uuid import UUID
 
@@ -35,7 +20,6 @@ router = APIRouter()
 
 
 def _now() -> datetime:
-    """The single place wall-clock time is read (time is a parameter below)."""
     return datetime.now(UTC)
 
 
@@ -50,7 +34,6 @@ async def create_leave_request(
     identity: IdentityDep,
     service: LeaveServiceDep,
 ) -> LeaveRequest:
-    """Submit a request for the actor's employee link — always `PENDING`."""
     return await service.create_request(identity, payload, _now())
 
 
@@ -68,7 +51,6 @@ async def list_leave_requests(
     from_: date | None = Query(default=None, alias="from"),
     to: date | None = Query(default=None),
 ) -> LeaveRequestListPage:
-    """Requests scoped to the actor's visibility (## Roles & access)."""
     return await service.list_requests(
         identity,
         employee_id=employee_id,
@@ -89,7 +71,6 @@ async def get_leave_request(
     identity: IdentityDep,
     service: LeaveServiceDep,
 ) -> LeaveRequest:
-    """Request detail; unknown, cross-tenant and out-of-scope ids are `404`."""
     return await service.get_request(identity, id)
 
 
@@ -104,7 +85,6 @@ async def approve_leave_request(
     identity: IdentityDep,
     service: LeaveServiceDep,
 ) -> LeaveRequest:
-    """Approve a pending request, deducting its balance in one transaction."""
     ensure_can_decide(identity)
     return await service.approve(identity, id, payload, _now())
 
@@ -120,7 +100,6 @@ async def reject_leave_request(
     identity: IdentityDep,
     service: LeaveServiceDep,
 ) -> LeaveRequest:
-    """Reject a pending request — the balance is never touched."""
     ensure_can_decide(identity)
     return await service.reject(identity, id, payload, _now())
 
@@ -135,7 +114,6 @@ async def withdraw_leave_request(
     identity: IdentityDep,
     service: LeaveServiceDep,
 ) -> LeaveRequest:
-    """Withdraw the actor's own `PENDING` request — no balance to restore."""
     return await service.withdraw(identity, id, _now())
 
 
@@ -148,7 +126,6 @@ async def list_leave_types(
     identity: IdentityDep,
     service: LeaveServiceDep,
 ) -> list[LeaveType]:
-    """Seeded reference data, provisioned idempotently for the tenant."""
     return list(await service.list_types(identity))
 
 
@@ -163,7 +140,6 @@ async def list_leave_balances(
     employee_id: UUID | None = Query(default=None),
     year: int | None = Query(default=None),
 ) -> list[LeaveBalance]:
-    """Balances in the actor's visibility scope, optionally by year."""
     return list(
         await service.list_balances(identity, employee_id=employee_id, year=year)
     )

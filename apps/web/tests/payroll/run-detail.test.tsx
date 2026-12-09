@@ -1,10 +1,3 @@
-/**
- * Run detail component tests (T10 / AC14) — the generated api-client is
- * mocked; the real component, labels and status gates run. The finalize button
- * must be disabled outside `calculated`, and the payslip expansion must expose
- * the inspectable deduction lines.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -44,7 +37,11 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/employees", () => ({
+  useListEmployees: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/payroll", () => ({
   getGetPayrollConfigQueryKey: () => ["/api/v1/payroll/config"],
   getGetPayrollRunQueryKey: (id: string) => [`/api/v1/payroll/runs/${id}`],
   getListPayrollDeductionsQueryKey: () => ["/api/v1/payroll/deductions"],
@@ -58,7 +55,6 @@ vi.mock("@workpulse/api-client", () => ({
   useFinalizePayrollRun: vi.fn(),
   useGetPayrollConfig: vi.fn(),
   useGetPayrollRun: vi.fn(),
-  useListEmployees: vi.fn(),
   useListPayrollRuns: vi.fn(),
   useListRunPayslips: vi.fn(),
   useListRunTimesheets: vi.fn(),
@@ -66,16 +62,16 @@ vi.mock("@workpulse/api-client", () => ({
   useUpdatePayrollConfig: vi.fn(),
 }));
 
+import { useListEmployees } from "@workpulse/api-client/employees";
 import {
   useCreateRunBonus,
   useFinalizePayrollRun,
   useGetPayrollConfig,
   useGetPayrollRun,
-  useListEmployees,
   useListRunPayslips,
   useListRunTimesheets,
   useRecalculatePayrollRun,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/payroll";
 
 const CONFIG: PayrollConfig = {
   tenant_id: "00000000-0000-4000-8000-000000000001",

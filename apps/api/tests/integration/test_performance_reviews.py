@@ -1,29 +1,3 @@
-"""HTTP integration tests for performance reviews and feedback (T6).
-
-Every test drives the real router, `ReviewService` and PostgreSQL adapter through
-the shared session. The router clock is injected (`performance_api._now`), so
-timestamps never depend on wall time.
-
-Covered here (`.ai/features/performance.md` → T6, acceptance criteria 3–5):
-
-- create → `201 draft` + one audit entry + a valid `performance.review_started`
-  envelope; the subject cannot resolve the review id until it completes, then
-  sees it without the nomination list;
-- complete needs a rating (`409 review_incomplete`), stamps `completed_at` and
-  writes `performance.review_completed`; a completed review is immutable
-  (`409 review_not_draft`); self-review is `403`;
-- feedback: a nominated provider sees the draft shell, files exactly one
-  comment (`performance.feedback_submitted`), a second try is
-  `409 feedback_already_submitted`, the subject gets
-  `403 feedback_access_denied`, and cancelling orphans feedback for the author;
-- role/scope checks (Employee/Finance denied, manager owner-only mutations),
-  list narrowing (`feedback_for_me`, Employee completed-only, `422` when
-  combined with a status), clamped pagination and tenant isolation through
-  nested ids;
-- audit rows carry ids/state and `"changed"` markers only — never titles,
-  periods, strengths, improvements, comments or rating values.
-"""
-
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
@@ -100,7 +74,6 @@ def _manager():
 
 
 def _hr():
-    """Management author without an employee link (nobody is never-self here)."""
     return identity(role=Role.HR, user_id=HR_USER, employee_id=None)
 
 
@@ -235,7 +208,6 @@ async def test_review_hop_draft_404_then_completed_subject_view(
         )
     review = created.json()
 
-    # The subject cannot resolve the draft id — no denied leak.
     async with client_factory(_subject()) as subject:
         draft_read = await subject.get(f"/api/v1/performance/reviews/{review['id']}")
 
@@ -278,7 +250,6 @@ async def test_review_hop_draft_404_then_completed_subject_view(
     assert set(subject_body) == PINNED_REVIEW_KEYS
     assert subject_body["rating"] == 4
     assert subject_body["strengths"] == PII_STRENGTHS
-    # Subject-facing serialization never exposes the nomination list.
     assert subject_body["feedback_provider_ids"] is None
     assert [item["id"] for item in subject_list.json()["items"]] == [review["id"]]
     assert subject_list.json()["items"][0]["feedback_provider_ids"] is None
@@ -301,7 +272,7 @@ async def test_review_hop_draft_404_then_completed_subject_view(
         "new": str(REPORT_EMPLOYEE),
     }
     assert audit[0].changes["status"] == {"old": None, "new": "draft"}
-    assert audit[0].changes["period"] == "changed"  # PII: marker only
+    assert audit[0].changes["period"] == "changed"
     assert audit[1].changes == {
         "rating": "changed",
         "strengths": "changed",
@@ -494,7 +465,6 @@ async def test_feedback_flow_visibility_and_orphaning(
         )
     assert [item["id"] for item in peer_feedback.json()["items"]] == [feedback["id"]]
 
-    # Complete the review, then feedback filing is closed.
     async with client_factory(_manager()) as manager:
         assert (await _rating_patch(manager, review["id"])).status_code == 200
         assert (
@@ -513,7 +483,6 @@ async def test_feedback_flow_visibility_and_orphaning(
         )
     _assert_error(late_peer, 409, "review_not_draft")
 
-    # Cancelling a draft leaves its feedback readable to the author.
     async with client_factory(_hr()) as hr:
         cancelled = (
             await _create_review(
@@ -611,11 +580,10 @@ async def test_provider_churn_blocks_removing_a_provider_who_filed(
     _assert_error(mixed, 409, "feedback_already_submitted")
     _assert_error(removal, 409, "feedback_already_submitted")
     assert add.status_code == 200
-    # The refused mixed PATCH wrote no field change, audit row or event.
     assert after.status_code == 200
     assert after.json()["rating"] is None
     audit = await _review_audit_rows(session)
-    assert len(audit) == audit_before + 1  # the successful provider add only
+    assert len(audit) == audit_before + 1
     assert audit[-1].action == "review.updated"
     assert len(await _outbox_rows(session)) == outbox_before
     assert set(add.json()["feedback_provider_ids"]) == {
@@ -660,7 +628,6 @@ async def test_review_visibility_scope_and_tenant_isolation(
     assert report_detail.status_code == 200
     _assert_error(peer_detail, 404, "review_not_found")
     _assert_error(peer_filter, 404, "employee_not_found")
-    # The manager can see their report's review but did not author it.
     _assert_error(patch_foreign_draft, 403, "performance_denied")
 
     async with client_factory(identity(role=Role.EMPLOYEE)) as employee:
@@ -684,7 +651,6 @@ async def test_review_visibility_scope_and_tenant_isolation(
         peer_review["id"],
     }
 
-    # Tenant B: a same-tenant subject makes nested provider ids the 404 path.
     async with client_factory(identity(tenant=TENANT_B, role=Role.ADMIN)) as tb_admin:
         tb_refs = await create_org_refs(tb_admin, suffix="-b")
     await _seed_employee(
@@ -838,7 +804,6 @@ async def test_cancelled_review_is_not_mutable_and_feedback_is_closed(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A cancelled review stays readable to its author but accepts no work."""
     monkeypatch.setattr(performance_api, "_now", lambda: CLOCK)
     await _seed_world(client_factory, session)
 
@@ -884,7 +849,6 @@ async def test_cancelled_review_is_not_mutable_and_feedback_is_closed(
         hidden = await subject.get(f"/api/v1/performance/reviews/{review['id']}")
     _assert_error(hidden, 404, "review_not_found")
 
-    # The cancel transition emitted exactly one event and one audit row.
     outbox = await _outbox_rows(session)
     assert [row.event_type for row in outbox] == [
         "performance.review_started",
@@ -893,7 +857,7 @@ async def test_cancelled_review_is_not_mutable_and_feedback_is_closed(
     audit = await _review_audit_rows(session)
     assert [row.action for row in audit] == ["review.started", "review.cancelled"]
     assert audit[-1].changes == {"status": {"old": "draft", "new": "cancelled"}}
-    assert USER not in {row.actor_id for row in audit}  # the manager acted
+    assert USER not in {row.actor_id for row in audit}
 
 
 async def test_hr_editor_cannot_nominate_the_review_author(
@@ -901,11 +865,6 @@ async def test_hr_editor_cannot_nominate_the_review_author(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """`reviews.author_id` is a user id; the adapter resolves its employee link.
-
-    The manager authored the review, HR edits it, and the nomination set must
-    still exclude the original author's employee — not just the HR editor's.
-    """
     monkeypatch.setattr(performance_api, "_now", lambda: CLOCK)
     await _seed_world(client_factory, session)
     session.add(
@@ -944,7 +903,6 @@ async def test_management_subject_cannot_list_own_draft(
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A management-role subject gets the same draft invisibility as everyone."""
     monkeypatch.setattr(performance_api, "_now", lambda: CLOCK)
     await _seed_world(client_factory, session)
 

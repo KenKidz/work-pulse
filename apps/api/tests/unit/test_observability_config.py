@@ -1,11 +1,3 @@
-"""Observability stack-as-code tests (feature T5, ADR 0023).
-
-Prometheus scrape targets, Grafana provisioning and the overview dashboard are
-checked into `ops/observability/`. These tests keep them in step with the
-runtime `Settings` ports, the compose lifecycle and the bounded metric-label
-policy (business rule 5).
-"""
-
 from __future__ import annotations
 
 import json
@@ -33,9 +25,6 @@ MAKEFILE = REPO_ROOT / "Makefile"
 
 API_METRICS_PORT = 8000
 
-#: Dev ports for the per-worker Prometheus listeners (spec decision 1). The
-#: matching `Settings` defaults are asserted below so config and runtime cannot
-#: drift; tests override them to `0` (see `tests/conftest.py`).
 WORKER_METRICS_PORTS = {
     "relay": 9101,
     "realtime": 9102,
@@ -44,8 +33,6 @@ WORKER_METRICS_PORTS = {
     "cdc_sink": 9106,
 }
 
-#: Metrics the `## API contract` table exports. Dashboard queries may only
-#: reference these (histogram suffixes are stripped before the check).
 BOUNDED_METRICS = {
     "workpulse_http_requests_total",
     "workpulse_http_request_duration_seconds",
@@ -67,7 +54,6 @@ FORBIDDEN_LABELS = {
     "event_id",
 }
 
-#: Panel title → metric the panel must query.
 REQUIRED_PANELS = {
     "HTTP p95 latency": "workpulse_http_request_duration_seconds",
     "HTTP error rate": "workpulse_http_requests_total",
@@ -87,9 +73,6 @@ _UUID_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-# Minimal structural contract for the provisioned dashboard: Grafana itself
-# validates the full schema on boot, but the gate must catch a broken or empty
-# file before `make observability-up`.
 DASHBOARD_SCHEMA: dict[str, Any] = {
     "type": "object",
     "required": ["uid", "title", "panels"],
@@ -224,7 +207,6 @@ def test_dashboard_queries_only_bounded_metrics_and_labels() -> None:
     for expr in expressions:
         for label in FORBIDDEN_LABELS:
             assert not re.search(rf"\b{label}\b", expr), (label, expr)
-        # No concrete identifier may be hard-coded into a query string.
         assert not _UUID_PATTERN.search(expr), expr
 
 

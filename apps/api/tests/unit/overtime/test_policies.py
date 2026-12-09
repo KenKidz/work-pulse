@@ -1,5 +1,3 @@
-"""Unit tests for the Overtime two-step role matrix (`.ai/security.md`, T4)."""
-
 import pytest
 
 from app.domains.overtime.policies import ensure_can_approve, ensure_can_verify

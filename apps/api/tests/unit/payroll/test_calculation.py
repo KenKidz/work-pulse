@@ -1,17 +1,3 @@
-"""Unit tests for the deterministic payroll calculation core (T4).
-
-Pinned expectations (`.ai/features/payroll.md` → AC1/AC3/AC6/AC10, ADR 0017):
-
-- base comes from the greatest `effective_from` on or before period end;
-- `overtime_pay = hours × (base / standard_monthly_hours) × multiplier`;
-- bonuses sum, one line per active deduction (ordered by `code`), and
-  `net = base + overtime_pay + bonuses − Σ deduction lines`;
-- every output line is half-up 2dp and `Σ payslip lines == run totals`;
-- unchanged inputs (even in a different order) serialize byte-identically;
-- an employee without an eligible salary is skipped as `no_salary`;
-- mid-period hires/terminations get the full base (no proration).
-"""
-
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -98,7 +84,6 @@ def test_salary_pick_uses_greatest_effective_date_on_or_before_period_end() -> N
     history = (
         SalaryPoint(amount=Decimal("1000.00"), effective_from=date(2026, 1, 1)),
         SalaryPoint(amount=Decimal("1200.00"), effective_from=date(2026, 9, 15)),
-        # After the closed month: must never participate.
         SalaryPoint(amount=Decimal("5000.00"), effective_from=date(2026, 10, 1)),
     )
 
@@ -161,7 +146,6 @@ def test_mid_period_hire_gets_the_full_base_no_proration() -> None:
 
 
 def test_overtime_pay_uses_the_pinned_formula_and_rounds_half_up() -> None:
-    # hourly = 1600 / 160 = 10; 2.345 × 10 × 1.50 = 35.175 → 35.18
     result = calculate(
         (
             employee(
@@ -239,7 +223,6 @@ def test_each_active_deduction_is_a_code_ordered_line_and_inactive_is_absent() -
 
 
 def test_net_is_the_formula_applied_to_rounded_lines() -> None:
-    # base 1600 + overtime 35.18 + bonuses 13.00 − 160.00 − 25.50 = 1462.68
     result = calculate(
         (
             employee(

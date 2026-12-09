@@ -1,13 +1,3 @@
-"""Users routes: the 7 user-management endpoints pinned in the feature spec
-(`.ai/features/identity-access.md`).
-
-Thin by rule: identity → policy → service; `now` is taken at this edge only.
-Every route requires the "Manage users, roles, permissions" capability
-(admin/super_admin — `ensure_can_manage_users`); other roles fail closed with
-`403 forbidden`. operationIds are pinned and drive the orval-generated web
-hooks. There is no `DELETE`: deactivation is the archive action.
-"""
-
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -30,7 +20,6 @@ router = APIRouter()
 
 
 def _now() -> datetime:
-    """The single place wall-clock time is read (time is a parameter below)."""
     return datetime.now(UTC)
 
 
@@ -43,7 +32,6 @@ async def list_users(
     role: Role | None = Query(default=None),
     active: bool | None = Query(default=None),
 ) -> UserListPage:
-    """Tenant-scoped users; default order `email` ascending (pinned)."""
     ensure_can_manage_users(identity)
     filters = UserFilters(q=q, role=role, active=active)
     return await service.list(identity, filters, page)
@@ -55,7 +43,6 @@ async def create_user(
     identity: IdentityDep,
     service: UserServiceDep,
 ) -> User:
-    """Admin-provisioned account; the optional employee link must be unlinked."""
     ensure_can_manage_users(identity)
     return await service.create(identity, payload, _now())
 
@@ -66,7 +53,6 @@ async def get_user(
     identity: IdentityDep,
     service: UserServiceDep,
 ) -> User:
-    """Cross-tenant ids answer exactly like missing ones (`404 user_not_found`)."""
     ensure_can_manage_users(identity)
     return await service.get(identity, id)
 
@@ -78,10 +64,6 @@ async def update_user(
     identity: IdentityDep,
     service: UserServiceDep,
 ) -> User:
-    """PATCH semantics (pinned): absent = unchanged, `employee_id: null` unlinks.
-
-    `active` is never in PATCH — use the explicit activate/deactivate routes.
-    """
     ensure_can_manage_users(identity)
     return await service.update(identity, id, payload, _now())
 
@@ -92,7 +74,6 @@ async def activate_user(
     identity: IdentityDep,
     service: UserServiceDep,
 ) -> User:
-    """Restore access (idempotent `200` no-op when already active)."""
     ensure_can_manage_users(identity)
     return await service.activate(identity, id, _now())
 
@@ -105,7 +86,6 @@ async def deactivate_user(
     identity: IdentityDep,
     service: UserServiceDep,
 ) -> User:
-    """Revoke access (`409 last_admin` when it would strand the tenant)."""
     ensure_can_manage_users(identity)
     return await service.deactivate(identity, id, _now())
 
@@ -117,6 +97,5 @@ async def reset_user_password(
     identity: IdentityDep,
     service: UserServiceDep,
 ) -> None:
-    """Admin reset (no current password) — revokes every session of the user."""
     ensure_can_manage_users(identity)
     await service.reset_password(identity, id, payload, _now())

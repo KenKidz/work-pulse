@@ -1,22 +1,3 @@
-"""Cross-cutting audit and PII sweep for every performance mutation (T8).
-
-One flow drives all seventeen mutating routes (goals, reviews/feedback, skill
-catalog, employee skills). It then inspects the append-only audit rows, the
-outbox envelopes and the captured log lines:
-
-- exactly one `AuditEntry` exists per successful mutation (19 mutations — two
-  goals are created and two reviews are started);
-- every PII field appears in audit `changes` only as the `"changed"` marker —
-  never as a value, and never as a numeric rating;
-- no event payload carries a title, description, period, strength,
-  improvement, comment, note or rating — events are ids + state only;
-- no log line contains any of the concrete PII values.
-
-This is the T8 sweep pinned by `.ai/features/performance.md` (acceptance
-criterion 9). It complements the per-flow assertions in the goal, review and
-skill integration suites.
-"""
-
 import json
 from datetime import UTC, date, datetime
 from typing import Any
@@ -81,7 +62,6 @@ PII_VALUES = (
     PII_NOTE_2,
 )
 
-# Top-level audit `changes` keys that must only ever hold the marker.
 PII_CHANGE_KEYS = frozenset(
     {
         "title",
@@ -204,7 +184,6 @@ async def _outbox_rows(session: AsyncSession) -> list[EventOutboxRow]:
 
 
 def _is_audit_value(value: Any) -> bool:
-    """Ids, state, timestamps or lists of ids — never free text."""
     if isinstance(value, dict):
         return set(value) == {"old", "new"} and all(
             _is_audit_value(nested) for nested in value.values()
@@ -215,7 +194,6 @@ def _is_audit_value(value: Any) -> bool:
 
 
 def _assert_pii_markers_only(changes: dict[str, Any]) -> None:
-    """PII keys carry the `"changed"` marker; everything else is id/state."""
     for key, value in changes.items():
         if key in PII_CHANGE_KEYS:
             assert value == "changed", f"{key} leaked its value: {value!r}"
@@ -233,7 +211,6 @@ async def test_every_performance_mutation_is_audited_without_pii(
     structlog.configure(cache_logger_on_first_use=False)
 
     with structlog.testing.capture_logs() as logs:
-        # --- goals: create, update, activate, complete; create, cancel ------
         async with client_factory(_employee()) as employee:
             goal = await employee.post(
                 "/api/v1/performance/goals",
@@ -273,7 +250,6 @@ async def test_every_performance_mutation_is_audited_without_pii(
                 200,
             )
 
-        # --- reviews: create, update, complete; create, cancel; feedback ----
         async with client_factory(_manager()) as manager:
             review = await manager.post(
                 "/api/v1/performance/reviews",
@@ -296,8 +272,6 @@ async def test_every_performance_mutation_is_audited_without_pii(
                 ),
                 200,
             )
-        # A fresh client per identity: the harness overrides the session
-        # identity globally, so identities are not nested.
         async with client_factory(_peer()) as peer:
             _assert_status(
                 await peer.post(
@@ -324,7 +298,6 @@ async def test_every_performance_mutation_is_audited_without_pii(
                 200,
             )
 
-        # --- skills: catalog + employee skill rows --------------------------
         async with client_factory(_hr()) as hr:
             skill = await hr.post(
                 "/api/v1/performance/skills",
@@ -381,7 +354,6 @@ async def test_every_performance_mutation_is_audited_without_pii(
                 204,
             )
 
-    # --- exactly one audit entry per successful mutation ---------------------
     audit = await _audit_rows(session)
     assert [row.action for row in audit] == [
         "goal.created",
@@ -413,15 +385,12 @@ async def test_every_performance_mutation_is_audited_without_pii(
     for value in PII_VALUES:
         assert value not in audit_dump
 
-    # A numeric rating is not hiding under a non-PII key: only the marker is
-    # ever recorded for the review's evaluative fields.
     for row in audit:
         for key, value in (row.changes or {}).items():
             if key == "rating":
                 assert value == "changed"
             assert value != RATING
 
-    # --- outbox: events are ids + state only --------------------------------
     outbox = await _outbox_rows(session)
     assert [row.event_type for row in outbox] == [
         "performance.goal_created",
@@ -445,7 +414,6 @@ async def test_every_performance_mutation_is_audited_without_pii(
         if "status" in data:
             assert data["status"] in {"draft", "active", "completed", "cancelled"}
 
-    # --- logs: no concrete PII value ever reaches a log line ----------------
     assert logs, "expected the request middleware to log each call"
     log_dump = json.dumps(logs, default=str)
     for value in PII_VALUES:

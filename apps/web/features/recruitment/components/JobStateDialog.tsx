@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Open/close confirmation for a job. Opening is additive; closing is terminal
- * and stops hiring, so both transitions are confirmed and the server's pinned
- * `409` (`job_not_draft` / `job_not_open`) renders in place. Client leaf.
- */
-
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";

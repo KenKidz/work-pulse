@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Compact "who is working now" card for the dashboard. Reuses the command
- * center's directory join and status tones, but shows a short, unbounded-list
- * slice instead of the wall's full scrolled table. Client leaf.
- */
-
 import { Users } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";

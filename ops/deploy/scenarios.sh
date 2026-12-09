@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-#
-# Deploy failure scenarios (deployment T6).
-#
-# Proves the failure halves of the deploy proof against the same kind cluster:
-#   1. upgrade with a failing migration keeps the previous SHA serving,
-#   2. a missing Secret never reaches readiness and names the missing key,
-#   3. a wrong-but-present DATABASE_URL names the key only (no value/DSN text),
-#   4. a fresh cluster with a failing migration never applies app workloads.
-#
-# Scenario 4 deletes the kind cluster (a fresh cluster is the requirement), so
-# it runs last. Run with `make deploy-check-scenarios` after `make images`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -41,8 +30,6 @@ expect_in_log() {
 
 refute_in_log() {
   local log_file="$1" pattern="$2" label="$3"
-  # The pattern travels on stdin, not argv (process arguments are visible to
-  # other local users). The patterns passed here are non-secret test values.
   if grep -Fq -f - "$log_file" <<<"$pattern"; then
     printf 'deploy: error: %s leaked %q\n' "$label" "$pattern" >&2
     cat "$log_file" >&2
@@ -50,8 +37,6 @@ refute_in_log() {
   fi
 }
 
-# Secret-specific variant: never puts the needle in argv and never echoes the
-# log (the log is exactly what may contain the leaked credential).
 refute_secret_in_log() {
   local log_file="$1" secret="$2" label="$3"
   if grep -Fq -f - "$log_file" <<<"$secret"; then
@@ -84,8 +69,6 @@ scenario_upgrade_migration_failure() {
   local previous_api="workpulse-api:${previous_tag}"
   local previous_web="workpulse-web:${previous_tag}"
 
-  # A synthetic n-1: the proof is the rollout-ordering gate, not image
-  # archaeology (the failing Job is likewise deliberate, not a bad revision).
   docker tag "$API_IMAGE" "$previous_api"
   docker tag "$WEB_IMAGE" "$previous_web"
 

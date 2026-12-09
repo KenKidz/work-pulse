@@ -1,24 +1,3 @@
-"""HTTP integration tests for performance goals, audit and outbox (T5).
-
-Every test drives the real router, `GoalService` and PostgreSQL adapter through
-the shared session. The router clock is injected (`performance_api._now`), so
-timestamps never depend on wall time.
-
-Covered here (`.ai/features/performance.md` → T5, acceptance criteria 1–2):
-
-- create → `201 draft` + one audit entry + a valid `performance.goal_created`
-  envelope; activate/complete each add their own audit row and envelope in the
-  mutation's transaction;
-- the pinned failure codes at the HTTP edge (`goal_not_active`,
-  `goal_not_draft`, `goal_terminal`) and no audit/event rows for failures;
-- progress is a field update: no event, one `goal.updated` audit entry;
-- role and subject scoping (own / team / tenant), foreign ids as `404`,
-  Finance denied;
-- terminated subjects (`409 employee_not_active`) and fail-closed missing links;
-- list filters, clamped pagination, and a concurrent-activate race with exactly
-  one winner.
-"""
-
 import asyncio
 from datetime import UTC, date, datetime
 from typing import Any
@@ -229,7 +208,6 @@ async def test_create_activate_complete_write_events_and_audit(
     completed_body = completed.json()
     assert completed_body["status"] == "completed"
     assert completed_body["completed_at"] is not None
-    # Progress is never auto-forwarded by completion.
     assert completed_body["progress_pct"] == 10
 
     audit = await _audit_rows(session)
@@ -245,7 +223,7 @@ async def test_create_activate_complete_write_events_and_audit(
     assert audit[0].changes["status"] == {"old": None, "new": "draft"}
     assert audit[0].changes["progress_pct"] == {"old": None, "new": 10}
     assert audit[0].changes["due_date"] == {"old": None, "new": "2026-11-01"}
-    assert audit[0].changes["title"] == "changed"  # PII: marker only
+    assert audit[0].changes["title"] == "changed"
     assert audit[0].changes["description"] == "changed"
     assert audit[1].changes == {"status": {"old": "draft", "new": "active"}}
     assert audit[2].changes == {"status": {"old": "active", "new": "completed"}}
@@ -314,11 +292,9 @@ async def test_wrong_state_and_terminal_failures_write_nothing(
     _assert_error(patch_terminal, 409, "goal_terminal")
     _assert_error(cancel_terminal, 409, "goal_terminal")
 
-    # The two failed requests added no rows.
     assert len(await _audit_rows(session)) == audit_before
     assert len(await _outbox_rows(session)) == outbox_before
 
-    # `activate` from a cancelled row is still the draft-only refusal.
     async with client_factory(identity(role=Role.EMPLOYEE)) as employee:
         cancelled = (await _create_goal(employee)).json()
         assert (
@@ -363,7 +339,6 @@ async def test_progress_update_is_audit_only(
     assert body["title"] == "Renamed — pii-goal-renamed"
     assert body["status"] == "active"
 
-    # A field update is not a transition: no event envelope.
     assert len(await _outbox_rows(session)) == outbox_before
 
     audit = await _audit_rows(session)
@@ -505,7 +480,6 @@ async def test_terminated_subject_and_missing_link_are_pinned_errors(
         self_goal = await _create_goal(terminated)
     _assert_error(self_goal, 409, "employee_not_active")
 
-    # The linked actor is active; a terminated subject is refused for HR too.
     async with client_factory(identity(role=Role.HR, employee_id=None)) as hr:
         terminated_goal = await _create_goal(hr, employee_id=TERMINATED_EMPLOYEE)
         missing_link = await _create_goal(hr)
@@ -514,7 +488,6 @@ async def test_terminated_subject_and_missing_link_are_pinned_errors(
     assert terminated_goal.json()["error"]["code"] == "employee_not_active"
     _assert_error(missing_link, 403, "performance_denied")
 
-    # History stays readable for a terminated subject.
     async with client_factory(identity(role=Role.HR, employee_id=None)) as hr:
         history = await hr.get(
             "/api/v1/performance/goals",
@@ -598,7 +571,6 @@ async def test_concurrent_activate_has_exactly_one_winner(
     async with client_factory(identity(role=Role.EMPLOYEE)) as employee:
         goal_id = UUID((await _create_goal(employee)).json()["id"])
 
-    # The fresh sessions in the race must see the committed setup rows.
     await session.commit()
 
     session_factory = get_session_factory()
@@ -634,14 +606,6 @@ async def test_concurrent_activate_and_cancel_have_one_winner_and_accurate_audit
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The observed source state is pinned: activate/cancel cannot both win.
-
-    Without the `from_status` guard the cancel update could match the row after
-    a concurrent activate committed, producing both transitions and an audit
-    claiming `draft -> cancelled` for a row that was `active`. The conditional
-    update now serializes them: exactly one transition and its audit record
-    reflect the state the row actually had.
-    """
     monkeypatch.setattr(performance_api, "_now", lambda: CLOCK)
     await _seed_world(client_factory, session)
 

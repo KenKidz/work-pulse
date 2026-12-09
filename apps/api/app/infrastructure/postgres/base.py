@@ -1,10 +1,3 @@
-"""Declarative base with an explicit constraint naming convention.
-
-The naming convention keeps Alembic autogenerate and migrations deterministic:
-every constraint gets a stable, predictable name (SQLAlchemy default metadata
-naming, pinned here so it can never drift).
-"""
-
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
 
@@ -18,6 +11,4 @@ NAMING_CONVENTION = {
 
 
 class Base(DeclarativeBase):
-    """Base class for every ORM model."""
-
     metadata = MetaData(naming_convention=NAMING_CONVENTION)

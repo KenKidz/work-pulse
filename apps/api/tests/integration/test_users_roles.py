@@ -1,10 +1,3 @@
-"""AC5 — only admin/super_admin manage users; every other role fails closed 403.
-
-Authorization lives in `domains/identity/policies.py` (`ensure_can_manage_users`)
-and is enforced at the router edge before any service call; `403 forbidden` for
-every route of the user-management surface.
-"""
-
 from uuid import UUID
 
 import pytest

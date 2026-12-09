@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * The Reports workspace — four tabs over one shared filter bar. The active
- * tab's query is the only one enabled; the generated hooks are keyed by
- * `[reports, kind, params]`, so a filter change is a new key and a tab switch
- * reuses its cached result. Tabs are the surface's only local state.
- */
-
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -46,8 +39,6 @@ export function ReportsWorkspace() {
 
   function changeKind(next: ReportKind) {
     setKind(next);
-    // Drop a dimension the new report does not accept (`leave_type`), so the
-    // filter bar and the wire params can never disagree.
     setFilters((current) => ({
       ...current,
       groupBy: effectiveGroupBy(next, current.groupBy),

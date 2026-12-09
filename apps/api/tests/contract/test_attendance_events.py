@@ -1,16 +1,3 @@
-"""Contract tests — attendance event builders vs. the v1 JSON schemas.
-
-Guards the two Phase-1 invariants that Phase 3 depends on:
-
-1. The pure builders in `app.domains.attendance.events` produce payloads that
-   validate against `contracts/events/attendance/*.v1.json` and wrap in an
-   envelope that validates against
-   `contracts/events/common/event-envelope.v1.json`.
-2. No PII-shaped key (name/email/phone/salary/reason/**note**) can appear in
-   any payload — notes are free text and treated like PII
-   (`.ai/features/attendance.md`, spec Risk 8).
-"""
-
 import json
 from collections.abc import Callable
 from datetime import UTC, date, datetime
@@ -27,7 +14,6 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 SCHEMAS_DIR = REPO_ROOT / "contracts" / "events" / "attendance"
 ENVELOPE_PATH = REPO_ROOT / "contracts" / "events" / "common" / "event-envelope.v1.json"
 
-# Deterministic synthetic fixtures (.ai/testing.md rule 6) — no real people.
 TENANT_ID = UUID("00000000-0000-4000-8000-000000000001")
 ACTOR_ID = UUID("00000000-0000-4000-8000-000000000002")
 ATTENDANCE_ID = UUID("00000000-0000-4000-8000-000000000003")
@@ -45,13 +31,11 @@ def _load(path: Path) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def envelope_schema() -> dict[str, Any]:
-    """The shared v1 envelope every event must validate against."""
     return _load(ENVELOPE_PATH)
 
 
 @pytest.fixture(scope="module")
 def validators() -> dict[str, Draft202012Validator]:
-    """One checked Draft 2020-12 validator per attendance event schema."""
     by_schema: dict[str, Draft202012Validator] = {}
     for schema_path in sorted(SCHEMAS_DIR.glob("attendance-*.v1.json")):
         schema = _load(schema_path)
@@ -72,7 +56,7 @@ BUILDER_CASES: list[tuple[str, Callable[[], dict[str, Any]]]] = [
             workday=WORKDAY,
             work_mode="onsite",
             late=False,
-            minutes_late=None,  # on-time → null (ADR 0013 wire rule)
+            minutes_late=None,
         ),
     ),
     (
@@ -106,7 +90,6 @@ BUILDER_CASES: list[tuple[str, Callable[[], dict[str, Any]]]] = [
 
 
 def _pii_keys(obj: Any) -> list[str]:
-    """Return keys in the payload tree whose names look PII-shaped."""
     found: list[str] = []
     if isinstance(obj, dict):
         for key, value in obj.items():
@@ -122,7 +105,6 @@ def _pii_keys(obj: Any) -> list[str]:
 def test_schema_files_match_builder_cases(
     validators: dict[str, Draft202012Validator],
 ) -> None:
-    """Every `contracts/events/attendance/*.v1.json` schema has a builder case."""
     assert set(validators) == {schema_file for schema_file, _ in BUILDER_CASES}
 
 
@@ -133,7 +115,6 @@ def test_builder_output_validates_contract(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """The whole event validates against the envelope and its own schema."""
     event = build()
 
     envelope_validator = Draft202012Validator(envelope_schema)
@@ -147,7 +128,6 @@ def test_builder_output_carries_no_pii(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """No PII-shaped key (notes included) can appear anywhere in a payload."""
     event = build()
 
     pii = _pii_keys(event)
@@ -173,19 +153,12 @@ def test_schema_rejects_pii_keys(
     schema_file: str,
     build: Callable[[], dict[str, Any]],
 ) -> None:
-    """`additionalProperties: false` rejects any key outside the whitelist."""
     tampered = {**build()["data"], "check_in_note": "late bus"}
     with pytest.raises(ValidationError):
         validators[schema_file].validate(tampered)
 
 
 def test_builder_event_type_matches_schema_file() -> None:
-    """`event_type` = `<domain>.<event>` mirrors the schema filename.
-
-    `attendance-checked-in.v1.json` → `attendance.checked_in` (hyphens inside
-    the event name become underscores; only the first hyphen is the domain
-    separator).
-    """
     for schema_file, build in BUILDER_CASES:
         event = build()
         base, version = schema_file.removesuffix(".json").rsplit(".v", 1)
@@ -195,12 +168,6 @@ def test_builder_event_type_matches_schema_file() -> None:
 
 
 def test_on_time_envelopes_carry_the_extension_keys_as_null() -> None:
-    """ADR 0013 wire rule — the new keys are always emitted, never omitted.
-
-    Not late → `minutes_late` null; the checked-out payload adds the record's
-    `late` flag (false here). The realtime consumer stays stateless: a missing
-    key never has to be distinguished from a null one.
-    """
     checked_in = events.attendance_checked_in(
         tenant_id=TENANT_ID,
         actor_id=ACTOR_ID,
@@ -233,7 +200,6 @@ def test_on_time_envelopes_carry_the_extension_keys_as_null() -> None:
 def test_late_extension_values_validate_against_the_schemas(
     validators: dict[str, Draft202012Validator],
 ) -> None:
-    """The filled branch (late = 17 minutes) conforms on both payloads."""
     checked_in = events.attendance_checked_in(
         tenant_id=TENANT_ID,
         actor_id=ACTOR_ID,
@@ -264,11 +230,6 @@ def test_late_extension_values_validate_against_the_schemas(
 def test_pre_extension_payloads_still_validate(
     validators: dict[str, Draft202012Validator],
 ) -> None:
-    """The extension fields are optional: envelopes without them validate.
-
-    Pre-extension stored rows and topic messages (outbox rows, Kafka) must
-    stay valid — the fields being absent is expected, not an error (ADR 0013).
-    """
     checked_in = events.attendance_checked_in(
         tenant_id=TENANT_ID,
         actor_id=ACTOR_ID,
@@ -339,7 +300,6 @@ def test_extension_fields_reject_wrong_types(
     schema_file: str,
     tampering: dict[str, Any],
 ) -> None:
-    """Optional does not mean lax: types and `minimum: 0` are enforced."""
     build = dict(BUILDER_CASES)[schema_file]
     tampered = {**build()["data"], **tampering}
 
@@ -348,7 +308,6 @@ def test_extension_fields_reject_wrong_types(
 
 
 def test_late_payload_is_identical_to_its_checked_in_fact() -> None:
-    """The lateness event names the same record as the check-in it accompanies."""
     checked_in = events.attendance_checked_in(
         tenant_id=TENANT_ID,
         actor_id=ACTOR_ID,
@@ -368,7 +327,7 @@ def test_late_payload_is_identical_to_its_checked_in_fact() -> None:
         employee_id=EMPLOYEE_ID,
         workday=WORKDAY,
         shift_id=SHIFT_ID,
-        minutes_late=0,  # inside the first minute past start + grace
+        minutes_late=0,
     )
     assert late["data"]["attendance_id"] == checked_in["data"]["attendance_id"]
     assert late["data"]["employee_id"] == checked_in["data"]["employee_id"]

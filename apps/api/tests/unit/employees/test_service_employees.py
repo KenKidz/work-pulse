@@ -1,5 +1,3 @@
-"""Unit tests for EmployeeService — every business rule and edge case in the spec."""
-
 from collections.abc import Sequence
 from datetime import date
 from uuid import UUID
@@ -62,9 +60,6 @@ def _report_ids(entries: Sequence[AuditEntryCreate]) -> list[UUID]:
     ]
 
 
-# --- create -------------------------------------------------------------------
-
-
 async def test_create_auto_code_period_and_audit(
     service: EmployeeService,
     repo: FakeEmployeeRepo,
@@ -89,7 +84,6 @@ async def test_create_auto_code_period_and_audit(
     assert current.department_id == refs[0]
     assert current.employment_type == EmploymentType.FULL_TIME
 
-    # Auto codes continue per tenant.
     second = await create_employee(
         service,
         refs,
@@ -109,7 +103,7 @@ async def test_create_auto_code_period_and_audit(
     assert entry.entity_id == created.id
     assert entry.occurred_at == NOW
     assert entry.changes is not None
-    assert "first_name" not in entry.changes and "email" not in entry.changes  # no PII
+    assert "first_name" not in entry.changes and "email" not in entry.changes
 
 
 async def test_create_supplied_code_is_kept_and_monotonic_scan_ignores_it(
@@ -191,7 +185,7 @@ async def test_create_manager_must_be_active_same_tenant_employee(
     refs = await orgs.seed()
 
     with pytest.raises(EmployeeManagerInvalidError):
-        await create_employee(service, refs, manager_id=uuid7())  # unknown
+        await create_employee(service, refs, manager_id=uuid7())
 
     manager = await create_employee(service, refs)
     report = await create_employee(
@@ -199,7 +193,6 @@ async def test_create_manager_must_be_active_same_tenant_employee(
     )
     assert report.manager_id == manager.id
 
-    # A terminated manager is invalid.
     await service.terminate(
         identity(),
         manager.id,
@@ -210,9 +203,6 @@ async def test_create_manager_must_be_active_same_tenant_employee(
         await create_employee(
             service, refs, email="other@example.test", manager_id=manager.id
         )
-
-
-# --- reads --------------------------------------------------------------------
 
 
 async def test_get_cross_tenant_and_unknown_are_not_found(
@@ -233,13 +223,11 @@ async def test_me_resolves_linked_employee_and_missing_is_not_found(
     orgs: OrgWorld,
 ) -> None:
     refs = await orgs.seed()
-    # The employee linked to the acting user — a separate row from the user id.
     await seed_actor_employee(repo, refs)
 
     mine = await service.me(identity(employee_id=EMPLOYEE_ID))
     assert mine.id == EMPLOYEE_ID
 
-    # A user without an employee link and a cross-tenant link both 404.
     with pytest.raises(EmployeeNotFoundError):
         await service.me(identity())
     with pytest.raises(EmployeeNotFoundError):
@@ -265,7 +253,7 @@ async def test_detail_returns_current_and_history_newest_first(
     assert detail.current_employment is not None
     assert detail.current_employment.effective_from == LATER
     assert detail.employments[1] is not None
-    assert detail.employments[1].effective_to == LATER  # previous period closed
+    assert detail.employments[1].effective_to == LATER
 
 
 async def test_detail_of_terminated_employee_has_no_current_employment(
@@ -291,7 +279,7 @@ async def test_manager_reads_only_own_reports(
     service: EmployeeService, repo: FakeEmployeeRepo, orgs: OrgWorld
 ) -> None:
     refs = await orgs.seed()
-    await seed_actor_employee(repo, refs)  # the manager's employee link
+    await seed_actor_employee(repo, refs)
     report = await create_employee(service, refs, manager_id=EMPLOYEE_ID)
     outsider = await create_employee(service, refs, email="outsider@example.test")
     manager = identity(role=Role.MANAGER, employee_id=EMPLOYEE_ID)
@@ -299,7 +287,6 @@ async def test_manager_reads_only_own_reports(
     page = await service.list(manager, EmployeeFilters(), PageParams())
     assert [item.id for item in page.items] == [report.id]
 
-    # Detail: own report 200, non-report 404 (never 403 — no existence leak).
     detail = await service.get_detail(manager, report.id)
     assert detail.id == report.id
     with pytest.raises(EmployeeNotFoundError):
@@ -307,7 +294,6 @@ async def test_manager_reads_only_own_reports(
     with pytest.raises(EmployeeNotFoundError):
         await service.list_employments(manager, outsider.id)
 
-    # The forced scope wins even when the manager asks for someone else's reports.
     forced = await service.list(
         manager, EmployeeFilters(manager_id=outsider.id), PageParams()
     )
@@ -318,14 +304,12 @@ async def test_manager_without_employee_link_sees_no_reports(
     service: EmployeeService, orgs: OrgWorld
 ) -> None:
     refs = await orgs.seed()
-    target = await create_employee(service, refs)  # manager-less by default
+    target = await create_employee(service, refs)
     unlinked = identity(role=Role.MANAGER)
 
     page = await service.list(unlinked, EmployeeFilters(), PageParams())
     assert page.items == []
     assert page.page.total_items == 0
-    # The target exists (`manager_id=None`): the 404 must come from the
-    # manager-scoping guard, not the unknown-employee path.
     with pytest.raises(EmployeeNotFoundError):
         await service.get_detail(unlinked, target.id)
     with pytest.raises(EmployeeNotFoundError):
@@ -348,9 +332,6 @@ async def test_list_filters_are_passed_through(
     page = await service.list(identity(), EmployeeFilters(q="hopper"), PageParams())
     assert page.page.total_items == 1
     assert page.items[0] is not None and page.items[0].last_name == "Hopper"
-
-
-# --- update -------------------------------------------------------------------
 
 
 async def test_update_records_changed_field_names_only(
@@ -376,7 +357,7 @@ async def test_update_records_changed_field_names_only(
     assert entry is not None
     assert entry.action == "employee.updated"
     assert entry.changes == {"first_name": "changed", "phone": "changed"}
-    assert "Augusta" not in str(entry.changes)  # never the values
+    assert "Augusta" not in str(entry.changes)
 
 
 async def test_update_email_taken_and_case_insensitive(
@@ -397,7 +378,6 @@ async def test_update_email_taken_and_case_insensitive(
             identity(), second.id, UpdateEmployee(email="ADA@example.test"), NOW
         )
 
-    # Changing case of one's own email normalizes to lowercase and is not a conflict.
     updated = await service.update(
         identity(), second.id, UpdateEmployee(email="GRACE@example.test"), NOW
     )
@@ -454,9 +434,6 @@ async def test_update_phone_can_be_cleared(
     assert cleared.phone is None
 
 
-# --- transfer -----------------------------------------------------------------
-
-
 async def test_transfer_closes_period_appends_and_inherits(
     service: EmployeeService,
     repo: FakeEmployeeRepo,
@@ -479,15 +456,15 @@ async def test_transfer_closes_period_appends_and_inherits(
     )
 
     assert period.department_id == target_department
-    assert period.position_id == refs[1]  # inherited
-    assert period.location_id == refs[2]  # inherited
+    assert period.position_id == refs[1]
+    assert period.location_id == refs[2]
     assert period.employment_type == EmploymentType.FULL_TIME
     assert period.effective_to is None
 
     history = await employments.history(TENANT_A, created.id)
     assert [item.effective_from for item in history] == [LATER, HIRED_AT]
     old = history[1]
-    assert old is not None and old.effective_to == LATER  # closed, never rewritten
+    assert old is not None and old.effective_to == LATER
 
     refreshed = await repo.get(TENANT_A, created.id)
     assert refreshed is not None
@@ -556,7 +533,6 @@ async def test_transfer_effective_date_rules(
     refs = await orgs.seed()
     created = await create_employee(service, refs)
 
-    # Before hired_at → 422
     with pytest.raises(EmployeeTransferEffectiveInvalidError):
         await service.transfer(
             identity(),
@@ -564,7 +540,6 @@ async def test_transfer_effective_date_rules(
             TransferRequest(department_id=refs[0], effective_from=date(2024, 12, 31)),
             NOW,
         )
-    # In the future → 422 (no scheduling in Phase 1)
     with pytest.raises(EmployeeTransferEffectiveInvalidError):
         await service.transfer(
             identity(),
@@ -573,7 +548,6 @@ async def test_transfer_effective_date_rules(
             NOW,
         )
 
-    # Backdating past the current period start → 409 overlap
     await service.transfer(
         identity(),
         created.id,
@@ -588,7 +562,6 @@ async def test_transfer_effective_date_rules(
             NOW,
         )
 
-    # Same-day repeat is allowed (zero-length closed period, invariant holds).
     again = await service.transfer(
         identity(),
         created.id,
@@ -645,9 +618,6 @@ async def test_transfer_terminated_employee_is_rejected(
         )
 
 
-# --- terminate ----------------------------------------------------------------
-
-
 async def test_terminate_closes_period_and_audits_reason(
     service: EmployeeService,
     repo: FakeEmployeeRepo,
@@ -673,7 +643,7 @@ async def test_terminate_closes_period_and_audits_reason(
     entry = audit.entries[-1]
     assert entry is not None
     assert entry.action == "employee.terminated"
-    assert entry.reason == "resigned"  # reason lives on audit only
+    assert entry.reason == "resigned"
     assert entry.changes is not None
     assert "resigned" not in str(entry.changes)
 
@@ -726,7 +696,6 @@ async def test_terminate_already_terminated_and_backdating(
             NOW,
         )
 
-    # Backdating before the open period start is rejected (period invariant).
     other = await create_employee(service, refs, email="other@example.test")
     await service.transfer(
         identity(),
@@ -753,9 +722,6 @@ async def test_terminate_unknown_employee_is_not_found(
             TerminationRequest(effective_date=TODAY, reason="x"),
             NOW,
         )
-
-
-# --- role scoping on mutations is enforced by policy, not here -----------------
 
 
 async def test_schemas_strip_whitespace_normalize_email_and_reject_blanks() -> None:

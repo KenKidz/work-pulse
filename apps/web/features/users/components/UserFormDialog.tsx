@@ -1,17 +1,5 @@
 "use client";
 
-/**
- * Create/edit dialog for a user account — RHF + zod, server errors rendered
- * as visible field errors (AC12): `user_email_taken` → email,
- * `employee_link_taken`/`employee_not_found` → employee field, everything
- * else → root. Create pins the full `CreateUser` shape (email + password +
- * role + employee link); edit PATCHes email/role/link only (`active` is
- * never editable here — use the explicit activate/deactivate actions).
- * Employee options come from the employees feature's list hook; terminated
- * employees stay linkable (accounts and employment are separate lifecycles).
- * Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm, type Resolver } from "react-hook-form";
@@ -62,7 +50,6 @@ const NO_EMPLOYEE = "none";
 type UserFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `null` = create mode; a user = edit (email/role/link only). */
   user: {
     id: string;
     email: string;
@@ -82,8 +69,6 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
   const updateUser = useUserUpdate();
   const mutation = isEdit ? updateUser : createUser;
 
-  // One form instance; the resolver switches to the edit schema so the
-  // password field (not rendered there) cannot block the PATCH.
   const form = useForm<UserCreateValues>({
     resolver: zodResolver(
       isEdit
@@ -246,13 +231,6 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
   );
 }
 
-/**
- * The employee-link select — a separate component so its list query mounts
- * with Radix's `DialogContent` (open only): a closed form costs no 100-row
- * fetch. Lists every employee — terminated employees stay linkable (pinned
- * edge case), so no status filter. The "No employee" sentinel submits an
- * explicit null (pinned PATCH unlink semantics).
- */
 function EmployeeLinkPicker({
   value,
   onChange,

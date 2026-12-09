@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * Create/edit one transparent deduction line. `code` is the stable line key
- * and becomes read-only once created; the kind/value pair is validated here
- * and again by the API. Server errors map back to the field that caused them
- * so the dialog can stay open for a correction. Client leaf.
- */
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -54,7 +47,6 @@ import type { PayrollDeduction } from "../types";
 type DeductionFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `null` = create mode; a line = edit mode. */
   deduction: PayrollDeduction | null;
 };
 

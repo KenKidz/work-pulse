@@ -1,27 +1,3 @@
-"""Read-only recipient directory over Postgres (T3, ADR 0015 decision 1/8).
-
-Events carry no PII, so the worker resolves display names, the direct manager
-and the linked account address from reference data through the
-`RecipientDirectory` port. This adapter implements it over the ORM models of
-the Employees and Identity domains — the documented infrastructure seam
-(`PostgresEmployeeLink` is the precedent): reads only, never mutates another
-context's tables, and every query is tenant-scoped.
-
-Addressing rules (pinned by the spec):
-
-- Display name is `employees.first_name` + `last_name`.
-- The account address is `users.email` (the account), never
-  `employees.email`.
-- "Team manager" is the employee's `manager_id` (the same source leave's
-  decide scope uses).
-- A deciding actor is a **user** id (ADR 0010); its display name resolves only
-  when the user is linked to an employee. Non-employee accounts (admin/HR)
-  resolve to `None` and templates omit the clause (spec R3).
-- Identity forbids two accounts linked to one employee at the service level but
-  the database does not (spec R6): the directory picks the lowest user id
-  deterministically and logs ids only.
-"""
-
 from uuid import UUID
 
 from sqlalchemy import select
@@ -36,13 +12,10 @@ _log = get_logger("notifications.directory")
 
 
 def _display_name(first_name: str, last_name: str) -> str:
-    """The rendered display name — the one personal value templates may use."""
     return f"{first_name} {last_name}".strip()
 
 
 class PostgresRecipientDirectory:
-    """`RecipientDirectory` over `employees` + `users` (read-only, per tenant)."""
-
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
@@ -86,13 +59,8 @@ class PostgresRecipientDirectory:
         )
         rows = (await self._session.execute(stmt)).all()
         if not rows:
-            # No linked account: person-addressed delivery is impossible and
-            # the consumer skips the message (never "send to the channel
-            # anyway").
             return None
         if len(rows) > 1:
-            # Identity's `employee_link_taken` rule should prevent this; the
-            # deterministic pick keeps the worker stable if it ever happens.
             _log.warning(
                 "recipient_link_ambiguous",
                 tenant_id=str(tenant_id),

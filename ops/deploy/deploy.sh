@@ -1,24 +1,4 @@
 #!/usr/bin/env bash
-#
-# Deploy proof ordering gate (deployment T6).
-#
-# Creates or reuses a kind cluster and deploys the full stack in the one order
-# that makes the migration a gate rather than a readiness detail:
-#
-#   namespace + Secret + ConfigMap -> infra (waited Ready) ->
-#   migration Job (waited Complete) -> seed -> CDC connector ->
-#   app workloads (waited Ready) -> smoke
-#
-# A failing migration exits before any app workload is applied. Rollback is
-# image rollback only (`DEPLOY_SKIP_MIGRATION=1`): the schema is already at or
-# ahead of the previous image, so it is never downgraded (business rule 4).
-#
-# Run through `make deploy-check` (after `make images`). Overridables:
-#   CLUSTER_NAME  KUBE_CONTEXT  IMAGE_TAG/API_IMAGE/WEB_IMAGE
-#   DEPLOY_VALUES_FILE  MIGRATION_JOB_FILE  DEPLOY_SKIP_SECRET=1
-#   DEPLOY_SKIP_MIGRATION=1 (rollback only)  DEPLOY_SKIP_SMOKE=1
-#   DEPLOY_WAIT_TIMEOUT  DEPLOY_MIGRATION_TIMEOUT
-#   CDC_CONNECT_LOCAL_PORT (default 18083)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -28,7 +8,6 @@ source "$ROOT/ops/deploy/lib.sh"
 require_command docker kind kubectl curl jq
 
 MIGRATION_JOB_FILE="${MIGRATION_JOB_FILE:-$ROOT/ops/deploy/k8s/migration-job.yaml}"
-#: The in-cluster infra the proof waits on before the migration gate.
 INFRA_STATEFULSETS=(postgres redis kafka clickhouse minio)
 
 cleanup() {
@@ -53,9 +32,6 @@ fi
 apply_manifest "$ROOT/ops/deploy/k8s/configmap.yaml"
 
 log "applying infrastructure"
-# One-shot Jobs are immutable: delete before re-applying so an upgrade can
-# substitute a new image tag. The bucket step is idempotent, and a failed
-# migration Job remains inspectable only until the next deploy attempt.
 delete_job minio-init
 apply_dir "$ROOT/ops/deploy/k8s/infra"
 
@@ -70,9 +46,6 @@ fi
 wait_deployment kafka-connect
 
 if [ "${DEPLOY_SKIP_MIGRATION:-0}" = "1" ]; then
-  # Rollback only: the schema is already at or ahead of the previous image.
-  # Running that image's `alembic upgrade head` would fail because the database
-  # is stamped with a revision the older image does not know.
   log "DEPLOY_SKIP_MIGRATION=1: skipping the migration gate (rollback to an already-migrated schema)"
 else
   log "applying the migration Job (gate: apps wait for it)"

@@ -1,12 +1,5 @@
 "use client";
 
-/**
- * One Recharts line chart per report — the visual reading of the same
- * normalized rows the table below renders. One series per group path, colors
- * from the `--chart-1..5` token ramp, animation off (ops surfaces stay still;
- * the table is the accessible, exact view).
- */
-
 import { useLocale, useTranslations } from "next-intl";
 
 import {
@@ -35,7 +28,6 @@ function seriesColor(index: number): string {
   return SERIES_COLORS[index % SERIES_COLORS.length] ?? "var(--chart-1)";
 }
 
-/** Bound the SVG work for a 24-month daily report with many groups. */
 const MAX_CHART_SERIES = 12;
 
 export function ReportCharts({ report }: { report: NormalizedReport }) {

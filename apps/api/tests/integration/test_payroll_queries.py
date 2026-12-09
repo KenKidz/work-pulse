@@ -1,16 +1,3 @@
-"""HTTP integration tests for the payroll query endpoints (T9).
-
-Drives the real router → service → Postgres adapter. Run lifecycle setup uses
-the service for calculation (the worker's call site, T7), then the query
-endpoints are exercised over HTTP. Covered:
-
-- run list/detail with period/status filters and the house clamp pagination;
-- timesheets and payslips of one run for the company-wide view roles;
-- own-payslip scoping for every role, including superseded payslips;
-- foreign, unknown and cross-tenant payslips/runs are the same `404`;
-- managers have no team payroll visibility; HR reads but never mutates (T6).
-"""
-
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -73,7 +60,6 @@ async def _seed_employee(
 
 
 async def _seed_world(client_factory: ClientFactory, session: AsyncSession) -> None:
-    """The org refs plus two employees (ACTOR links the default user)."""
     async with client_factory() as admin:
         refs = await create_org_refs(admin)
     await _seed_employee(
@@ -99,7 +85,6 @@ async def _create_salary(
 
 
 async def _calculate_and_finalize(client: AsyncClient, service: PayrollService) -> dict:
-    """Create a run for the closed period, calculate it and finalize it."""
     created = await client.post("/api/v1/payroll/runs", json={"period": PERIOD})
     assert created.status_code == 201, created.text
     run = created.json()
@@ -114,9 +99,6 @@ async def _run_payslips(client: AsyncClient, run_id: str) -> list[dict]:
     response = await client.get(f"/api/v1/payroll/runs/{run_id}/payslips")
     assert response.status_code == 200, response.text
     return response.json()["items"]
-
-
-# --- company-wide reads (HR+) ---------------------------------------------
 
 
 async def test_run_queries_return_summary_timesheets_and_payslip_lines(
@@ -164,7 +146,7 @@ async def test_run_queries_return_summary_timesheets_and_payslip_lines(
 
     assert detail.status_code == 200
     assert detail.json()["status"] == "finalized"
-    assert detail.json()["totals"]["net"] == 1849.0  # 1974.50 + 874.50
+    assert detail.json()["totals"]["net"] == 1849.0
 
     assert timesheets.status_code == 200
     by_employee = {row["employee_id"]: row for row in timesheets.json()["items"]}
@@ -177,8 +159,8 @@ async def test_run_queries_return_summary_timesheets_and_payslip_lines(
     lines = payslips.json()["items"]
     assert {row["employee_id"] for row in lines} == {str(ACTOR), str(OTHER)}
     by_payslip = {row["employee_id"]: row for row in lines}
-    assert by_payslip[str(ACTOR)]["net"] == 974.5  # 1000.00 − 25.50
-    assert by_payslip[str(OTHER)]["net"] == 874.5  # 900.00 − 25.50
+    assert by_payslip[str(ACTOR)]["net"] == 974.5
+    assert by_payslip[str(OTHER)]["net"] == 874.5
     for row in lines:
         assert row["status"] == "issued"
         assert row["deductions"] == [
@@ -191,7 +173,6 @@ async def test_run_queries_return_summary_timesheets_and_payslip_lines(
             }
         ]
 
-    # HR has the same read standing (view-only, proven by T6's denied finalize).
     async with client_factory(identity(role=Role.HR)) as hr:
         hr_run = await hr.get(f"/api/v1/payroll/runs/{run['id']}")
         hr_timesheets = await hr.get(f"/api/v1/payroll/runs/{run['id']}/timesheets")
@@ -200,9 +181,6 @@ async def test_run_queries_return_summary_timesheets_and_payslip_lines(
     assert hr_run.status_code == 200
     assert hr_timesheets.status_code == 200
     assert hr_payslips.status_code == 200
-
-
-# --- own payslips (every role) --------------------------------------------
 
 
 async def test_my_payslips_are_own_only_and_superseded_remains_readable(
@@ -214,7 +192,6 @@ async def test_my_payslips_are_own_only_and_superseded_remains_readable(
     async with client_factory() as admin:
         await _create_salary(admin)
         first_run = await _calculate_and_finalize(admin, payroll_service)
-        # A correction run for the same period supersedes the first on finalize.
         correction_run = await _calculate_and_finalize(admin, payroll_service)
         first_payslip = (await _run_payslips(admin, first_run["id"]))[0]
         correction_payslip = (await _run_payslips(admin, correction_run["id"]))[0]
@@ -231,7 +208,6 @@ async def test_my_payslips_are_own_only_and_superseded_remains_readable(
         issued = await employee.get(
             f"/api/v1/payroll/payslips/{correction_payslip['id']}"
         )
-        # The company-wide payroll workspace is not an employee surface.
         runs = await employee.get("/api/v1/payroll/runs")
         run_payslips = await employee.get(
             f"/api/v1/payroll/runs/{correction_run['id']}/payslips"
@@ -248,7 +224,6 @@ async def test_my_payslips_are_own_only_and_superseded_remains_readable(
     _assert_error(runs, 404, "payroll_run_not_found")
     _assert_error(run_payslips, 404, "payroll_run_not_found")
 
-    # Another employee sees none of ACTOR's payslips and cannot read one by id.
     other_identity = identity(role=Role.EMPLOYEE, employee_id=OTHER, user_id=OTHER_USER)
     async with client_factory(other_identity) as other:
         other_list = await other.get("/api/v1/payroll/payslips")
@@ -261,7 +236,6 @@ async def test_my_payslips_are_own_only_and_superseded_remains_readable(
     assert other_list.json()["page"]["total_items"] == 0
     _assert_error(foreign, 404, "payslip_not_found")
 
-    # A manager has no team payroll visibility (not even a subordinate's slip).
     async with client_factory(
         identity(role=Role.MANAGER, employee_id=OTHER, user_id=OTHER_USER)
     ) as manager:
@@ -273,8 +247,6 @@ async def test_my_payslips_are_own_only_and_superseded_remains_readable(
     _assert_error(manager_view, 404, "payslip_not_found")
     _assert_error(manager_runs, 404, "payroll_run_not_found")
 
-    # An account without an employee link owns nothing (empty, never someone
-    # else's payslips).
     async with client_factory(
         identity(role=Role.ADMIN, employee_id=None, user_id=USER)
     ) as unlinked:
@@ -289,7 +261,6 @@ async def test_provisional_payslips_are_review_material_not_employee_visible(
     session: AsyncSession,
     payroll_service: PayrollService,
 ) -> None:
-    """A calculated run's draft payslips stay with HR/Finance until finalize."""
     await _seed_world(client_factory, session)
     async with client_factory() as admin:
         await _create_salary(admin)
@@ -312,15 +283,11 @@ async def test_provisional_payslips_are_review_material_not_employee_visible(
     assert mine.json()["page"]["total_items"] == 0
     _assert_error(direct, 404, "payslip_not_found")
 
-    # HR reviews the draft in the run workspace, by list and by id.
     async with client_factory(identity(role=Role.HR)) as hr:
         review = await hr.get(f"/api/v1/payroll/payslips/{provisional['id']}")
 
     assert review.status_code == 200
     assert review.json()["status"] == "provisional"
-
-
-# --- isolation and pagination ---------------------------------------------
 
 
 async def test_tenant_isolation_and_unknown_ids_are_not_leaked(

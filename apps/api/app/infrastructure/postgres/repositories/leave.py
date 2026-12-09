@@ -1,25 +1,3 @@
-"""Postgres repository for the Leave domain (Phase 3, T3).
-
-Every statement carries `WHERE tenant_id = :tenant` first — tenant scoping
-lives here and nowhere else (`.ai/security.md`). Reads that expose
-`leave_type_code` join `leave_types`; the join also carries the tenant
-condition so a cross-tenant type id can never leak a code.
-
-Race safety:
-
-- Seeded types and lazily-created balances use `INSERT … ON CONFLICT DO
-  NOTHING` on their unique keys, so concurrent first calls converge instead of
-  failing (no `IntegrityError` mapping is needed for these writes).
-- Status transitions are conditional updates on the expected status; a second
-  decider gets zero rows and the service maps that to `leave_not_pending`.
-- The balance deduction pushes `used_days + :days <= entitlement_days` into the
-  UPDATE, so concurrent approvals can never overdraw (the table check is the
-  backstop) — zero rows means `leave_insufficient_balance`.
-
-`reason` and `decision_note` are read/written as data only and never appear in
-error messages, logs or events (`.ai/security.md`).
-"""
-
 from collections.abc import Sequence
 from datetime import date, datetime
 from uuid import UUID
@@ -48,7 +26,6 @@ from app.shared.pagination import PageParams
 
 
 def _request(row: orm.LeaveRequest, leave_type_code: str) -> LeaveRequest:
-    """Joined ORM row → the pinned wire shape."""
     return LeaveRequest(
         id=row.id,
         tenant_id=row.tenant_id,
@@ -71,8 +48,6 @@ def _request(row: orm.LeaveRequest, leave_type_code: str) -> LeaveRequest:
 class PostgresLeaveRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
-
-    # --- reference data ------------------------------------------------------
 
     async def ensure_leave_types(self, tenant_id: UUID) -> Sequence[LeaveType]:
         await self._session.execute(
@@ -100,8 +75,6 @@ class PostgresLeaveRepository:
         rows = (await self._session.execute(stmt)).scalars()
         return [LeaveType.model_validate(row) for row in rows]
 
-    # --- employee reads ------------------------------------------------------
-
     async def employee_facts(
         self, tenant_id: UUID, employee_id: UUID
     ) -> EmployeeFacts | None:
@@ -123,12 +96,6 @@ class PostgresLeaveRepository:
         )
 
     async def lock_employee(self, tenant_id: UUID, employee_id: UUID) -> bool:
-        """`SELECT … FOR UPDATE` on the employee row — submit's race backstop.
-
-        Held until the request transaction commits, so a concurrent submit for
-        the same employee re-checks overlaps only after this one's insert is
-        visible.
-        """
         stmt = (
             select(employees_orm.Employee.id)
             .where(
@@ -143,7 +110,6 @@ class PostgresLeaveRepository:
         self, tenant_id: UUID, manager_id: UUID | None
     ) -> Sequence[UUID]:
         if manager_id is None:
-            # An unlinked manager sees nobody (attendance's pinned scope rule).
             return []
         stmt = (
             select(employees_orm.Employee.id)
@@ -157,8 +123,6 @@ class PostgresLeaveRepository:
             .order_by(employees_orm.Employee.id.asc())
         )
         return list((await self._session.execute(stmt)).scalars())
-
-    # --- balances ------------------------------------------------------------
 
     async def get_or_create_balance(
         self,
@@ -259,8 +223,6 @@ class PostgresLeaveRepository:
         )
         return (await self._session.execute(stmt)).scalar_one_or_none() is not None
 
-    # --- requests ------------------------------------------------------------
-
     async def find_overlapping(
         self,
         tenant_id: UUID,
@@ -281,7 +243,6 @@ class PostgresLeaveRepository:
                         LeaveRequestStatus.APPROVED.value,
                     )
                 ),
-                # Inclusive overlap against the existing [start, end] range.
                 orm.LeaveRequest.start_date <= end_date,
                 orm.LeaveRequest.end_date >= start_date,
             )
@@ -410,8 +371,6 @@ class PostgresLeaveRepository:
         if updated is None:
             return None
         return await self.get_request(tenant_id, request_id)
-
-    # --- internals -----------------------------------------------------------
 
     async def _leave_type_code(self, tenant_id: UUID, leave_type_id: UUID) -> str:
         code = (

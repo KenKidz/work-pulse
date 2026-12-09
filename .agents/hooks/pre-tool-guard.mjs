@@ -91,11 +91,6 @@ const COMMAND_RULES = [
   },
 ];
 
-/**
- * Evaluate a `PreToolUse` payload and return `{}` or `{ decision: 'deny', reason }`.
- * @param {Record<string, any>} payload
- * @returns {{ decision?: string, reason?: string }}
- */
 export function evaluatePreToolUse(payload) {
   const toolName = payload?.toolCall?.name || '';
   const args = payload?.toolCall?.args || {};

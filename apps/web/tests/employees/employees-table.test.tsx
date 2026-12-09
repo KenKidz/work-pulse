@@ -1,10 +1,3 @@
-/**
- * EmployeesTable feature tests (AC12) — the generated api-client layer is
- * mocked; hooks, error mapping, table states and the create dialog are the
- * real thing. Covers loading/empty/error, the filter bar, pagination, the
- * create happy path and the 409 duplicate-email visible error state.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -14,11 +7,13 @@ import {
   useListEmployees,
   useCreateEmployee,
   useUpdateEmployee,
+  useGetCurrentEmployee,
+} from "@workpulse/api-client/employees";
+import {
   useListDepartments,
   useListPositions,
   useListLocations,
-  useGetCurrentEmployee,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/organizations";
 import { toast } from "sonner";
 
 import {
@@ -55,16 +50,11 @@ vi.mock("@/features/employees/hooks/use-employee-directory", () => ({
   useEmployeeDirectory: vi.fn(),
 }));
 
-vi.mock("@workpulse/api-client", () => ({
-  // Query keys used by the feature invalidation helpers.
+vi.mock("@workpulse/api-client/employees", () => ({
   getListEmployeesQueryKey: () => ["/api/v1/employees"],
   getGetEmployeeQueryKey: (id: string) => [`/api/v1/employees/${id}`],
   getListEmploymentsQueryKey: (id: string) => [`/api/v1/employees/${id}/employments`],
-  getListDepartmentsQueryKey: () => ["/api/v1/departments"],
-  getListPositionsQueryKey: () => ["/api/v1/positions"],
-  getListLocationsQueryKey: () => ["/api/v1/locations"],
   getGetCurrentEmployeeQueryKey: () => ["/api/v1/employees/me"],
-  // Hooks.
   useListEmployees: vi.fn(),
   useGetCurrentEmployee: vi.fn(),
   useGetEmployee: vi.fn(),
@@ -72,6 +62,12 @@ vi.mock("@workpulse/api-client", () => ({
   useUpdateEmployee: vi.fn(),
   useTransferEmployee: vi.fn(),
   useTerminateEmployee: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/organizations", () => ({
+  getListDepartmentsQueryKey: () => ["/api/v1/departments"],
+  getListPositionsQueryKey: () => ["/api/v1/positions"],
+  getListLocationsQueryKey: () => ["/api/v1/locations"],
   useListDepartments: vi.fn(),
   useListPositions: vi.fn(),
   useListLocations: vi.fn(),
@@ -126,7 +122,6 @@ const ALICE: EmployeeSummary = {
 
 const createEmployee = vi.fn<(variables: unknown) => Promise<unknown>>();
 
-/** All list calls carrying the table's page size (shared mocked hook). */
 function tableCalls() {
   return vi
     .mocked(useListEmployees)
@@ -284,7 +279,10 @@ describe("EmployeesTable", () => {
     await user.type(await screen.findByRole("textbox", { name: "Search employees" }), "ali");
 
     await waitFor(() =>
-      expect(useListEmployees).toHaveBeenCalledWith(expect.objectContaining({ q: "ali" }), undefined),
+      expect(useListEmployees).toHaveBeenCalledWith(
+        expect.objectContaining({ q: "ali" }),
+        undefined,
+      ),
     );
 
     await user.click(screen.getByRole("combobox", { name: "Filter by status" }));
@@ -305,11 +303,12 @@ describe("EmployeesTable", () => {
     await user.type(await screen.findByRole("textbox", { name: "Search employees" }), "ali");
 
     await waitFor(() =>
-      expect(useListEmployees).toHaveBeenCalledWith(expect.objectContaining({ q: "ali" }), undefined),
+      expect(useListEmployees).toHaveBeenCalledWith(
+        expect.objectContaining({ q: "ali" }),
+        undefined,
+      ),
     );
 
-    // The committed query only ever saw the final value — no per-keystroke
-    // requests for "a" or "al" on the way there.
     const committed = tableCalls()
       .map((params) => params?.q)
       .filter((q) => q !== undefined);
@@ -317,8 +316,6 @@ describe("EmployeesTable", () => {
   });
 
   it("clearing a filter drops the parameter instead of sending null (422 regression)", async () => {
-    // The generated client serializes null as the literal "null" query value;
-    // the API 422s parsing it as an enum, so "All statuses" must omit status.
     const user = userEvent.setup();
     renderTable();
 
@@ -335,8 +332,6 @@ describe("EmployeesTable", () => {
     await user.click(await screen.findByRole("option", { name: "All statuses" }));
 
     await waitFor(() => {
-      // The dialog's manager picker shares the mocked hook — take the most
-      // recent call for the table query (page_size 20), not any call.
       const tableCalls = vi
         .mocked(useListEmployees)
         .mock.calls.map(([params]) => params)
@@ -371,7 +366,10 @@ describe("EmployeesTable", () => {
     await user.click(await screen.findByRole("button", { name: "Next page" }));
 
     await waitFor(() =>
-      expect(useListEmployees).toHaveBeenCalledWith(expect.objectContaining({ page: 2 }), undefined),
+      expect(useListEmployees).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 2 }),
+        undefined,
+      ),
     );
   });
 
@@ -445,7 +443,6 @@ describe("EmployeesTable", () => {
       await screen.findByText("An employee with this email already exists."),
     ).toBeInTheDocument();
     expect(toast.error).toHaveBeenCalledWith("An employee with this email already exists.");
-    // The dialog stays open so the user can fix the email.
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
@@ -457,10 +454,7 @@ describe("EmployeesTable", () => {
       archived_at: "2026-08-01T00:00:00Z",
     };
     wireQuery(useListDepartments, listState([DEPARTMENT, archivedDept]));
-    wireQuery(
-      useListEmployees,
-      listState([{ ...ALICE, department_id: archivedDept.id }]),
-    );
+    wireQuery(useListEmployees, listState([{ ...ALICE, department_id: archivedDept.id }]));
     const user = userEvent.setup();
     renderTable();
 

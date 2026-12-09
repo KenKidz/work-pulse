@@ -1,15 +1,3 @@
-"""Shared fixtures helpers for the Documents integration suites (T5).
-
-The upload protocol is exercised against the real `minio-test` bucket: the API
-returns a presigned POST, this module posts the bytes to it with a plain HTTP
-client (the ASGI test client never reaches MinIO), then the suite confirms the
-upload through the API. A `document_bucket` fixture empties the throwaway
-bucket around each test (see `tests/integration/conftest.py`).
-
-Synthetic bytes and names only (`.ai/testing.md` rule 6). Nothing here logs a
-presigned URL, a filename or a storage key.
-"""
-
 from datetime import date
 from typing import Any
 from urllib.parse import quote
@@ -45,7 +33,6 @@ async def request_upload(
     content_type: str = DEFAULT_CONTENT_TYPE,
     size_bytes: int = len(PDF_BYTES),
 ) -> Response:
-    """Step 1 over HTTP: ask for a presigned staging POST."""
     return await client.post(
         _documents_url(employee_id, "/uploads"),
         json={"content_type": content_type, "size_bytes": size_bytes},
@@ -59,11 +46,6 @@ async def post_to_storage(
     filename: str = DEFAULT_FILENAME,
     content_type: str = DEFAULT_CONTENT_TYPE,
 ) -> Response:
-    """Step 2: browser-style POST straight to the presigned object-store URL.
-
-    The filename travels percent-encoded in `x-amz-meta-filename` (ADR 0022);
-    confirm reads it back from the object's HEAD metadata.
-    """
     fields = dict(upload["fields"])
     fields["x-amz-meta-filename"] = quote(filename, safe="")
     async with httpx.AsyncClient(timeout=30) as storage:
@@ -83,7 +65,6 @@ async def confirm_document(
     category: str = DEFAULT_CATEGORY,
     expiry_date: str | None = None,
 ) -> Response:
-    """Step 3 over HTTP: confirm the staged object and create the row."""
     body: dict[str, Any] = {
         "upload_id": upload_id,
         "title": title,
@@ -105,7 +86,6 @@ async def upload_document(
     filename: str = DEFAULT_FILENAME,
     content_type: str = DEFAULT_CONTENT_TYPE,
 ) -> Response:
-    """The whole two-step flow: intent → object store → confirm."""
     intent = await request_upload(
         client,
         employee_id,
@@ -141,13 +121,6 @@ def put_staged_object(
     filename: str | None = DEFAULT_FILENAME,
     claimed_size: int | None = None,
 ) -> str:
-    """Write a staging object directly (for confirm re-check failure cases).
-
-    The presigned policy would normally refuse these shapes; a direct PUT
-    simulates a store that accepted an inconsistent object, which is exactly
-    what confirm's belt-and-braces re-check exists for. Returns the key so a
-    caller can assert it was not moved.
-    """
     settings = get_settings()
     key = staging_key(tenant_id, upload_id)
     metadata: dict[str, str] = {}
@@ -178,7 +151,6 @@ async def seed_employee(
     manager_id: UUID | None = None,
     status: EmployeeStatus = EmployeeStatus.ACTIVE,
 ) -> None:
-    """Seed one employee row directly through the repository (no HTTP)."""
     await PostgresEmployeeRepository(session).add(
         tenant_id,
         employee_id,

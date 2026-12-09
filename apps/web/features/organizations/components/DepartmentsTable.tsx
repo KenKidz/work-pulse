@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Departments settings table — loading/empty/error states, debounced search,
- * pagination, `include_archived` toggle, and role-gated Edit / Archive /
- * Restore actions. Client leaf.
- */
-
 import {
   Archive,
   ArchiveRestore,
@@ -66,7 +60,6 @@ export function DepartmentsTable() {
     page,
     page_size: PAGE_SIZE,
   });
-  // Resolve parent names even when the parent is archived or on another page.
   const lookupQuery = useDepartments({ include_archived: true, page_size: 100 });
   const archiveDepartment = useDepartmentArchive();
   const restoreDepartment = useDepartmentRestore();
@@ -74,8 +67,7 @@ export function DepartmentsTable() {
   const listResponse = departmentsQuery.data;
   const departments: Department[] =
     listResponse && listResponse.status === 200 ? listResponse.data.items : [];
-  const pageInfo =
-    listResponse && listResponse.status === 200 ? listResponse.data.page : null;
+  const pageInfo = listResponse && listResponse.status === 200 ? listResponse.data.page : null;
 
   const lookupItems: Department[] =
     lookupQuery.data && lookupQuery.data.status === 200 ? lookupQuery.data.data.items : [];
@@ -186,7 +178,9 @@ export function DepartmentsTable() {
             >
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-3">{t("organizations.departments.columns.name")}</TableHead>
+                  <TableHead className="pl-3">
+                    {t("organizations.departments.columns.name")}
+                  </TableHead>
                   <TableHead>{t("organizations.departments.columns.parent")}</TableHead>
                   <TableHead>{t("organizations.departments.columns.status")}</TableHead>
                   {canManage ? (

@@ -1,18 +1,3 @@
-"""HTTP integration tests for effective-dated salary records (T5).
-
-Salary history is append-only and one currency per tenant (PO Decision 4):
-the tenant config's currency is stamped at creation. Covered here:
-
-- create → `201` with the config currency, list newest-first and filterable by
-  employee, partial pagination envelope;
-- `409 salary_effective_date_taken`, `422` for sub-cent amounts, `404` for an
-  employee outside the tenant;
-- role matrix: HR reads but cannot create; employee/manager cannot read;
-- tenant isolation: tenant B sees none of tenant A's records and cannot append
-  to a tenant-A employee;
-- audit: salary amounts never appear in `changes` (PII), only "changed".
-"""
-
 from datetime import date
 from uuid import UUID, uuid4
 
@@ -136,7 +121,6 @@ async def test_salary_create_list_and_currency_from_config(
     assert [row["id"] for row in by_employee.json()["items"]] == [salary["id"]]
     assert by_employee.json()["page"]["total_items"] == 1
 
-    # Pagination clamps out-of-range values rather than erroring.
     assert all_rows.status_code == 200
     assert all_rows.json()["page"]["page"] == 1
     assert all_rows.json()["page"]["page_size"] == 100

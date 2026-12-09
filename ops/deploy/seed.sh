@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-#
-# Seed the in-cluster PostgreSQL with the tracked demo identities (deployment
-# T6). Runs after the migration Job and before the smoke, mirroring
-# `make db-seed`: the smoke logs in as the seeded worker, so the kind stack
-# needs the same identities as the dev database.
-#
-# Seed identities are tracked product demo data, not infrastructure secrets
-# (`.ai/security.md`); they are never applied to a real tenant.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

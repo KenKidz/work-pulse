@@ -1,7 +1,3 @@
-/**
- * Locale resolution and production English fallback helpers.
- */
-
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_LOCALE, resolveLocale } from "@/i18n/config";

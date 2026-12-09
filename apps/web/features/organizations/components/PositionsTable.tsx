@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Positions settings table — loading/empty/error states, debounced search,
- * pagination, `include_archived` toggle, and role-gated Edit / Archive /
- * Restore actions. Client leaf.
- */
-
 import {
   Archive,
   ArchiveRestore,
@@ -68,8 +62,7 @@ export function PositionsTable() {
   const listResponse = positionsQuery.data;
   const positions: Position[] =
     listResponse && listResponse.status === 200 ? listResponse.data.items : [];
-  const pageInfo =
-    listResponse && listResponse.status === 200 ? listResponse.data.page : null;
+  const pageInfo = listResponse && listResponse.status === 200 ? listResponse.data.page : null;
 
   function openCreate() {
     setEditing(null);
@@ -165,7 +158,9 @@ export function PositionsTable() {
             >
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-3">{t("organizations.positions.columns.title")}</TableHead>
+                  <TableHead className="pl-3">
+                    {t("organizations.positions.columns.title")}
+                  </TableHead>
                   <TableHead>{t("organizations.positions.columns.description")}</TableHead>
                   <TableHead>{t("organizations.positions.columns.status")}</TableHead>
                   {canManage ? (

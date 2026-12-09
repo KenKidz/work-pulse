@@ -1,14 +1,3 @@
-"""T4 unit tests — the CDC sink loop against in-memory stubs (no I/O).
-
-The real `CdcSinkConsumer` runs with a scripted source and a fake projection
-writer (`.ai/testing.md`): changes are written then committed in order; a
-fresh group fences `ready = 0` before its first fetch and flips on snapshot
-evidence; a restart with committed offsets never re-fences a served
-projection; delete/truncate ops are dropped and counted; malformed rows are
-committed skips; a store failure retries head-of-line; and an unknown leave
-type retries a bounded number of times before the counted `unknown` fallback.
-"""
-
 from __future__ import annotations
 
 import json
@@ -50,9 +39,6 @@ COMMIT_TS = datetime(2026, 10, 29, 12, 0, tzinfo=UTC)
 COMMIT_MS = int(COMMIT_TS.timestamp() * 1000)
 FENCE_TS = COMMIT_TS - timedelta(minutes=5)
 LATER_TS = COMMIT_TS + timedelta(minutes=5)
-
-
-# --- wire fixtures ------------------------------------------------------------
 
 
 def _epoch_days(value: date) -> int:
@@ -149,17 +135,12 @@ def _leave_type_after() -> dict[str, Any]:
     return {"id": str(LEAVE_TYPE), "tenant_id": str(TENANT), "code": "annual"}
 
 
-# --- stubs --------------------------------------------------------------------
-
-
 class StubMessage:
     def __init__(self, value: bytes | None) -> None:
         self.value = value
 
 
 class StubSource:
-    """Scripted source: `getmany` hands out one queued batch per call."""
-
     def __init__(
         self,
         batches: Sequence[Sequence[bytes]] = (),
@@ -191,8 +172,6 @@ class StubSource:
 
 
 class FakeWriter:
-    """In-memory CDC writer: records readiness writes, rows and failures."""
-
     def __init__(
         self,
         *,
@@ -300,9 +279,6 @@ def _record_pauses(
 async def _run(consumer: CdcSinkConsumer, source: StubSource) -> None:
     source.on_drained = consumer.stop
     await consumer.run()
-
-
-# --- the loop ------------------------------------------------------------------
 
 
 async def test_changes_are_written_then_committed_in_order() -> None:
@@ -496,8 +472,6 @@ async def test_stale_evidence_does_not_flip_but_later_evidence_does() -> None:
             ],
         ]
     )
-    # The fence is newer than the first batch's evidence (history replayed from
-    # before the rebuild) but older than the second batch's.
     writer = FakeWriter(ready_state=(0, LATER_TS))
     consumer = _consumer(source, writer, fresh_group=False)
 

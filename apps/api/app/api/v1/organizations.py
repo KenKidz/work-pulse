@@ -1,10 +1,3 @@
-"""Organizations routes: departments, positions, locations (18 routes).
-
-Thin by rule: identity → policy → service; `now` is taken at this edge only.
-operationIds are pinned in `.ai/features/organizations.md` and drive the
-orval-generated web hooks.
-"""
-
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -43,11 +36,7 @@ router = APIRouter()
 
 
 def _now() -> datetime:
-    """The single place wall-clock time is read (time is a parameter below)."""
     return datetime.now(UTC)
-
-
-# --- Departments -------------------------------------------------------------
 
 
 @router.get(
@@ -141,9 +130,6 @@ async def restore_department(
     return await service.restore(identity, id, _now())
 
 
-# --- Positions ---------------------------------------------------------------
-
-
 @router.get("/positions", response_model=PositionListPage, operation_id="listPositions")
 async def list_positions(
     identity: IdentityDep,
@@ -220,9 +206,6 @@ async def restore_position(
 ) -> Position:
     ensure_can_manage(identity)
     return await service.restore(identity, id, _now())
-
-
-# --- Locations ---------------------------------------------------------------
 
 
 @router.get("/locations", response_model=LocationListPage, operation_id="listLocations")

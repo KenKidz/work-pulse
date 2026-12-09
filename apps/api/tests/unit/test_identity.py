@@ -1,12 +1,3 @@
-"""Unit tests for the session-resolved request identity (ADR 0004's swap).
-
-`get_identity` turns the authenticated user into the `Identity` routers and
-domains consume; `AuthService.me` owns session resolution itself (its rules are
-covered in `tests/unit/identity/`). Here we pin the dependency-level mapping
-and that every unusable session fails closed with `401 unauthenticated` before
-any `Identity` is built.
-"""
-
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -31,8 +22,6 @@ USER = UUID("00000000-0000-4000-8000-000000000011")
 EMPLOYEE = UUID("00000000-0000-4000-8000-000000000021")
 TOKEN = "session-token-value"
 NOW = datetime(2026, 9, 30, 12, 0, tzinfo=UTC)
-# Session TTLs relative to the real wall clock `get_current_user` reads: far
-# enough each way that the assertions never depend on the machine's date.
 EXPIRED_AT = datetime(2020, 1, 1, tzinfo=UTC)
 VALID_UNTIL = datetime(2099, 1, 1, tzinfo=UTC)
 

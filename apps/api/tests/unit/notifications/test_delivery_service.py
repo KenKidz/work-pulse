@@ -1,13 +1,3 @@
-"""Unit tests for `NotificationService` — delivery bookkeeping (T2).
-
-Pure: in-memory repository, recording senders, recording sleeper. No database,
-broker or provider is touched, and no test waits on the wall clock
-(`.ai/testing.md`). The fake repository enforces the same dedupe keys as the
-Postgres adapter, so these tests pin the semantics the worker relies on:
-dedupe, terminal-only re-attempts, bounded retries, unconfigured skips, PII-free
-`last_error`, and store-error propagation (the commit gate).
-"""
-
 from dataclasses import fields
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
@@ -124,8 +114,6 @@ def _delivery(
 
 
 class _CommitObservingEmailSender(RecordingEmailSender):
-    """Asserts the intent and pending rows were committed before the send."""
-
     def __init__(self, committer: RecordingCommitter) -> None:
         super().__init__()
         self._committer = committer
@@ -146,8 +134,6 @@ class _CommitObservingEmailSender(RecordingEmailSender):
 
 
 class _CommitObservingSlackSender(RecordingSlackSender):
-    """Asserts email's terminal state was committed before Slack runs."""
-
     def __init__(self, committer: RecordingCommitter) -> None:
         super().__init__()
         self._committer = committer
@@ -155,9 +141,6 @@ class _CommitObservingSlackSender(RecordingSlackSender):
     async def send(self, *, recipient: Recipient, message: RenderedMessage) -> None:
         assert self._committer.calls == 2
         await super().send(recipient=recipient, message=message)
-
-
-# --- happy path + dedupe -----------------------------------------------------
 
 
 async def test_intent_and_each_terminal_state_are_committed_before_next_step() -> None:
@@ -176,7 +159,6 @@ async def test_intent_and_each_terminal_state_are_committed_before_next_step() -
     summary = await service.handle(notification_intent(), RECIPIENT, MESSAGE, NOW)
 
     assert summary.terminal is True
-    # pending rows, then email, then Slack terminal transitions
     assert committer.calls == 3
 
 
@@ -212,7 +194,6 @@ async def test_handle_stores_the_notification_and_sends_both_channels() -> None:
     slack_row = _delivery(repo, summary.notification_id, DeliveryChannel.SLACK)
     assert email_row.sent_at == NOW
     assert slack_row.sent_at == NOW
-    # The email idempotency key is the delivery row id (ADR 0015 decision 7).
     assert email.sent[0][2] == email_row.id
     assert slack.sent[0][1] == MESSAGE
 
@@ -240,7 +221,6 @@ async def test_duplicate_handle_is_a_dedupe_no_op() -> None:
 
 
 async def test_redelivery_attempts_only_pending_deliveries() -> None:
-    """A `sent` delivery is never re-sent; a crash-left `pending` one is."""
     repo = FakeNotificationRepository()
     email = RecordingEmailSender()
     slack = RecordingSlackSender()
@@ -298,15 +278,10 @@ async def test_redelivery_attempts_only_pending_deliveries() -> None:
     assert len(slack.calls) == 1
     assert _outcome(summary, DeliveryChannel.EMAIL).status is DeliveryStatus.SENT
     assert _outcome(summary, DeliveryChannel.SLACK).status is DeliveryStatus.SENT
-    # The stored message of record is never overwritten by a redelivery.
     assert repo.notifications[(TENANT, notification.id)].subject == "Stored subject"
-    # The re-attempt sends the stored content, not the fresh argument.
     assert slack.sent[0][1] == RenderedMessage(
         subject="Stored subject", body="Stored body"
     )
-
-
-# --- retries + failure -------------------------------------------------------
 
 
 async def test_transient_error_is_retried_with_doubling_backoff() -> None:
@@ -368,9 +343,6 @@ async def test_last_error_is_capped_at_300_characters() -> None:
     assert last_error.endswith("…")
 
 
-# --- configuration + PII -----------------------------------------------------
-
-
 @pytest.mark.parametrize("channel", [DeliveryChannel.EMAIL, DeliveryChannel.SLACK])
 async def test_unconfigured_channel_is_skipped_without_retry(
     channel: DeliveryChannel,
@@ -389,12 +361,12 @@ async def test_unconfigured_channel_is_skipped_without_retry(
 
     skipped = _outcome(summary, channel)
     assert skipped.status is DeliveryStatus.SKIPPED
-    assert skipped.attempts == 0  # no provider call was attempted
+    assert skipped.attempts == 0
     assert skipped.last_error == SKIP_NOT_CONFIGURED
     assert sleeper.delays == []
 
     calls = email.calls if channel is DeliveryChannel.EMAIL else slack.calls
-    assert len(calls) == 1  # never retried: retrying cannot create config
+    assert len(calls) == 1
 
     other = (
         DeliveryChannel.SLACK
@@ -430,7 +402,6 @@ async def test_hostile_provider_error_never_leaks_message_or_recipient() -> None
 
 
 def test_content_bag_exposes_only_trigger_table_fields() -> None:
-    """The closed allowlist: no `reason`, `decision_note` or free text."""
     names = {field.name for field in fields(NotificationContent)}
 
     assert names == {
@@ -447,11 +418,7 @@ def test_content_bag_exposes_only_trigger_table_fields() -> None:
     assert "decision_note" not in names
 
 
-# --- store errors ------------------------------------------------------------
-
-
 async def test_store_error_propagates_and_leaves_the_delivery_pending() -> None:
-    """The consumer must not commit: the provider accepted but the mark failed."""
     repo = FakeNotificationRepository()
     repo.status_error = RuntimeError("store down")
     email = RecordingEmailSender()

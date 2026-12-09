@@ -1,12 +1,3 @@
-/**
- * User-management data hooks — thin wrappers over the generated client hooks.
- *
- * Mutations invalidate the users list and the current user (a mutation can
- * always target the signed-in account) and toast the outcome. `ApiError.code`
- * maps back to form field errors so the server stays the authority
- * (`.ai/conventions.md`).
- */
-
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useActivateUser,
@@ -15,7 +6,7 @@ import {
   useListUsers,
   useResetUserPassword,
   useUpdateUser,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/users";
 import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -51,7 +42,6 @@ type UserErrorTranslator = (
     | "generic",
 ) => string;
 
-/** Map a stable API error code to the field it belongs to (AC12). */
 export function userFieldErrors(error: unknown, t: UserErrorTranslator): UserFieldErrors {
   const shared = sharedApiErrorMessage(error, t as unknown as SharedApiErrorTranslator);
   if (shared !== null) return { root: shared };
@@ -132,8 +122,6 @@ export function useUserDeactivate() {
 
 export function useUserResetPassword() {
   const t = useTranslations("users.toasts");
-  // A reset changes no `User` field — it revokes the target's sessions and
-  // rehashes, so only a toast is needed (no invalidation).
   return useResetUserPassword({
     mutation: {
       onSuccess: async () => {

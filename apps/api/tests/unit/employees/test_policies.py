@@ -1,5 +1,3 @@
-"""Unit tests for the Employees role matrix (`.ai/security.md`)."""
-
 import pytest
 
 from app.domains.employees.policies import (

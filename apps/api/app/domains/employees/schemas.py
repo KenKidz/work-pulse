@@ -1,21 +1,3 @@
-"""Wire contracts for the Employees domain.
-
-Read schemas are titled exactly `Employee`, `EmployeeSummary`, `EmployeeDetail`,
-`Employment` (pinned — they drive the generated TypeScript types).
-
-Semantics worth naming here (pinned in `.ai/features/employees.md`):
-
-- Dates (`hired_at`, `effective_from`, `effective_to`, `effective_date`,
-  `terminated_at`) are calendar dates; `created_at`/`updated_at` are date-times.
-- `EmployeeDetail.current_employment` is `null` once every period is closed
-  (terminated employees still read `200`); `employments` is newest first.
-- `UpdateEmployee`: absent = unchanged; `phone` may be explicitly `null`;
-  explicit `null` for name/email is a validation error.
-- `TransferRequest`: absent `position_id`/`location_id`/`manager_id` inherit the
-  current values; explicit `null` for position/location is rejected (an employee
-  always has both), explicit `null` for `manager_id` clears the manager.
-"""
-
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Self
@@ -59,7 +41,7 @@ class EmploymentType(StrEnum):
 
 class EmployeeStatus(StrEnum):
     ACTIVE = "active"
-    ON_LEAVE = "on_leave"  # reserved for Attendance — no endpoint sets it here
+    ON_LEAVE = "on_leave"
     TERMINATED = "terminated"
 
 
@@ -74,7 +56,7 @@ class Employment(BaseModel):
     location_id: UUID
     employment_type: EmploymentType
     effective_from: date
-    effective_to: date | None = None  # null = open period
+    effective_to: date | None = None
     created_at: datetime
 
 
@@ -101,8 +83,6 @@ class Employee(BaseModel):
 
 
 class EmployeeSummary(BaseModel):
-    """List rows — Employee minus tenant_id, phone, created_at, updated_at."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID

@@ -1,9 +1,3 @@
-/**
- * MyRequestsTable — row rendering (status/type/reason/decision note), the
- * withdraw action, and the `409 leave_not_pending` failure as a visible alert.
- * The generated api-client is mocked; hooks and components are the real thing.
- */
-
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +6,7 @@ import {
   useListLeaveRequests,
   useListLeaveTypes,
   useWithdrawLeaveRequest,
-} from "@workpulse/api-client";
+} from "@workpulse/api-client/leave";
 import { toast } from "sonner";
 
 import { MyRequestsTable } from "@/features/leave/components/MyRequestsTable";
@@ -50,15 +44,18 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/employees", () => ({
+  useGetCurrentEmployee: vi.fn(),
+  useListEmployees: vi.fn(),
+}));
+
+vi.mock("@workpulse/api-client/leave", () => ({
   getListLeaveRequestsQueryKey: () => ["/api/v1/leave/requests"],
   getListLeaveBalancesQueryKey: () => ["/api/v1/leave/balances"],
   getListLeaveTypesQueryKey: () => ["/api/v1/leave/types"],
   useListLeaveRequests: vi.fn(),
   useListLeaveBalances: vi.fn(),
   useListLeaveTypes: vi.fn(),
-  useGetCurrentEmployee: vi.fn(),
-  useListEmployees: vi.fn(),
   useCreateLeaveRequest: vi.fn(),
   useApproveLeaveRequest: vi.fn(),
   useRejectLeaveRequest: vi.fn(),

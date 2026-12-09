@@ -1,18 +1,12 @@
-/**
- * The shared employee directory walks every API page once and caches the
- * result. This suite pins the paging and the disabled path against the
- * generated `listEmployees` function.
- */
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { listEmployees } from "@workpulse/api-client";
+import { listEmployees } from "@workpulse/api-client/employees";
 
 import { useEmployeeDirectory } from "@/features/employees/hooks/use-employee-directory";
 
-vi.mock("@workpulse/api-client", () => ({
+vi.mock("@workpulse/api-client/employees", () => ({
   listEmployees: vi.fn(),
 }));
 

@@ -1,12 +1,3 @@
-"""In-memory fakes for the Employees domain unit tests.
-
-No I/O anywhere (testing.md rule 4 — these tests pass with postgres-test
-stopped). Fakes honor tenant scope, the pinned filters, deterministic
-timestamps, and record every audit entry. Uniqueness mirrors the DB backstop:
-a duplicate email/code raises the same domain error the Postgres adapter maps
-from `IntegrityError`.
-"""
-
 import re
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
@@ -114,7 +105,7 @@ class FakeEmployeeRepo:
         status: EmployeeStatus,
         hired_at: date,
     ) -> Employee:
-        if await self.email_taken(tenant_id, email):  # DB unique-constraint backstop
+        if await self.email_taken(tenant_id, email):
             raise EmployeeEmailTakenError()
         if await self.code_taken(tenant_id, employee_code):
             raise EmployeeCodeTakenError()
@@ -229,7 +220,6 @@ class FakeEmploymentRepo:
             and period.effective_to is None
             for period in self.periods
         ):
-            # Partial unique index backstop: at most one open period.
             raise AssertionError(
                 "unique violation: employee already has an open period"
             )
@@ -254,7 +244,7 @@ class FakeEmploymentRepo:
         for index, period in enumerate(self.periods):
             if period.tenant_id == tenant_id and period.id == employment_id:
                 if period.effective_to is not None:
-                    return None  # already closed — never rewrite
+                    return None
                 closed = period.model_copy(update={"effective_to": effective_to})
                 self.periods[index] = closed
                 return closed

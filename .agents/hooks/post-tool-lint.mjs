@@ -3,7 +3,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   checkI18nCatalogParity,
+  checkRedundantComments,
   extractFilePath,
+  isCommentCheckedPath,
   readStdinJson,
   resolveRepoRoot,
   runRuffCheck,
@@ -12,11 +14,6 @@ import {
   writeJson,
 } from './lib.mjs';
 
-/**
- * Evaluate a `PostToolUse` payload and return `{}` or `{ overwriteResult }`.
- * @param {Record<string, any>} payload
- * @returns {{ overwriteResult?: string }}
- */
 export function evaluatePostToolUse(payload) {
   if (payload?.error) return {};
 
@@ -28,7 +25,6 @@ export function evaluatePostToolUse(payload) {
   const absPath = path.join(repoRoot, relPath);
   if (!fs.existsSync(absPath)) return {};
 
-  // 1. i18n catalog parity + JSON syntax
   const i18nMatch = /^apps\/web\/messages\/(?:en|vi)\/([^/]+\.json)$/.exec(
     relPath,
   );
@@ -42,30 +38,6 @@ export function evaluatePostToolUse(payload) {
     return {};
   }
 
-  // 2. Web JS/TS ESLint
-  if (/^apps\/web\/.*\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(relPath)) {
-    const relToWeb = path.relative(path.join(repoRoot, 'apps', 'web'), absPath);
-    const eslint = runWebEslint(relToWeb, repoRoot, 15000);
-    if (eslint.failed) {
-      return {
-        overwriteResult: `Edit saved to ${relPath}, but ESLint failed:\n\n${eslint.output}\n\nFix these lint issues before proceeding.`,
-      };
-    }
-    return {};
-  }
-
-  // 3. Python Ruff lint
-  if (/^(?:apps\/api|workers)\/.*\.py$/.test(relPath)) {
-    const ruff = runRuffCheck([relPath], repoRoot, 10000);
-    if (ruff.failed) {
-      return {
-        overwriteResult: `Edit saved to ${relPath}, but Ruff failed:\n\n${ruff.output}\n\nFix these lint issues before proceeding.`,
-      };
-    }
-    return {};
-  }
-
-  // 4. JSON syntax check for contracts and .agents config
   if (/^(?:contracts\/.*|\.agents\/.*)\.json$/.test(relPath)) {
     try {
       JSON.parse(fs.readFileSync(absPath, 'utf8'));
@@ -75,6 +47,37 @@ export function evaluatePostToolUse(payload) {
       };
     }
     return {};
+  }
+
+  const issues = [];
+
+  if (/^apps\/web\/.*\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(relPath)) {
+    const relToWeb = path.relative(path.join(repoRoot, 'apps', 'web'), absPath);
+    const eslint = runWebEslint(relToWeb, repoRoot, 15000);
+    if (eslint.failed) {
+      issues.push(`ESLint failed:\n\n${eslint.output}`);
+    }
+  } else if (/^(?:apps\/api|workers)\/.*\.py$/.test(relPath)) {
+    const ruff = runRuffCheck([relPath], repoRoot, 10000);
+    if (ruff.failed) {
+      issues.push(`Ruff failed:\n\n${ruff.output}`);
+    }
+  }
+
+  if (isCommentCheckedPath(relPath)) {
+    const content = fs.readFileSync(absPath, 'utf8');
+    const commentCheck = checkRedundantComments(relPath, content);
+    if (!commentCheck.ok) {
+      issues.push(
+        `Redundant comments detected (.ai/ docs are the single source of truth — remove docstrings/JSDoc, multi-line comment blocks, section dividers, and ADR/spec references):\n${commentCheck.violations.map((v) => `- ${v}`).join('\n')}`,
+      );
+    }
+  }
+
+  if (issues.length > 0) {
+    return {
+      overwriteResult: `Edit saved to ${relPath}, but checks failed:\n\n${issues.join('\n\n')}\n\nFix these issues before proceeding.`,
+    };
   }
 
   return {};

@@ -1,13 +1,3 @@
-"""HTTP integration tests for the notification inbox (T4, ADR 0016).
-
-Every route from the pinned contract is exercised over the real repository and
-Postgres: own-only listing (two users, one tenant), unread counts, idempotent
-mark-read, read-all's "at call time" semantics, `404 notification_not_found` for
-foreign and cross-tenant ids, `401` without a session, `422` for non-integer
-pagination, and a link-less identity's empty inbox. The rule-7 proof asserts
-that read-state mutations write no audit row and no outbox event.
-"""
-
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -56,7 +46,6 @@ async def _seed(
     created_at: datetime = NOW,
     read_at: datetime | None = None,
 ) -> UUID:
-    """Insert one projection row directly — the worker is not in this hop."""
     repo = PostgresNotificationRepository(session)
     notification, created = await repo.get_or_create(
         NewNotification(
@@ -80,13 +69,11 @@ async def _seed(
 
 
 async def _stored_read_at(session: AsyncSession, notification_id: UUID) -> Any:
-    """Read `read_at` through a column query (no ORM identity-map staleness)."""
     stmt = select(NotificationRow.read_at).where(NotificationRow.id == notification_id)
     return (await session.execute(stmt)).scalar_one()
 
 
 async def _stored_projection(session: AsyncSession, notification_id: UUID) -> tuple:
-    """The projection fields the HTTP path must never rewrite (rule 3)."""
     stmt = select(
         NotificationRow.tenant_id,
         NotificationRow.event_id,
@@ -114,7 +101,6 @@ async def _counts(session: AsyncSession) -> tuple[int, int]:
 async def test_list_is_own_only_newest_first_and_paginated(
     client_factory: ClientFactory, session: AsyncSession
 ) -> None:
-    """AC: each user gets only their own rows, newest first, with stored content."""
     oldest = await _seed(session, event_id="evt_inbox_0001")
     middle = await _seed(
         session, event_id="evt_inbox_0002", created_at=NOW + timedelta(minutes=1)
@@ -125,8 +111,6 @@ async def test_list_is_own_only_newest_first_and_paginated(
         subject="Attendance late: Ada Lovelace",
         created_at=NOW + timedelta(minutes=2),
     )
-    # Another person in the same tenant and the same person in another tenant
-    # must never appear in this inbox.
     other_person = await _seed(
         session,
         event_id="evt_inbox_0004",
@@ -177,7 +161,6 @@ async def test_list_is_own_only_newest_first_and_paginated(
 
     async with client_factory(identity(tenant=TENANT_B, employee_id=ACTOR)) as tenant_b:
         foreign = (await tenant_b.get("/api/v1/notifications")).json()
-        # Only tenant B's own row — none of tenant A's three.
         assert [item["id"] for item in foreign["items"]] == [str(tenant_b_row)]
         assert foreign["page"]["total_items"] == 1
 
@@ -185,7 +168,6 @@ async def test_list_is_own_only_newest_first_and_paginated(
 async def test_mark_read_is_idempotent_and_drops_the_count_exactly_once(
     client_factory: ClientFactory, session: AsyncSession
 ) -> None:
-    """AC: first mark sets `read_at`; the second keeps the original timestamp."""
     notification = await _seed(session, event_id="evt_inbox_0001")
     await _seed(session, event_id="evt_inbox_0002")
 
@@ -227,7 +209,6 @@ async def test_mark_read_is_idempotent_and_drops_the_count_exactly_once(
 async def test_mark_all_read_marks_only_the_rows_unread_at_call_time(
     client_factory: ClientFactory, session: AsyncSession
 ) -> None:
-    """AC: k unread → 0; earlier timestamps stay; a later row stays unread."""
     already_read_at = NOW - timedelta(days=1)
     already_read = await _seed(
         session,
@@ -261,7 +242,6 @@ async def test_mark_all_read_marks_only_the_rows_unread_at_call_time(
             "unread_count": 0
         }
 
-        # A row created after the statement was not covered by it.
         late = await _seed(
             session, event_id="evt_inbox_0004", created_at=NOW + timedelta(minutes=1)
         )
@@ -275,7 +255,6 @@ async def test_mark_all_read_marks_only_the_rows_unread_at_call_time(
         )
         assert late_item["read_at"] is None
 
-        # Second read-all is the idempotent no-op that clears the new row.
         again = await client.post("/api/v1/notifications/read-all")
         assert again.status_code == 204
         assert (await client.get("/api/v1/notifications/unread-count")).json() == {
@@ -286,7 +265,6 @@ async def test_mark_all_read_marks_only_the_rows_unread_at_call_time(
 async def test_foreign_and_cross_tenant_ids_are_one_404_and_change_nothing(
     client_factory: ClientFactory, session: AsyncSession
 ) -> None:
-    """AC: another user's and another tenant's ids are `404`; rows stay unread."""
     own = await _seed(session, event_id="evt_inbox_0001")
     other_person = await _seed(
         session,
@@ -300,7 +278,6 @@ async def test_foreign_and_cross_tenant_ids_are_one_404_and_change_nothing(
         _assert_error(foreign_user, 404, "notification_not_found")
         assert await _stored_read_at(session, other_person) is None
 
-        # Read-all is recipient-scoped: it must not touch the other person.
         assert (await client.post("/api/v1/notifications/read-all")).status_code == 204
         assert await _stored_read_at(session, own) is not None
         assert await _stored_read_at(session, other_person) is None
@@ -313,13 +290,11 @@ async def test_foreign_and_cross_tenant_ids_are_one_404_and_change_nothing(
             await tenant_b.post("/api/v1/notifications/read-all")
         ).status_code == 204
 
-    # Tenant B's read-all was a no-op and A's own row kept its read timestamp.
     assert await _stored_read_at(session, own) is not None
     assert await _stored_read_at(session, other_person) is None
 
 
 async def test_every_route_requires_a_session(client_factory: ClientFactory) -> None:
-    """AC: no session → `401 unauthenticated` on all four routes."""
     async with client_factory(None) as client:
         responses = [
             await client.get("/api/v1/notifications"),
@@ -334,7 +309,6 @@ async def test_every_route_requires_a_session(client_factory: ClientFactory) -> 
 async def test_pagination_contract_422_clamps_integers_and_rejects_text(
     client_factory: ClientFactory,
 ) -> None:
-    """AC: non-integer pagination is `422 validation_error`; integers clamp."""
     async with client_factory() as client:
         for query in ("page=x", "page_size=x"):
             response = await client.get(f"/api/v1/notifications?{query}")
@@ -355,7 +329,6 @@ async def test_pagination_contract_422_clamps_integers_and_rejects_text(
 async def test_link_less_identity_has_an_empty_inbox(
     client_factory: ClientFactory, session: AsyncSession
 ) -> None:
-    """AC: an account without `employee_id` gets empty shapes and no writes."""
     notification = await _seed(session, event_id="evt_inbox_0001")
 
     async with client_factory(identity(employee_id=None)) as client:
@@ -375,7 +348,6 @@ async def test_link_less_identity_has_an_empty_inbox(
         }
         assert (await client.post("/api/v1/notifications/read-all")).status_code == 204
 
-        # Fail closed: an existing row is not addressable without a link.
         marked = await client.post(f"/api/v1/notifications/{notification}/read")
         _assert_error(marked, 404, "notification_not_found")
         assert await _stored_read_at(session, notification) is None
@@ -384,7 +356,6 @@ async def test_link_less_identity_has_an_empty_inbox(
 async def test_read_state_mutations_write_no_audit_entry_and_no_event(
     client_factory: ClientFactory, session: AsyncSession
 ) -> None:
-    """Rule 3/7: only `read_at` changes; no audit row and no outbox event."""
     notification = await _seed(session, event_id="evt_inbox_0001")
     await _seed(session, event_id="evt_inbox_0002")
     projection_before = await _stored_projection(session, notification)

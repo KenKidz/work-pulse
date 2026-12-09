@@ -8,11 +8,6 @@ import type { Role } from "@workpulse/api-client/index.schemas";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { NAV_ITEMS } from "@/components/destinations";
 
-/**
- * Finance lives in the payroll workspace; every other approver gets the
- * workforce surfaces first. The list is filtered by the same role gates as the
- * sidebar, so a link never appears for a role that cannot open it.
- */
 const DEFAULT_QUICK_ACTIONS = [
   "/employees",
   "/attendance",

@@ -1,5 +1,3 @@
-"""Unit tests for the Leave role matrix (`.ai/security.md`, T4)."""
-
 import pytest
 
 from app.domains.leave.policies import ensure_can_decide

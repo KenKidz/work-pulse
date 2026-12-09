@@ -1,5 +1,3 @@
-"""Unit tests for PositionService and LocationService."""
-
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -68,9 +66,6 @@ def locations(
     location_repo: FakeLocationRepo, location_audit: RecordingAuditWriter
 ) -> LocationService:
     return LocationService(repo=location_repo, audit=location_audit)
-
-
-# --- Positions ---------------------------------------------------------------
 
 
 async def test_position_lifecycle_audits_each_transition(
@@ -158,9 +153,6 @@ async def test_position_archive_noop_writes_no_audit(
     await positions.restore(IDENTITY, created.id, NOW)
 
     assert [entry.action for entry in position_audit.entries] == ["position.restored"]
-
-
-# --- Locations ---------------------------------------------------------------
 
 
 async def test_location_lifecycle_and_timezone(locations: LocationService) -> None:
