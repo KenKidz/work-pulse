@@ -298,6 +298,23 @@ describe("DocumentsPanel", () => {
     await waitFor(() => expect(downloadBtn).toBeEnabled());
   });
 
+  it("shows the shared reliability copy when the list fails with 503 dependency_unavailable", async () => {
+    wireQuery(useListDocuments, {
+      data: undefined,
+      isPending: false,
+      isError: true,
+      error: apiError(503, "dependency_unavailable", "Service unavailable"),
+      refetch: vi.fn(),
+    });
+    renderWithClient(<DocumentsPanel employeeId={EMPLOYEE_ID} />);
+
+    expect(
+      await screen.findByText(
+        "That service is temporarily unavailable. Please try again shortly.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("maps unknown document API errors to generic translated copy", async () => {
     const { documentsErrorMessage } = await import("@/features/documents/labels");
     const msg = documentsErrorMessage(

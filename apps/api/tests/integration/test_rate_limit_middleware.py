@@ -167,7 +167,11 @@ async def test_auth_tier_throttles_the_31st_login_from_one_ip(
     _assert_rate_limited(throttled)
     _assert_rate_limited(password)
     assert (
-        'workpulse_http_requests_total{method="POST",route="UNMATCHED",'
+        'workpulse_http_requests_total{method="POST",route="/api/v1/auth/login",'
+        'status_code="429"}'
+    ) in metrics.text
+    assert (
+        'workpulse_http_requests_total{method="PUT",route="/api/v1/auth/password",'
         'status_code="429"}'
     ) in metrics.text
 

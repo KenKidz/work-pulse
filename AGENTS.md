@@ -84,7 +84,7 @@ packages/api-client/  orval-generated typed client (`make gen-api`)
 contracts/            versioned event schemas + generated OpenAPI
 database/             postgres/ (seeds, scripts) · clickhouse/ (projection DDL)
 ops/observability/    Prometheus config · Grafana provisioning + dashboards
-ops/deploy/           Docker/k8s deployment manifests, kind proof + runbook (ADR 0026)
+ops/deploy/           Docker/k8s deployment manifests, kind proof + runbook (ADR 0026) · vps/ optional single-VPS Compose+Caddy bundle
 .github/workflows/    CI: four gates on PR/main, GHCR image push on green main
 scripts/              dev orchestration (`make dev`)
 tests/e2e/            cross-surface tests

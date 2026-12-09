@@ -17,9 +17,10 @@ import {
 } from "@/components/ui/select";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuth } from "@/features/auth/components/AuthGate";
+import { useApiErrorTranslator } from "@/lib/api-errors";
 
 import { useDocumentDownload, useDocuments } from "../hooks/use-documents";
-import { isForbiddenError } from "../labels";
+import { documentsErrorMessage, isForbiddenError } from "../labels";
 import { canManageDocuments } from "../roles";
 import { DOCUMENT_CATEGORIES } from "../schema";
 import type { Document, DocumentCategory } from "../types";
@@ -78,6 +79,7 @@ export function DocumentsPanel({
   const t = useTranslations("documents");
   const categories = useTranslations("documents.categories");
   const pagination = useTranslations("documents.pagination");
+  const errors = useApiErrorTranslator("documents.errors");
   const common = useTranslations("common.actions");
   const { user } = useAuth();
   const canWrite = !readOnly && canManageDocuments(user.role);
@@ -175,7 +177,7 @@ export function DocumentsPanel({
               <Alert variant="destructive">
                 <CircleAlert aria-hidden="true" />
                 <AlertDescription>
-                  <p>{t("loadError")}</p>
+                  <p>{documentsErrorMessage(documentsQuery.error, errors, t("loadError"))}</p>
                   <Button
                     variant="outline"
                     size="sm"

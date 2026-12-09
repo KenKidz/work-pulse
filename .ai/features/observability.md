@@ -48,7 +48,7 @@ rate dashboards via `OpenTelemetry ──► Prometheus ──► Grafana`.
    with `trace_id`/`span_id` bound into `structlog` for the duration of that
    unit, and increments bounded worker counters/histograms (processed, failed,
    duration). Each worker optionally starts a loopback-only Prometheus HTTP
-   exporter on its configured port (`:9101`–`:9105` in dev; `0`/disabled by
+   exporter on its configured port (`:9101`–`:9104`, `:9106` in dev; `0`/disabled by
    default in tests).
 4. **Domain purity holds (architecture rule 3).** Domain packages under
    `apps/api/app/domains/<domain>/` never import `opentelemetry` or
@@ -145,7 +145,7 @@ rate dashboards via `OpenTelemetry ──► Prometheus ──► Grafana`.
   (`include_in_schema=False`) and carries aggregate, tenant-agnostic counters,
   gauges and histograms only — never tenant-scoped rows or PII.
 - Local Prometheus (`127.0.0.1:9090`), Grafana (`127.0.0.1:3001`), and worker
-  metric listeners (`127.0.0.1:9101`–`9105`) bind to host loopback only,
+  metric listeners (`127.0.0.1:9101`–`9104`, `9106`) bind to host loopback only,
   matching Redis, Kafka, ClickHouse and MinIO.
 
 ## API contract
@@ -401,7 +401,7 @@ cdc_sink).**
 
 **T5 — Observability stack as code.**
 - `ops/observability/prometheus/prometheus.yml`: scrape jobs for the API
-  (`:8000/metrics`) and workers (`:9101`–`:9105`), matching the ports pinned
+  (`:8000/metrics`) and workers (`:9101`–`:9104`, `:9106`), matching the ports pinned
   in T1/T4.
 - `ops/observability/grafana/provisioning/` (datasource → Prometheus
   `http://prometheus:9090`, anonymous Viewer) +
@@ -447,7 +447,7 @@ cdc_sink).**
   the existing `RequestContextMiddleware` already sits there; if span/metric
   wrapping misbehaves under it, the fallback is a pure ASGI middleware — keep
   the seam narrow so the swap is local.
-- **Test port collisions**: worker metric listeners default to `:9101`–`:9105`
+- **Test port collisions**: worker metric listeners default to `:9101`–`:9104`, `:9106`
   in dev but must be `0`/disabled under pytest (parallel runs), per the spec.
 - **Pre-existing port drift** (compose dev Postgres on `:5434` vs documented
   `:5432`) is unrelated; do not fix it in this feature — flag it in the ADR or

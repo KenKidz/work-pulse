@@ -44,6 +44,11 @@ BOUNDED_METRICS = {
     "workpulse_cdc_consumer_lag",
     "workpulse_cdc_dropped_deletes_total",
     "workpulse_cdc_sink_errors_total",
+    "workpulse_circuit_breaker_state",
+    "workpulse_circuit_breaker_rejected_total",
+    "workpulse_circuit_breaker_transitions_total",
+    "workpulse_rate_limit_throttled_total",
+    "workpulse_rate_limit_fail_open_total",
 }
 
 FORBIDDEN_LABELS = {
@@ -54,18 +59,27 @@ FORBIDDEN_LABELS = {
     "event_id",
 }
 
-REQUIRED_PANELS = {
-    "HTTP p95 latency": "workpulse_http_request_duration_seconds",
-    "HTTP error rate": "workpulse_http_requests_total",
-    "HTTP request throughput": "workpulse_http_requests_total",
-    "In-flight requests": "workpulse_http_requests_in_flight",
-    "Worker throughput": "workpulse_worker_events_total",
-    "Worker failures": "workpulse_worker_events_total",
-    "CDC connector state": "workpulse_cdc_connector_state",
-    "CDC replication slot lag": "workpulse_cdc_slot_lag_bytes",
-    "CDC consumer lag": "workpulse_cdc_consumer_lag",
-    "CDC dropped deletes": "workpulse_cdc_dropped_deletes_total",
-    "CDC sink errors": "workpulse_cdc_sink_errors_total",
+REQUIRED_PANELS: dict[str, tuple[str, ...]] = {
+    "HTTP p95 latency": ("workpulse_http_request_duration_seconds",),
+    "HTTP error rate": ("workpulse_http_requests_total",),
+    "HTTP request throughput": ("workpulse_http_requests_total",),
+    "In-flight requests": ("workpulse_http_requests_in_flight",),
+    "Worker throughput": ("workpulse_worker_events_total",),
+    "Worker failures": ("workpulse_worker_events_total",),
+    "CDC connector state": ("workpulse_cdc_connector_state",),
+    "CDC replication slot lag": ("workpulse_cdc_slot_lag_bytes",),
+    "CDC consumer lag": ("workpulse_cdc_consumer_lag",),
+    "CDC dropped deletes": ("workpulse_cdc_dropped_deletes_total",),
+    "CDC sink errors": ("workpulse_cdc_sink_errors_total",),
+    "Circuit breaker state": ("workpulse_circuit_breaker_state",),
+    "Circuit breaker rejections & transitions": (
+        "workpulse_circuit_breaker_rejected_total",
+        "workpulse_circuit_breaker_transitions_total",
+    ),
+    "Rate limit throttled & fail-open": (
+        "workpulse_rate_limit_throttled_total",
+        "workpulse_rate_limit_fail_open_total",
+    ),
 }
 
 _UUID_PATTERN = re.compile(
@@ -183,9 +197,10 @@ def test_dashboard_is_valid_and_defines_the_required_panels() -> None:
     panels = {panel["title"]: panel for panel in dashboard["panels"]}
     assert set(REQUIRED_PANELS) <= set(panels)
 
-    for title, metric in REQUIRED_PANELS.items():
+    for title, metrics in REQUIRED_PANELS.items():
         expressions = [target["expr"] for target in panels[title]["targets"]]
-        assert any(metric in expr for expr in expressions), title
+        for metric in metrics:
+            assert any(metric in expr for expr in expressions), (title, metric)
 
 
 def test_dashboard_queries_only_bounded_metrics_and_labels() -> None:

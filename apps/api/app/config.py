@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000"]
 
     database_url: str = (
-        "postgresql+asyncpg://workpulse:workpulse@localhost:5432/workpulse"
+        "postgresql+asyncpg://workpulse:workpulse@localhost:5434/workpulse"
     )
     database_test_url: str = (
         "postgresql+asyncpg://workpulse:workpulse@localhost:5433/workpulse_test"

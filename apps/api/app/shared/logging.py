@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -11,6 +12,13 @@ from starlette.responses import Response
 from app.shared.telemetry import trace_ids
 
 _CONFIGURED = False
+_REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def resolve_request_id(raw: str | None) -> str:
+    if raw and _REQUEST_ID_PATTERN.fullmatch(raw) is not None:
+        return raw
+    return str(uuid.uuid4())
 
 
 def add_trace_context(
@@ -64,7 +72,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
-        request_id = request.headers.get("X-Request-Id") or str(uuid.uuid4())
+        request_id = resolve_request_id(request.headers.get("X-Request-Id"))
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(request_id=request_id)
 

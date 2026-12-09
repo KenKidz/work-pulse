@@ -1,5 +1,5 @@
 # Non-secret cluster settings shared by every Python app process (API and the
-# five workers). The web image needs none of these.
+# five workers); the web Deployment also reads SESSION_COOKIE_SECURE from here.
 #
 # Secret values live in the out-of-band `workpulse-config` Secret (see
 # secret.example.yaml). API/worker Deployments consume both: ConfigMap first,

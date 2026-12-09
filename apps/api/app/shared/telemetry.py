@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 import threading
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -25,6 +25,7 @@ from prometheus_client import CollectorRegistry, generate_latest, start_http_ser
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
+from starlette.routing import Match, Route
 
 from app.config import Settings, get_settings
 
@@ -50,6 +51,7 @@ UNMATCHED_ROUTE = "UNMATCHED"
 METRICS_PATH = "/metrics"
 
 TRACE_ID_SCOPE_KEY = "workpulse.trace_id"
+ROUTE_TEMPLATE_SCOPE_KEY = "workpulse.route_template"
 
 HTTP_DURATION_BUCKETS = (
     0.005,
@@ -96,6 +98,47 @@ def trace_ids() -> tuple[str | None, str | None]:
     )
 
 
+def match_route_template(app: Any, scope: Mapping[str, Any]) -> str | None:
+    routes = getattr(app, "routes", None)
+    raw_path = scope.get("path")
+    if routes is None or not isinstance(raw_path, str):
+        return None
+
+    candidates = [raw_path]
+    normalized = raw_path.rstrip("/") or "/"
+    if normalized != raw_path:
+        candidates.append(normalized)
+
+    scope_type = scope.get("type", "http")
+    method = scope.get("method", "")
+    root_path = scope.get("root_path", "")
+
+    for candidate_path in candidates:
+        probe = {
+            "type": scope_type,
+            "method": method,
+            "path": candidate_path,
+            "root_path": root_path,
+        }
+        for route in routes:
+            contexts = getattr(route, "effective_route_contexts", None)
+            if callable(contexts):
+                resolved_contexts = contexts()
+                if not isinstance(resolved_contexts, Iterable):
+                    continue
+                for ctx in resolved_contexts:
+                    match, _ = ctx.matches(probe)
+                    if match is Match.FULL:
+                        path = getattr(ctx, "path", None)
+                        if isinstance(path, str) and path:
+                            return path
+            elif isinstance(route, Route):
+                match, _ = route.matches(probe)
+                if match is Match.FULL and route.path:
+                    return route.path
+    return None
+
+
 def resolve_route_template(scope: Mapping[str, Any]) -> str:
     fastapi_scope = scope.get("fastapi")
     if isinstance(fastapi_scope, Mapping):
@@ -108,6 +151,10 @@ def resolve_route_template(scope: Mapping[str, Any]) -> str:
     path = getattr(route, "path", None)
     if isinstance(path, str) and path:
         return path
+
+    matched = scope.get(ROUTE_TEMPLATE_SCOPE_KEY)
+    if isinstance(matched, str) and matched:
+        return matched
     return UNMATCHED_ROUTE
 
 

@@ -134,6 +134,23 @@ describe("MyDocuments", () => {
     expect(useListDocuments).not.toHaveBeenCalled();
   });
 
+  it("shows the shared reliability copy when the profile query fails with 503 dependency_unavailable", async () => {
+    wireQuery(useGetCurrentEmployee, {
+      data: undefined,
+      isPending: false,
+      isError: true,
+      error: apiError(503, "dependency_unavailable", "Service unavailable"),
+      refetch: vi.fn(),
+    });
+    renderWithClient(<MyDocuments />);
+
+    expect(
+      await screen.findByText(
+        "That service is temporarily unavailable. Please try again shortly.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("has the surface translated in Vietnamese", () => {
     expect(viMessages.documents.myDocuments.title).toBe("Tài liệu của tôi");
     expect(viMessages.documents.myDocuments.noEmployee).toBe(

@@ -19,6 +19,8 @@ from app.shared.errors import RateLimitedError, UnauthenticatedError, error_resp
 from app.shared.logging import get_logger
 from app.shared.telemetry import (
     METRICS_PATH,
+    ROUTE_TEMPLATE_SCOPE_KEY,
+    match_route_template,
     record_rate_limit_fail_open,
     record_rate_limit_throttled,
 )
@@ -197,6 +199,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         )
         decision = await limiter.check(tier, key)
         if not decision.allowed:
+            matched = match_route_template(request.app, request.scope)
+            if matched is not None:
+                request.scope[ROUTE_TEMPLATE_SCOPE_KEY] = matched
             return error_response(RateLimitedError(decision.retry_after_seconds))
         return await call_next(request)
 

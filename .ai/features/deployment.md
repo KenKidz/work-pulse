@@ -146,7 +146,7 @@ that runs every gate before anything is shipped.
 | Web image | `apps/web/Dockerfile` (+ `apps/web/.dockerignore`, `next.config.ts` `output: "standalone"`) |
 | Readiness route | `apps/api/app/main.py` (alongside `GET /healthz`; `/readyz` + Settings-backed probe) |
 | Kubernetes manifests | `ops/deploy/k8s/` (Deployments, Services, stateful infra, migration Job, Secret placeholder) |
-| Deploy proof + runbook | `Makefile` targets (`images`, `deploy-check`, …) · `ops/deploy/README.md` · `ops/deploy/` scripts |
+| Deploy proof + runbook | `Makefile` targets (`images`, `deploy-check`, …) · `ops/deploy/README.md` · `ops/deploy/` scripts · `ops/deploy/vps/` (optional single-VPS Compose + Caddy bundle; demo seeding is opt-in via `VPS_SEED_DEMO=1`) |
 | CI | `.github/workflows/` (gates workflow; image build/push to GHCR on `main`) |
 | Events | none — `contracts/` unchanged |
 | Workers | no worker code changes; each `workers/<name>/` gains only a container command line |

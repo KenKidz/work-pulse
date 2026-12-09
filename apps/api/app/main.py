@@ -11,7 +11,8 @@ from app.api.v1 import api_router
 from app.config import get_settings
 from app.infrastructure.clickhouse.client import dispose_clickhouse
 from app.infrastructure.clickhouse.schema import ensure_clickhouse_schema_best_effort
-from app.infrastructure.postgres.engine import get_engine
+from app.infrastructure.postgres.engine import dispose_engine, get_engine
+from app.infrastructure.redis.client import dispose_redis
 from app.shared.boot import validate_boot_configuration
 from app.shared.errors import DependencyUnavailableError, register_error_handlers
 from app.shared.logging import (
@@ -59,6 +60,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         if telemetry is not None:
             await to_thread.run_sync(telemetry.flush)
         await to_thread.run_sync(dispose_clickhouse)
+        await dispose_redis()
+        await dispose_engine()
 
 
 def create_app() -> FastAPI:

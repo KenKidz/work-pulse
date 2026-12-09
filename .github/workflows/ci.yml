@@ -30,8 +30,8 @@ env:
   POSTGRES_USER: workpulse
   POSTGRES_PASSWORD: workpulse
   POSTGRES_DB: workpulse
-  # The compose dev database publishes :5434 (the Settings default :5432 is
-  # the pre-drift value). Integration tests pin DATABASE_TEST_URL themselves.
+  # Matches the compose dev database port (:5434). Integration tests pin
+  # DATABASE_TEST_URL themselves.
   DATABASE_URL: postgresql+asyncpg://workpulse:workpulse@localhost:5434/workpulse
   # A gate must fail on a stale lockfile instead of silently resolving new
   # dependencies mid-run.
@@ -47,7 +47,7 @@ jobs:
       - name: Set up uv + Python
         uses: astral-sh/setup-uv@v10
         with:
-          version: "0.11.24"
+          version: "0.13.10"
           python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: apps/api/uv.lock
@@ -84,7 +84,7 @@ jobs:
       - name: Set up uv + Python
         uses: astral-sh/setup-uv@v10
         with:
-          version: "0.11.24"
+          version: "0.13.10"
           python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: apps/api/uv.lock
@@ -114,7 +114,7 @@ jobs:
       - name: Set up uv + Python
         uses: astral-sh/setup-uv@v10
         with:
-          version: "0.11.24"
+          version: "0.13.10"
           python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: apps/api/uv.lock

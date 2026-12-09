@@ -9,7 +9,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/empty-state";
+import { useApiErrorTranslator } from "@/lib/api-errors";
 
+import { documentsErrorMessage } from "../labels";
 import { DocumentsPanel, DocumentsTableSkeleton } from "./DocumentsPanel";
 
 function LoadError({
@@ -36,6 +38,7 @@ function LoadError({
 
 export function MyDocuments() {
   const t = useTranslations("documents.myDocuments");
+  const errors = useApiErrorTranslator("documents.errors");
   const common = useTranslations("common.actions");
   const me = useGetCurrentEmployee();
   const employee = me.data?.status === 200 ? me.data.data : null;
@@ -54,7 +57,7 @@ export function MyDocuments() {
     }
     return (
       <LoadError
-        message={t("loadError")}
+        message={documentsErrorMessage(me.error, errors, t("loadError"))}
         retryLabel={common("retry")}
         onRetry={() => void me.refetch()}
       />

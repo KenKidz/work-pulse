@@ -14,7 +14,7 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never
 
 # Pinned to the version that produced apps/api/uv.lock.
-RUN pip install --no-cache-dir uv==0.11.24
+RUN pip install --no-cache-dir uv==0.13.10
 
 WORKDIR /app/apps/api
 

@@ -1,15 +1,25 @@
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
+from uuid import UUID
 
 import pytest
+from fastapi import APIRouter, FastAPI
+from fastapi.testclient import TestClient
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
 from prometheus_client.parser import text_string_to_metric_families
+from redis.asyncio import Redis
 
 from app.config import Settings
-from app.shared.logging import add_trace_context
+from app.shared.logging import (
+    RequestContextMiddleware,
+    add_trace_context,
+    resolve_request_id,
+)
+from app.shared.rate_limit import RateLimiter, RateLimitMiddleware
 from app.shared.telemetry import (
     CIRCUIT_BREAKER_DEPENDENCY_LABELS,
     CIRCUIT_BREAKER_STATE_LABELS,
@@ -17,15 +27,19 @@ from app.shared.telemetry import (
     HTTP_IN_FLIGHT_LABELS,
     HTTP_REQUEST_LABELS,
     RATE_LIMIT_LABELS,
+    ROUTE_TEMPLATE_SCOPE_KEY,
     UNMATCHED_ROUTE,
     WORKER_EVENT_LABELS,
     WORKER_UNIT_LABELS,
     Telemetry,
+    TelemetryMiddleware,
     configure_telemetry,
     create_telemetry,
+    match_route_template,
     resolve_route_template,
     trace_ids,
 )
+from tests.unit.telemetry_harness import TelemetryHarness
 
 _ALL_ALLOWED_LABELS = (
     set(HTTP_REQUEST_LABELS)
@@ -311,3 +325,143 @@ def test_otlp_export_is_opt_in() -> None:
         disabled.meter_provider.shutdown()
         enabled.tracer_provider.shutdown()
         enabled.meter_provider.shutdown()
+
+
+@pytest.mark.parametrize(
+    "valid",
+    [
+        "observability-test-request",
+        "0190a3de-6b1f-7c2a-9f00-5f0e7d1a2b3c",
+        "req_1.2-3",
+        "a" * 64,
+    ],
+)
+def test_resolve_request_id_echoes_valid_values(valid: str) -> None:
+    assert resolve_request_id(valid) == valid
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        None,
+        "",
+        "a" * 65,
+        "bad id with spaces",
+        "bad/slash",
+        "bad\r\nheader",
+        "bad;injection",
+    ],
+)
+def test_resolve_request_id_replaces_invalid_values_with_uuid(
+    invalid: str | None,
+) -> None:
+    resolved = resolve_request_id(invalid)
+    assert resolved != invalid
+    parsed = UUID(resolved)
+    assert parsed.version == 4
+
+
+def test_request_context_middleware_validates_incoming_request_id() -> None:
+    mini = FastAPI()
+    mini.add_middleware(RequestContextMiddleware)
+
+    @mini.get("/ping")
+    def ping() -> dict[str, str]:
+        return {"ok": "true"}
+
+    client = TestClient(mini)
+
+    echoed = client.get("/ping", headers={"X-Request-Id": "valid-req.1_2"})
+    assert echoed.headers["X-Request-Id"] == "valid-req.1_2"
+
+    oversized = "x" * 80
+    replaced = client.get("/ping", headers={"X-Request-Id": oversized})
+    assert replaced.headers["X-Request-Id"] != oversized
+    assert UUID(replaced.headers["X-Request-Id"]).version == 4
+
+
+def test_rate_limited_requests_record_route_templates_without_raw_ids(
+    telemetry_harness: TelemetryHarness,
+) -> None:
+    class _AlwaysThrottleRedis:
+        async def eval(self, *_args: object, **_kwargs: object) -> list[int]:
+            return [0, 15]
+
+    mini = FastAPI()
+    api = APIRouter()
+
+    @api.post("/auth/login")
+    def login() -> dict[str, str]:
+        return {"ok": "true"}
+
+    @api.put("/auth/password")
+    def change_password() -> dict[str, str]:
+        return {"ok": "true"}
+
+    @api.patch("/departments/{id}")
+    def patch_department(id: str) -> dict[str, str]:
+        return {"id": id}
+
+    mini.include_router(api, prefix="/api/v1")
+    mini.state.rate_limiter = RateLimiter(
+        redis=cast(Redis, _AlwaysThrottleRedis()),
+        settings=Settings(rate_limit_enabled=True),
+    )
+    mini.add_middleware(RateLimitMiddleware)
+    mini.add_middleware(TelemetryMiddleware)
+
+    dept_id = "0190a3de-6b1f-7c2a-9f00-5f0e7d1a2b3c"
+    unknown_slug = "unknown-slug-0190a3de"
+
+    assert (
+        match_route_template(
+            mini,
+            {
+                "type": "http",
+                "method": "PATCH",
+                "path": f"/api/v1/departments/{dept_id}",
+            },
+        )
+        == "/api/v1/departments/{id}"
+    )
+    assert (
+        resolve_route_template({ROUTE_TEMPLATE_SCOPE_KEY: "/api/v1/auth/login"})
+        == "/api/v1/auth/login"
+    )
+
+    client = TestClient(mini)
+    assert client.post("/api/v1/auth/login").status_code == 429
+    assert client.put("/api/v1/auth/password").status_code == 429
+    assert client.patch(f"/api/v1/departments/{dept_id}").status_code == 429
+    assert client.post(f"/api/v1/{unknown_slug}").status_code == 429
+
+    metrics = telemetry_harness.metrics()
+    assert (
+        'workpulse_http_requests_total{method="POST",route="/api/v1/auth/login",'
+        'status_code="429"} 1.0' in metrics
+    )
+    assert (
+        'workpulse_http_requests_total{method="PUT",route="/api/v1/auth/password",'
+        'status_code="429"} 1.0' in metrics
+    )
+    assert (
+        'workpulse_http_requests_total{method="PATCH",'
+        'route="/api/v1/departments/{id}",status_code="429"} 1.0' in metrics
+    )
+    assert (
+        'workpulse_http_requests_total{method="POST",route="UNMATCHED",'
+        'status_code="429"} 1.0' in metrics
+    )
+    assert dept_id not in metrics
+    assert unknown_slug not in metrics
+
+    span_routes = {
+        (span.attributes or {}).get("http.route")
+        for span in telemetry_harness.finished()
+    }
+    assert {
+        "/api/v1/auth/login",
+        "/api/v1/auth/password",
+        "/api/v1/departments/{id}",
+        UNMATCHED_ROUTE,
+    } <= span_routes

@@ -16,6 +16,7 @@ export type DocumentsErrorKey =
 export function documentsErrorMessage(
   error: unknown,
   t: (key: DocumentsErrorKey) => string,
+  fallback?: string,
 ): string {
   const shared = sharedApiErrorMessage(error, t as unknown as SharedApiErrorTranslator);
   if (shared !== null) return shared;
@@ -38,10 +39,10 @@ export function documentsErrorMessage(
       default:
         if (error.status === 403) return t("forbidden");
         if (error.status === 404) return t("notFound");
-        return t("generic");
+        return fallback ?? t("generic");
     }
   }
-  return t("generic");
+  return fallback ?? t("generic");
 }
 
 export function isForbiddenError(error: unknown): boolean {

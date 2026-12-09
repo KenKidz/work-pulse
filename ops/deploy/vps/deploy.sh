@@ -26,12 +26,13 @@ if ! docker compose version >/dev/null 2>&1; then
 fi
 
 if [[ ! -f "$ENV_FILE" ]]; then
-  APP_DOMAIN_DEFAULT="${APP_DOMAIN:-workpulse.103-82-20-221.sslip.io}"
-  S3_DOMAIN_DEFAULT="${S3_DOMAIN:-s3.103-82-20-221.sslip.io}"
-  log "generating $ENV_FILE with random URL-safe credentials (APP_DOMAIN=$APP_DOMAIN_DEFAULT)"
+  [[ -n "${APP_DOMAIN:-}" ]] || fail "APP_DOMAIN is required on first run (e.g. APP_DOMAIN=workpulse.example.com S3_DOMAIN=s3.workpulse.example.com bash ops/deploy/vps/deploy.sh)"
+  [[ -n "${S3_DOMAIN:-}" ]] || fail "S3_DOMAIN is required on first run (e.g. APP_DOMAIN=workpulse.example.com S3_DOMAIN=s3.workpulse.example.com bash ops/deploy/vps/deploy.sh)"
+  log "generating $ENV_FILE with random URL-safe credentials (APP_DOMAIN=$APP_DOMAIN)"
 
+  old_umask="$(umask)"
   umask 077
-  python3 - "$ENV_FILE" "$APP_DOMAIN_DEFAULT" "$S3_DOMAIN_DEFAULT" <<'PY'
+  python3 - "$ENV_FILE" "$APP_DOMAIN" "$S3_DOMAIN" <<'PY'
 import secrets
 import sys
 from pathlib import Path
@@ -56,6 +57,7 @@ content = "\n".join(
 Path(env_path).write_text(content, encoding="utf-8")
 PY
   chmod 600 "$ENV_FILE"
+  umask "$old_umask"
 else
   log "reusing existing $ENV_FILE"
 fi
@@ -65,9 +67,26 @@ set -a
 source "$ENV_FILE"
 set +a
 
-[[ -n "${APP_DOMAIN:-}" ]] || fail "APP_DOMAIN is empty in $ENV_FILE"
-[[ -n "${S3_DOMAIN:-}" ]] || fail "S3_DOMAIN is empty in $ENV_FILE"
-[[ -n "${POSTGRES_PASSWORD:-}" ]] || fail "POSTGRES_PASSWORD is empty in $ENV_FILE"
+for key in APP_DOMAIN S3_DOMAIN POSTGRES_PASSWORD CLICKHOUSE_PASSWORD STORAGE_ACCESS_KEY STORAGE_SECRET_KEY; do
+  value="${!key:-}"
+  [[ -n "$value" ]] || fail "$key is empty in $ENV_FILE"
+  if [[ "$value" == CHANGE_ME_* ]]; then
+    fail "$key still holds a placeholder value in $ENV_FILE"
+  fi
+done
+
+for domain_key in APP_DOMAIN S3_DOMAIN; do
+  domain_value="${!domain_key}"
+  if [[ "$domain_value" == *.example.com || "$domain_value" == "example.com" ]]; then
+    fail "$domain_key still holds an example domain in $ENV_FILE"
+  fi
+done
+
+for secret_key in POSTGRES_PASSWORD CLICKHOUSE_PASSWORD STORAGE_ACCESS_KEY STORAGE_SECRET_KEY; do
+  if [[ "${!secret_key}" == "workpulse" ]]; then
+    fail "$secret_key must not reuse the dev-only 'workpulse' credential in $ENV_FILE"
+  fi
+done
 
 dc() {
   docker compose -p "$PROJECT_NAME" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
@@ -91,7 +110,7 @@ dc run --rm minio-init
 log "running Alembic migrations (gate: apps wait for this)"
 dc run --rm migrate
 
-if [[ "${VPS_SKIP_SEED:-0}" != "1" ]]; then
+if [[ "${VPS_SEED_DEMO:-0}" == "1" ]]; then
   shopt -s nullglob
   seeds=("$ROOT_DIR"/database/postgres/seeds/*.sql)
   shopt -u nullglob
@@ -100,7 +119,7 @@ if [[ "${VPS_SKIP_SEED:-0}" != "1" ]]; then
     dc exec -T postgres psql -U workpulse -d workpulse -v ON_ERROR_STOP=1 < "$file" >/dev/null
   done
 else
-  log "VPS_SKIP_SEED=1: skipping demo seeds"
+  log "skipping demo seeds (set VPS_SEED_DEMO=1 explicitly for demo environments only)"
 fi
 
 log "registering Debezium CDC connector against http://127.0.0.1:8083"
@@ -148,13 +167,21 @@ cat <<EOF
 ====================================================================
  Web & API : https://${APP_DOMAIN}/login
  S3 (MinIO): https://${S3_DOMAIN}
+EOF
 
- Seeded Demo Accounts (password: workpulse-dev):
+if [[ "${VPS_SEED_DEMO:-0}" == "1" ]]; then
+  cat <<'EOF'
+
+ Seeded Demo Accounts (VPS_SEED_DEMO=1; password: workpulse-dev):
    - admin@workpulse.test    (Admin)
    - hr@workpulse.test       (HR)
    - manager@workpulse.test  (Manager)
    - worker@workpulse.test   (Employee)
    - finance@workpulse.test  (Finance)
+EOF
+fi
+
+cat <<EOF
 
  Useful commands:
    Status : docker compose -p ${PROJECT_NAME} --env-file ${ENV_FILE} -f ${COMPOSE_FILE} ps

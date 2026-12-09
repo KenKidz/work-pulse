@@ -888,11 +888,229 @@
       ],
       "title": "CDC sink errors",
       "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "workpulse-prometheus"
+      },
+      "description": "Circuit breaker state per non-critical dependency (one-hot by closed, half_open, open).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 40
+      },
+      "id": 12,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "workpulse-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (dependency, state) (workpulse_circuit_breaker_state)",
+          "instant": false,
+          "legendFormat": "{{dependency}} · {{state}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Circuit breaker state",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "workpulse-prometheus"
+      },
+      "description": "Fast-rejected outbound calls and state transitions per circuit breaker.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.01
+              }
+            ]
+          },
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 40
+      },
+      "id": 13,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "workpulse-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (dependency) (rate(workpulse_circuit_breaker_rejected_total[5m]))",
+          "instant": false,
+          "legendFormat": "{{dependency}} · rejected",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "workpulse-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (dependency, state) (rate(workpulse_circuit_breaker_transitions_total[5m]))",
+          "instant": false,
+          "legendFormat": "{{dependency}} · {{state}}",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Circuit breaker rejections & transitions",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "workpulse-prometheus"
+      },
+      "description": "Requests rejected by rate-limit tiers (429) and checks bypassed via fail-open when Redis is unavailable.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.01
+              }
+            ]
+          },
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 40
+      },
+      "id": 14,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "workpulse-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (tier) (rate(workpulse_rate_limit_throttled_total[5m]))",
+          "instant": false,
+          "legendFormat": "{{tier}} · throttled",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "workpulse-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (tier) (rate(workpulse_rate_limit_fail_open_total[5m]))",
+          "instant": false,
+          "legendFormat": "{{tier}} · fail-open",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Rate limit throttled & fail-open",
+      "type": "timeseries"
     }
   ],
   "refresh": "30s",
   "schemaVersion": 39,
-  "tags": ["workpulse", "phase-6", "phase-5"],
+  "tags": ["workpulse", "phase-6", "phase-5", "phase-7"],
   "templating": {
     "list": []
   },
