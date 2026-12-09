@@ -1,0 +1,205 @@
+name: CD Production
+
+on:
+  push:
+    branches: [production]
+  workflow_dispatch:
+    inputs:
+      rollback_tag:
+        description: "Optional existing GHCR tag (e.g. sha-a1b2c3d) to deploy directly without rebuilding"
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: ci
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.rollback_tag == '' }}
+    uses: ./.github/workflows/ci.yml
+
+  build-push:
+    name: build-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    needs: [ci]
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.rollback_tag == '' }}
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+      owner: ${{ steps.meta.outputs.owner }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate production target and compute image tag
+        id: meta
+        env:
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/production" ]]; then
+            echo "ERROR: CD Production must run from branch 'production' (got: $GITHUB_REF)" >&2
+            exit 1
+          fi
+          if [[ -z "$APP_DOMAIN" ]]; then
+            echo "ERROR: Missing repository variable APP_DOMAIN (Settings -> Secrets and variables -> Actions -> Variables)" >&2
+            exit 1
+          fi
+          if [[ "$APP_DOMAIN" == *"://"* || "$APP_DOMAIN" == *"/"* || "$APP_DOMAIN" == *" "* || "$APP_DOMAIN" == *.example.com || "$APP_DOMAIN" == "example.com" ]]; then
+            echo "ERROR: APP_DOMAIN must be a bare production hostname (e.g. workpulse.yourdomain.com), got: $APP_DOMAIN" >&2
+            exit 1
+          fi
+          sha="$(git rev-parse --short HEAD)"
+          echo "image_tag=sha-${sha}" >> "$GITHUB_OUTPUT"
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: true
+          tags: ghcr.io/${{ steps.meta.outputs.owner }}/workpulse-api:${{ steps.meta.outputs.image_tag }}
+          cache-from: type=gha,scope=workpulse-api
+          cache-to: type=gha,mode=max,scope=workpulse-api
+      - name: Build and push web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          push: true
+          build-args: |
+            NEXT_PUBLIC_API_URL=https://${{ vars.APP_DOMAIN }}
+          tags: ghcr.io/${{ steps.meta.outputs.owner }}/workpulse-web:${{ steps.meta.outputs.image_tag }}
+          cache-from: type=gha,scope=workpulse-web
+          cache-to: type=gha,mode=max,scope=workpulse-web
+
+  deploy-vps:
+    name: deploy-vps
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [ci, build-push]
+    if: >-
+      ${{ always() && (
+        (needs.ci.result == 'success' && needs.build-push.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && inputs.rollback_tag != '' && needs.ci.result == 'skipped' && needs.build-push.result == 'skipped')
+      ) }}
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Deploy prebuilt GHCR images to VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+          VPS_APP_DIR: ${{ vars.VPS_APP_DIR }}
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+          BUILT_IMAGE_TAG: ${{ needs.build-push.outputs.image_tag }}
+          ROLLBACK_TAG: ${{ inputs.rollback_tag }}
+          GHCR_USER: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_REF" != "refs/heads/production" ]]; then
+            echo "ERROR: CD Production must run from branch 'production' (got: $GITHUB_REF)" >&2
+            exit 1
+          fi
+
+          : "${VPS_HOST:?Missing secret VPS_HOST}"
+          : "${VPS_USER:?Missing secret VPS_USER}"
+          : "${VPS_SSH_KEY:?Missing secret VPS_SSH_KEY}"
+
+          VPS_PORT="${VPS_PORT:-22}"
+          if [[ ! "$VPS_PORT" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: VPS_PORT must be numeric" >&2
+            exit 1
+          fi
+
+          VPS_APP_DIR="${VPS_APP_DIR:-/opt/work-pulse}"
+          if [[ ! "$VPS_APP_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]]; then
+            echo "ERROR: VPS_APP_DIR must be a clean absolute path (got: $VPS_APP_DIR)" >&2
+            exit 1
+          fi
+
+          IMAGE_TAG="${ROLLBACK_TAG:-$BUILT_IMAGE_TAG}"
+          if [[ ! "$IMAGE_TAG" =~ ^sha-[0-9a-f]{7,40}$ ]]; then
+            echo "ERROR: Invalid image tag '$IMAGE_TAG' (expected sha-<hex>)" >&2
+            exit 1
+          fi
+
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          API_IMAGE="ghcr.io/${OWNER}/workpulse-api:${IMAGE_TAG}"
+          WEB_IMAGE="ghcr.io/${OWNER}/workpulse-web:${IMAGE_TAG}"
+
+          KEY_FILE="$(mktemp)"
+          KNOWN_HOSTS_FILE="$(mktemp)"
+          chmod 600 "$KEY_FILE" "$KNOWN_HOSTS_FILE"
+          printf '%s\n' "$VPS_SSH_KEY" > "$KEY_FILE"
+
+          SSH_OPTS=(
+            -i "$KEY_FILE"
+            -p "$VPS_PORT"
+            -o BatchMode=yes
+            -o ConnectTimeout=15
+            -o ServerAliveInterval=30
+            -o ServerAliveCountMax=6
+          )
+          if [[ -n "$VPS_SSH_KNOWN_HOSTS" ]]; then
+            printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > "$KNOWN_HOSTS_FILE"
+            SSH_OPTS+=(-o StrictHostKeyChecking=yes -o UserKnownHostsFile="$KNOWN_HOSTS_FILE")
+          else
+            SSH_OPTS+=(-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$KNOWN_HOSTS_FILE")
+          fi
+
+          SSH_TARGET="${VPS_USER}@${VPS_HOST}"
+          LOGGED_IN=0
+
+          cleanup() {
+            if [[ "$LOGGED_IN" == "1" ]]; then
+              ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "docker logout ghcr.io >/dev/null 2>&1 || true" || true
+            fi
+            rm -f "$KEY_FILE" "$KNOWN_HOSTS_FILE"
+          }
+          trap cleanup EXIT
+
+          echo "Authenticating VPS Docker to ghcr.io for ${API_IMAGE} and ${WEB_IMAGE}"
+          printf '%s\n' "$GITHUB_TOKEN" | ssh "${SSH_OPTS[@]}" "$SSH_TARGET" \
+            "docker login ghcr.io -u $(printf '%q' "$GHCR_USER") --password-stdin"
+          LOGGED_IN=1
+
+          REMOTE_ENV="VPS_APP_DIR=$(printf '%q' "$VPS_APP_DIR")"
+          REMOTE_ENV+=" WORKPULSE_API_IMAGE=$(printf '%q' "$API_IMAGE")"
+          REMOTE_ENV+=" WORKPULSE_WEB_IMAGE=$(printf '%q' "$WEB_IMAGE")"
+          REMOTE_ENV+=" EXPECTED_APP_DOMAIN=$(printf '%q' "$APP_DOMAIN")"
+
+          ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "${REMOTE_ENV} bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd "$VPS_APP_DIR"
+          git fetch origin production
+          git checkout -B production origin/production
+          VPS_SKIP_BUILD=1 \
+            WORKPULSE_API_IMAGE="$WORKPULSE_API_IMAGE" \
+            WORKPULSE_WEB_IMAGE="$WORKPULSE_WEB_IMAGE" \
+            EXPECTED_APP_DOMAIN="$EXPECTED_APP_DOMAIN" \
+            bash ops/deploy/vps/deploy.sh
+          docker image prune -f >/dev/null 2>&1 || true
+          REMOTE

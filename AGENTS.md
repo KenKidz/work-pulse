@@ -85,7 +85,7 @@ contracts/            versioned event schemas + generated OpenAPI
 database/             postgres/ (seeds, scripts) · clickhouse/ (projection DDL)
 ops/observability/    Prometheus config · Grafana provisioning + dashboards
 ops/deploy/           Docker/k8s deployment manifests, kind proof + runbook (ADR 0026) · vps/ optional single-VPS Compose+Caddy bundle
-.github/workflows/    CI: four gates on PR/main, GHCR image push on green main
+.github/workflows/    CI: four gates on PR/main; CD: GHCR image push + VPS deploy on green production
 scripts/              dev orchestration (`make dev`)
 tests/e2e/            cross-surface tests
 tasks/                TODO.md (backlog) · doc.md (original brief)

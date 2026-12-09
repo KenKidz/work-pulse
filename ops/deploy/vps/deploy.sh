@@ -88,17 +88,25 @@ for secret_key in POSTGRES_PASSWORD CLICKHOUSE_PASSWORD STORAGE_ACCESS_KEY STORA
   fi
 done
 
+if [[ -n "${EXPECTED_APP_DOMAIN:-}" && "$APP_DOMAIN" != "$EXPECTED_APP_DOMAIN" ]]; then
+  fail "APP_DOMAIN mismatch: $ENV_FILE has '$APP_DOMAIN' but prebuilt web image was built for '$EXPECTED_APP_DOMAIN'"
+fi
+
 dc() {
   docker compose -p "$PROJECT_NAME" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
 }
 
 if [[ "${VPS_SKIP_BUILD:-0}" != "1" ]]; then
-  log "building workpulse-api:prod"
+  log "building ${WORKPULSE_API_IMAGE:-workpulse-api:prod}"
   dc build api
-  log "building workpulse-web:prod (NEXT_PUBLIC_API_URL=https://$APP_DOMAIN)"
+  log "building ${WORKPULSE_WEB_IMAGE:-workpulse-web:prod} (NEXT_PUBLIC_API_URL=https://$APP_DOMAIN)"
   dc build web
 else
   log "VPS_SKIP_BUILD=1: skipping image builds"
+  if [[ -n "${WORKPULSE_API_IMAGE:-}" || -n "${WORKPULSE_WEB_IMAGE:-}" ]]; then
+    log "pulling prebuilt images (${WORKPULSE_API_IMAGE:-workpulse-api:prod}, ${WORKPULSE_WEB_IMAGE:-workpulse-web:prod})"
+    dc pull api web
+  fi
 fi
 
 log "starting infrastructure (postgres, redis, kafka, clickhouse, minio, kafka-connect)"

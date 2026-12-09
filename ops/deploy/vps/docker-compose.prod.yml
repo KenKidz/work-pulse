@@ -35,7 +35,7 @@ x-python-env: &python-env
   SLACK_CHANNEL_ID: "${SLACK_CHANNEL_ID:-}"
 
 x-worker-base: &worker-base
-  image: workpulse-api:prod
+  image: ${WORKPULSE_API_IMAGE:-workpulse-api:prod}
   restart: unless-stopped
   environment: *python-env
   networks:
@@ -255,7 +255,7 @@ services:
 
   migrate:
     profiles: ["init"]
-    image: workpulse-api:prod
+    image: ${WORKPULSE_API_IMAGE:-workpulse-api:prod}
     command: ["alembic", "upgrade", "head"]
     environment: *python-env
     networks:
@@ -263,7 +263,7 @@ services:
 
   # --- Application Workloads ---
   api:
-    image: workpulse-api:prod
+    image: ${WORKPULSE_API_IMAGE:-workpulse-api:prod}
     build:
       context: ../../..
       dockerfile: apps/api/Dockerfile
@@ -295,7 +295,7 @@ services:
     mem_limit: 448m
 
   web:
-    image: workpulse-web:prod
+    image: ${WORKPULSE_WEB_IMAGE:-workpulse-web:prod}
     build:
       context: ../../..
       dockerfile: apps/web/Dockerfile
