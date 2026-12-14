@@ -191,7 +191,7 @@ class _RealtimeSource:
     async def getmany(self, *, timeout_ms: int) -> Mapping[Any, Sequence[Any]]:
         return {}
 
-    async def commit(self) -> None:
+    async def commit(self, offsets: dict[Any, Any] | None = None) -> None:
         self.commits += 1
 
 

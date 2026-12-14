@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Spinner } from "@/components/ui/spinner";
+import { dayjs } from "@/lib/datetime";
 
 import type { PresenceSocketStatus } from "../hooks/use-presence-socket";
 import { formatClockTime } from "../utils";
@@ -35,7 +36,7 @@ export function LiveStatusBanner({ status, updatedAt }: LiveStatusBannerProps) {
         <span className="text-muted-foreground">{t("description")}</span>
         {updatedAt > 0 ? (
           <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums">
-            {t("updated", { time: formatClockTime(new Date(updatedAt).toISOString(), locale) })}
+            {t("updated", { time: formatClockTime(dayjs(updatedAt).toISOString(), locale) })}
           </span>
         ) : null}
       </div>

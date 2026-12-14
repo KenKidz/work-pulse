@@ -26,5 +26,9 @@ class PresencePublisher(Protocol):
     async def publish(self, fact: PresenceFact) -> None: ...
 
 
+class PresenceStreamError(Exception):
+    pass
+
+
 class PresenceStream(Protocol):
     def subscribe(self, tenant_id: UUID) -> AsyncIterator[PresenceFact]: ...

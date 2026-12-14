@@ -44,3 +44,13 @@ class PresenceState:
         self.rows[row.employee_id] = row
         self.counts = _recount(self.rows)
         return row
+
+    def prune_outside(self, allowed: frozenset[UUID]) -> None:
+        removed = [
+            employee_id for employee_id in self.rows if employee_id not in allowed
+        ]
+        if not removed:
+            return
+        for employee_id in removed:
+            del self.rows[employee_id]
+        self.counts = _recount(self.rows)

@@ -60,7 +60,6 @@ export function PresenceTable({
 }) {
   const t = useTranslations("realtime.presence");
   const root = useTranslations("realtime");
-  const locale = useLocale();
 
   return (
     <Card data-testid="presence-table" className="gap-0 rounded-md border-border py-0 shadow-none">
@@ -162,8 +161,8 @@ export function PresenceTable({
                           <span className="text-sm text-muted-foreground">—</span>
                         )}
                       </TableCell>
-                      <TableCell className="pr-5 font-mono text-xs text-muted-foreground tabular-nums">
-                        {row.since ? formatClockTime(row.since, locale) : "—"}
+                      <TableCell className="pr-5">
+                        <SinceText since={row.since} />
                       </TableCell>
                     </TableRow>
                   );

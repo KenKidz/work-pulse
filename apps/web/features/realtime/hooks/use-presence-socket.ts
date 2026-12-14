@@ -20,6 +20,7 @@ export type SocketFactory = (url: string) => WebSocket;
 const RETRY_BASE_MS = 1_000;
 const RETRY_MAX_MS = 15_000;
 const ACTIVITY_CAP = 20;
+const VALID_STATUSES = new Set(["present", "remote", "checked_out", "absent", "on_leave"]);
 
 export function realtimeBoardSocketUrl(): string {
   const url = new URL("/api/v1/realtime/board", apiBaseUrl());
@@ -140,6 +141,8 @@ function parseFrame(raw: string): RealtimeFrame | null {
       isRecord(value.counts) &&
       isRecord(value.row) &&
       typeof value.row.employee_id === "string" &&
+      typeof value.row.status === "string" &&
+      VALID_STATUSES.has(value.row.status) &&
       typeof value.occurred_at === "string" &&
       (value.reason === "checked_in" ||
         value.reason === "checked_out" ||

@@ -143,7 +143,7 @@ def test_foreign_event_types_are_filtered_silently(event_type: str) -> None:
     assert is_realtime_envelope(envelope) is False
 
 
-@pytest.mark.parametrize("version", [2, "1", None])
+@pytest.mark.parametrize("version", [2, "1", None, True])
 def test_other_versions_are_filtered(version: Any) -> None:
     envelope = _checked_in()
     envelope["version"] = version
@@ -212,6 +212,7 @@ def test_missing_envelope_field_is_a_skipped_none(missing: str) -> None:
     [
         ("tenant_id", "not-a-uuid"),
         ("occurred_at", "not-a-time"),
+        ("occurred_at", "2026-10-16T08:00:00"),
         ("workday", "2026-13-99"),
         ("employee_id", "nope"),
         ("attendance_id", 123),
@@ -399,7 +400,7 @@ def test_leave_with_an_invalid_occurred_at_is_a_skipped_none() -> None:
     assert is_realtime_envelope(envelope, today=WORKDAY) is True
 
 
-@pytest.mark.parametrize("version", [2, "1", None])
+@pytest.mark.parametrize("version", [2, "1", None, True])
 def test_leave_other_versions_are_filtered(version: Any) -> None:
     envelope = _leave()
     envelope["version"] = version

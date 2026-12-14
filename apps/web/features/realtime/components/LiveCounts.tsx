@@ -17,7 +17,10 @@ function CountCell({ label, value, valueClassName, testId }: CountCellProps) {
     <div className="min-w-0">
       <dt className="text-sm font-medium text-muted-foreground">{label}</dt>
       <dd
-        className={cn("mt-1.5 text-3xl leading-none font-semibold tabular-nums", valueClassName)}
+        className={cn(
+          "mt-1.5 font-mono text-3xl leading-none font-semibold tabular-nums",
+          valueClassName,
+        )}
         data-testid={testId}
       >
         {value}
@@ -76,7 +79,7 @@ export function LiveCounts({ counts }: { counts: RealtimeBoardCounts }) {
       <div className="border-t border-border px-4 py-3 text-xs leading-5 text-muted-foreground sm:px-5">
         <p>{countsT("overlapHint")}</p>
         <p>
-          {countsT("absentHint")} {countsT("onLeaveHint")}
+          {countsT("absentHint")} {countsT("onLeaveHint")} {t("refreshHint")}
         </p>
       </div>
     </section>

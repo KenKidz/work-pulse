@@ -303,14 +303,14 @@ class ShortLivedAttendanceBoard:
             )
 
 
-def get_realtime_service(session: SessionDep) -> RealtimeService:
+async def get_realtime_service(session: SessionDep) -> RealtimeService:
     return RealtimeService(
         attendance=get_attendance_service(session),
         stream=RedisPresenceStream(get_redis()),
     )
 
 
-def get_realtime_stream_service(
+async def get_realtime_stream_service(
     session_factory: SessionFactoryDep,
 ) -> RealtimeService:
     return RealtimeService(

@@ -1,10 +1,11 @@
 from collections.abc import AsyncIterator
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
 from app.domains.attendance.service import BoardDetail
 from app.domains.realtime.models import PresenceState
+from app.domains.realtime.policies import ensure_can_read_presence
 from app.domains.realtime.schemas import (
     PresenceRow,
     RealtimeActivityEntry,
@@ -17,13 +18,6 @@ from app.shared.identity import Identity
 from app.shared.presence import PresenceFact, PresenceStream
 
 SCOPE_REFRESH_INTERVAL = timedelta(seconds=60)
-"""At most one lazy scope refresh per connection per event-time window.
-
-Mirrors the client's ~60s snapshot resync: a transferred employee joins the
-wall within one refresh, while a burst of out-of-scope facts never costs one
-scope query per fact per connection. Measured on the facts' injected
-`occurred_at`, never a wall clock.
-"""
 
 
 class AttendanceBoard(Protocol):
@@ -59,6 +53,7 @@ class RealtimeService:
     async def snapshot(
         self, identity: Identity, now: datetime
     ) -> RealtimeBoardSnapshot:
+        ensure_can_read_presence(identity)
         detail = await self._attendance.board_detail(identity, now.date(), now)
         return RealtimeBoardSnapshot(
             date=detail.date,
@@ -80,6 +75,7 @@ class RealtimeService:
         )
 
     async def stream(self, identity: Identity, now: datetime) -> AsyncIterator[str]:
+        ensure_can_read_presence(identity)
         snapshot = await self.snapshot(identity, now)
         state = PresenceState.from_snapshot(snapshot)
         yield RealtimeSnapshotFrame(
@@ -92,12 +88,27 @@ class RealtimeService:
         scope = await self._attendance.visible_employee_scope(identity)
         last_scope_refresh = now
         async for fact in self._stream.subscribe(identity.tenant_id):
+            if (
+                scope is not None
+                and fact.occurred_at - last_scope_refresh >= SCOPE_REFRESH_INTERVAL
+            ):
+                scope = await self._attendance.visible_employee_scope(identity)
+                last_scope_refresh = fact.occurred_at
+                if scope is not None:
+                    state.prune_outside(scope)
             if not _in_scope(scope, fact.employee_id):
-                if fact.occurred_at - last_scope_refresh >= SCOPE_REFRESH_INTERVAL:
-                    scope = await self._attendance.visible_employee_scope(identity)
-                    last_scope_refresh = fact.occurred_at
-                if not _in_scope(scope, fact.employee_id):
-                    continue
+                continue
+
+            fact_utc_date = fact.occurred_at.astimezone(UTC).date()
+            if fact_utc_date > state.workday:
+                snapshot = await self.snapshot(identity, fact.occurred_at)
+                state = PresenceState.from_snapshot(snapshot)
+                yield RealtimeSnapshotFrame(
+                    date=snapshot.date,
+                    counts=snapshot.counts,
+                    presence=snapshot.presence,
+                    activity=snapshot.activity,
+                ).model_dump_json()
 
             row = _row(fact)
             if fact.workday != state.workday:

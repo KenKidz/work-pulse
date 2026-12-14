@@ -8,8 +8,8 @@ import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { useGetCurrentEmployee } from "@workpulse/api-client/employees";
 
 import { useAuth } from "@/features/auth/components/AuthGate";
-import { useEmployees } from "@/features/employees/hooks/use-employees";
-import { CommandCenter, DIRECTORY_PAGE_SIZE } from "@/features/realtime/components/CommandCenter";
+import { useEmployeeDirectory } from "@/features/employees/hooks/use-employee-directory";
+import { CommandCenter } from "@/features/realtime/components/CommandCenter";
 
 import { employeesState, meState, socketHarness, wireQuery } from "./helpers";
 
@@ -22,7 +22,9 @@ const routerMocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({ useRouter: () => routerMocks }));
 vi.mock("@/features/auth/components/AuthGate", () => ({ useAuth: vi.fn() }));
-vi.mock("@/features/employees/hooks/use-employees", () => ({ useEmployees: vi.fn() }));
+vi.mock("@/features/employees/hooks/use-employee-directory", () => ({
+  useEmployeeDirectory: vi.fn(),
+}));
 
 const boardMock = vi.hoisted(() => ({
   snapshot: null as unknown,
@@ -184,7 +186,7 @@ beforeEach(() => {
   boardMock.queryFnCalls = 0;
   boardMock.lastQueryOptions = null;
   mockUseAuth.mockReturnValue({ user: MANAGER });
-  wireQuery(useEmployees, employeesState(EMPLOYEES));
+  wireQuery(useEmployeeDirectory, employeesState(EMPLOYEES));
   wireQuery(useGetCurrentEmployee, meState(MANAGER_EMPLOYEE));
 });
 
@@ -362,17 +364,18 @@ describe("CommandCenter", () => {
     expect(screen.getByText(/nothing yet today/i)).toBeInTheDocument();
   });
 
-  it("redirects a non-allowed role without fetching the board", async () => {
+  it("redirects a non-allowed role without fetching the board or directory", async () => {
     mockUseAuth.mockReturnValue({ user: WORKER });
     renderCommandCenter();
 
     expect(screen.getByText("Checking access…")).toBeInTheDocument();
     await waitFor(() => expect(routerMocks.replace).toHaveBeenCalledWith("/dashboard"));
     expect(boardMock.queryFnCalls).toBe(0);
+    expect(useEmployeeDirectory).toHaveBeenCalledWith(false);
     expect(screen.queryByTestId("presence-table")).not.toBeInTheDocument();
   });
 
-  it("renders the denied alert on a 403 without a retry", async () => {
+  it("renders the denied alert on a 403 without a retry or live banner", async () => {
     boardMock.failure = new ApiError(403, "forbidden", "Insufficient role");
 
     renderCommandCenter();
@@ -380,6 +383,16 @@ describe("CommandCenter", () => {
     expect(await screen.findByText("Command center unavailable")).toBeInTheDocument();
     expect(screen.getByText(/managers, hr and admins can watch/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /retry/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("Live updates unavailable")).not.toBeInTheDocument();
+    expect(useEmployeeDirectory).toHaveBeenLastCalledWith(false);
+  });
+
+  it("surfaces shared 429/503 error messages on load failure", async () => {
+    boardMock.failure = new ApiError(429, "rate_limited", "Too many requests");
+    renderCommandCenter();
+
+    expect(await screen.findByText("Could not load the live board")).toBeInTheDocument();
+    expect(screen.getByText(/doing that too often/i)).toBeInTheDocument();
   });
 
   it("renders the error state with a working retry", async () => {
@@ -395,7 +408,7 @@ describe("CommandCenter", () => {
     expect(await screen.findByTestId("presence-table")).toBeInTheDocument();
   });
 
-  it("refreshes the snapshot on the 60s cadence and requests one directory page", async () => {
+  it("refreshes the snapshot on the 60s cadence and loads the full employee directory", async () => {
     renderCommandCenter();
     await screen.findByTestId("presence-table");
 
@@ -403,6 +416,6 @@ describe("CommandCenter", () => {
       refetchInterval: 60_000,
       enabled: true,
     });
-    expect(useEmployees).toHaveBeenCalledWith({ page_size: DIRECTORY_PAGE_SIZE });
+    expect(useEmployeeDirectory).toHaveBeenCalledWith(true);
   });
 });

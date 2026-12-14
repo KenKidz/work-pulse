@@ -9,6 +9,7 @@ import pytest
 
 from app.domains.attendance.service import AttendanceService, BoardDetail
 from app.domains.realtime.service import RealtimeService
+from app.shared.errors import ForbiddenError
 from app.shared.identity import Identity, Role
 from app.shared.presence import (
     PresenceFact,
@@ -393,3 +394,80 @@ async def test_on_leave_row_survives_a_later_check_out(harness: Harness) -> None
     assert checkout_delta["counts"]["on_leave"] == 1
     assert checkout_delta["counts"]["present"] == 0
     assert checkout_delta["counts"]["checked_out"] == 0
+
+
+async def test_transferred_out_employee_is_pruned_and_future_deltas_dropped(
+    harness: Harness,
+) -> None:
+    seed_employee(harness.repo, employee_id=ACTOR)
+    seed_employee(harness.repo, employee_id=REPORT, manager_id=ACTOR)
+    seed_employee(harness.repo, employee_id=OTHER, manager_id=ACTOR)
+    await seed_record(harness.repo, employee_id=REPORT)
+
+    async def script() -> AsyncIterator[PresenceFact]:
+        seed_employee(harness.repo, employee_id=REPORT, manager_id=None)
+        yield _fact(
+            employee_id=REPORT,
+            status="checked_out",
+            reason="checked_out",
+            occurred_at=NOW + timedelta(seconds=61),
+        )
+        yield _fact(
+            employee_id=OTHER,
+            occurred_at=NOW + timedelta(seconds=62),
+        )
+
+    frames = await _frames(
+        harness.service(ScriptedStream(script=script)), identity(role=Role.MANAGER)
+    )
+
+    assert [frame["type"] for frame in frames] == ["snapshot", "presence.upsert"]
+    assert frames[0]["counts"]["present"] == 1
+    assert frames[1]["row"]["employee_id"] == str(OTHER)
+    assert frames[1]["counts"]["present"] == 1
+    assert frames[1]["counts"]["checked_out"] == 0
+
+
+async def test_utc_midnight_rollover_resnapshots_before_upserting_new_workday(
+    harness: Harness,
+) -> None:
+    seed_employee(harness.repo, employee_id=ACTOR)
+    seed_employee(harness.repo, employee_id=REPORT)
+    await seed_record(harness.repo, employee_id=ACTOR)
+    next_morning = NOW + timedelta(days=1)
+    harness.stream.facts = [
+        _fact(
+            employee_id=REPORT,
+            workday=NEXT_DAY,
+            occurred_at=next_morning,
+            since=next_morning,
+        ),
+    ]
+
+    frames = await _frames(harness.service())
+
+    assert [frame["type"] for frame in frames] == [
+        "snapshot",
+        "snapshot",
+        "presence.upsert",
+    ]
+    assert frames[0]["date"] == TODAY.isoformat()
+    assert frames[0]["counts"]["present"] == 1
+    assert frames[1]["date"] == NEXT_DAY.isoformat()
+    assert frames[1]["counts"]["present"] == 0
+    assert frames[2]["date"] == NEXT_DAY.isoformat()
+    assert frames[2]["row"]["employee_id"] == str(REPORT)
+    assert frames[2]["counts"]["present"] == 1
+
+
+@pytest.mark.parametrize("role", [Role.EMPLOYEE, Role.FINANCE])
+async def test_snapshot_and_stream_enforce_role_policy(
+    harness: Harness, role: Role
+) -> None:
+    service = harness.service()
+    caller = identity(role=role)
+
+    with pytest.raises(ForbiddenError):
+        await service.snapshot(caller, NOW)
+    with pytest.raises(ForbiddenError):
+        await _frames(service, caller)

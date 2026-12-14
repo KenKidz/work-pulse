@@ -8,7 +8,7 @@ from redis.exceptions import RedisError
 
 from app.infrastructure.redis.presence import tenant_channel
 from app.shared.logging import get_logger
-from app.shared.presence import PresenceFact
+from app.shared.presence import PresenceFact, PresenceStreamError
 
 _log = get_logger("realtime.stream")
 
@@ -20,8 +20,8 @@ class RedisPresenceStream:
     async def subscribe(self, tenant_id: UUID) -> AsyncGenerator[PresenceFact, None]:
         channel = tenant_channel(tenant_id)
         pubsub = self._redis.pubsub()
-        await pubsub.subscribe(channel)
         try:
+            await pubsub.subscribe(channel)
             while True:
                 message = await pubsub.get_message(
                     ignore_subscribe_messages=True, timeout=1.0
@@ -39,6 +39,13 @@ class RedisPresenceStream:
                 if fact.tenant_id != tenant_id:
                     continue
                 yield fact
+        except RedisError as exc:
+            _log.warning(
+                "presence_stream_failed",
+                tenant_id=str(tenant_id),
+                error=type(exc).__name__,
+            )
+            raise PresenceStreamError() from exc
         finally:
             with suppress(RedisError):
                 await pubsub.unsubscribe(channel)

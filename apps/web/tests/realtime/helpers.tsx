@@ -6,13 +6,7 @@ export function wireQuery(hook: unknown, state: unknown): void {
 
 export function employeesState(items: unknown[], overrides: Record<string, unknown> = {}) {
   return {
-    data: {
-      data: {
-        items,
-        page: { page: 1, page_size: 100, total_items: items.length, total_pages: 1 },
-      },
-      status: 200,
-    },
+    data: items,
     isPending: false,
     isError: false,
     error: null,

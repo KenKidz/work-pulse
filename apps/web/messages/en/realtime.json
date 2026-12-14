@@ -23,7 +23,8 @@
     "unavailableDescription": "Showing the latest snapshot — it refreshes about once a minute while we reconnect automatically."
   },
   "counts": {
-    "ariaLabel": "Presence counts"
+    "ariaLabel": "Presence counts",
+    "refreshHint": "Absent counts update about once a minute."
   },
   "presence": {
     "title": "Who’s working now",

@@ -23,7 +23,8 @@
     "unavailableDescription": "Đang hiển thị ảnh chụp mới nhất — bảng tự làm mới khoảng mỗi phút trong khi kết nối lại."
   },
   "counts": {
-    "ariaLabel": "Số liệu hiện diện"
+    "ariaLabel": "Số liệu hiện diện",
+    "refreshHint": "Số lượng vắng mặt tự cập nhật khoảng mỗi phút."
   },
   "presence": {
     "title": "Ai đang làm việc",

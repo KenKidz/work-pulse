@@ -39,8 +39,9 @@ def _envelope_bytes(employee_id: UUID = EMPLOYEE_A, *, late: bool = False) -> by
 
 
 class StubMessage:
-    def __init__(self, value: bytes | None) -> None:
+    def __init__(self, value: bytes | None, offset: int = 0) -> None:
         self.value = value
+        self.offset = offset
 
 
 class StubSource:
@@ -55,9 +56,11 @@ class StubSource:
         self._failures = failures
         self._commit_failures = commit_failures
         self.journal: list[Any] = []
+        self.committed_offsets: list[dict[Any, Any] | None] = []
         self.on_drained: Callable[[], None] | None = None
         self.fetches = 0
         self.commits = 0
+        self._next_offset = 0
 
     async def getmany(self, *, timeout_ms: int) -> Mapping[Any, Sequence[StubMessage]]:
         self.fetches += 1
@@ -68,14 +71,19 @@ class StubSource:
             if self.on_drained is not None:
                 self.on_drained()
             return {}
-        return {0: [StubMessage(value) for value in self._batches.pop(0)]}
+        messages: list[StubMessage] = []
+        for value in self._batches.pop(0):
+            messages.append(StubMessage(value, offset=self._next_offset))
+            self._next_offset += 1
+        return {0: messages}
 
-    async def commit(self) -> None:
+    async def commit(self, offsets: dict[Any, Any] | None = None) -> None:
         self.journal.append("commit")
         if self._commit_failures > 0:
             self._commit_failures -= 1
             raise RuntimeError("coordinator left the group")
         self.commits += 1
+        self.committed_offsets.append(offsets)
 
 
 class RecordingPublisher:
@@ -165,6 +173,7 @@ async def test_stop_finishes_the_in_flight_message_then_exits() -> None:
 
     assert [fact.employee_id for fact in publisher.facts] == [EMPLOYEE_A, EMPLOYEE_B]
     assert source.commits == 2
+    assert source.committed_offsets == [{0: 1}, {0: 2}]
     assert source.fetches == 1
 
 

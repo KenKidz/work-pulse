@@ -15,6 +15,7 @@ from app.dependencies import (
 from app.domains.realtime.policies import ensure_can_read_presence
 from app.domains.realtime.schemas import RealtimeBoardSnapshot
 from app.shared.errors import ForbiddenError
+from app.shared.presence import PresenceStreamError
 
 router = APIRouter()
 
@@ -32,13 +33,16 @@ async def get_realtime_board(
     identity: IdentityDep,
     service: RealtimeServiceDep,
 ) -> RealtimeBoardSnapshot:
-    ensure_can_read_presence(identity)
     return await service.snapshot(identity, _now())
 
 
 async def _forward_frames(websocket: WebSocket, frames: AsyncIterator[str]) -> None:
-    async for frame in frames:
-        await websocket.send_text(frame)
+    try:
+        async for frame in frames:
+            await websocket.send_text(frame)
+    except PresenceStreamError:
+        with suppress(WebSocketDisconnect, RuntimeError):
+            await websocket.close(code=1011)
 
 
 async def _receive_until_disconnect(websocket: WebSocket) -> None:

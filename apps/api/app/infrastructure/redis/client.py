@@ -17,13 +17,16 @@ def _running_loop() -> asyncio.AbstractEventLoop | None:
 
 def get_redis() -> Redis:
     global _client, _client_loop
+    current_loop = _running_loop()
     if _client is None:
         _client = Redis.from_url(
             get_settings().redis_url,
             socket_connect_timeout=0.5,
             socket_timeout=1,
         )
-        _client_loop = _running_loop()
+        _client_loop = current_loop
+    elif _client_loop is None and current_loop is not None:
+        _client_loop = current_loop
     return _client
 
 

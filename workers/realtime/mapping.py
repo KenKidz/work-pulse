@@ -27,10 +27,12 @@ def is_realtime_envelope(
     envelope: Mapping[str, Any], *, today: date | None = None
 ) -> bool:
     event_type = envelope.get("event_type")
+    version = envelope.get("version")
     if (
         not isinstance(event_type, str)
         or event_type not in _REALTIME_EVENT_TYPES
-        or envelope.get("version") != 1
+        or isinstance(version, bool)
+        or version != 1
     ):
         return False
     if event_type != LEAVE_APPROVED:
@@ -122,7 +124,10 @@ def _identifier(value: Any) -> UUID:
 def _timestamp(value: Any) -> datetime:
     if not isinstance(value, str):
         raise TypeError("occurred_at must be a string")
-    return datetime.fromisoformat(value)
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        raise ValueError("occurred_at must be timezone-aware")
+    return parsed
 
 
 def _workday(value: Any) -> date:

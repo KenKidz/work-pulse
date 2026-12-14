@@ -7,9 +7,16 @@ import { cn } from "cn";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/empty-state";
 
-import type { RealtimeActivityEntry } from "../types";
+import type { RealtimeActivityEntry, RealtimeActivityEntryAction } from "../types";
 import type { EmployeeDirectory } from "../utils";
 import { employeeDisplayName, formatClockTime } from "../utils";
+
+function activityActionLabel(
+  action: RealtimeActivityEntryAction,
+  t: ReturnType<typeof useTranslations<"realtime">>,
+): string {
+  return action === "checked_in" ? t("activity.checked_in") : t("activity.checked_out");
+}
 
 export function LiveActivityRail({
   activity,
@@ -42,7 +49,7 @@ export function LiveActivityRail({
                   directory,
                   t("employeeFallback", { id: latest.employee_id.slice(-4) }),
                 ),
-                action: t(`activity.${latest.action}` as never),
+                action: activityActionLabel(latest.action, t),
                 time: formatClockTime(latest.occurred_at, locale),
               })}
         </p>
@@ -58,18 +65,18 @@ export function LiveActivityRail({
           >
             <ol
               aria-label={t("activityRail.listLabel")}
-              className="relative flex flex-col gap-1 before:absolute before:inset-y-4 before:left-[4.125rem] before:w-px before:bg-border before:content-['']"
+              className="relative flex flex-col gap-1 before:absolute before:inset-y-4 before:left-[5.25rem] before:w-px before:bg-border before:content-['']"
             >
               {activity.map((entry) => {
                 const checkedIn = entry.action === "checked_in";
                 return (
                   <li
                     key={`${entry.employee_id}-${entry.action}-${entry.occurred_at}`}
-                    className="grid grid-cols-[3rem_0.75rem_minmax(0,1fr)] items-center gap-x-3 py-2"
+                    className="grid grid-cols-[4rem_1rem_minmax(0,1fr)] items-center gap-x-3 py-2"
                   >
                     <time
                       dateTime={entry.occurred_at}
-                      className="text-right font-mono text-xs text-muted-foreground tabular-nums"
+                      className="text-right font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums"
                     >
                       {formatClockTime(entry.occurred_at, locale)}
                     </time>
@@ -93,7 +100,7 @@ export function LiveActivityRail({
                         )}
                       </span>{" "}
                       <span className={cn(checkedIn ? "text-success" : "text-muted-foreground")}>
-                        {t(`activity.${entry.action}` as never)}
+                        {activityActionLabel(entry.action, t)}
                       </span>
                     </span>
                   </li>

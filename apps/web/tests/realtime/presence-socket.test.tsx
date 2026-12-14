@@ -10,6 +10,7 @@ import {
   type SocketFactory,
 } from "@/features/realtime/hooks/use-presence-socket";
 import type { PresenceRow, RealtimeBoardSnapshot } from "@/features/realtime/types";
+import { formatMinutes } from "@/features/realtime/utils";
 
 import { socketHarness } from "./helpers";
 
@@ -218,7 +219,7 @@ describe("usePresenceSocket", () => {
     const frame = {
       type: "presence.upsert",
       date: "2026-10-01",
-      counts: { present: 1, remote: 0, late: false, on_leave: 0, absent: 0, checked_out: 0 },
+      counts: { present: 1, remote: 0, late: 0, on_leave: 0, absent: 0, checked_out: 0 },
       row: row(WORKER_ID, "present"),
       occurred_at: "2026-10-01T09:30:00Z",
       reason: "checked_in",
@@ -278,9 +279,19 @@ describe("usePresenceSocket", () => {
     act(() => sockets[0]!.emitRaw("not json"));
     act(() => sockets[0]!.emitFrame({ type: "something.else", date: "2026-10-01" }));
     act(() => sockets[0]!.emitFrame({ type: "presence.upsert", date: "2026-10-01" }));
+    act(() =>
+      sockets[0]!.emitFrame({
+        type: "presence.upsert",
+        date: "2026-10-01",
+        counts: { present: 1, remote: 0, late: 0, on_leave: 0, absent: 0, checked_out: 0 },
+        row: { ...row(WORKER_ID, "present"), status: "not_a_status" },
+        occurred_at: "2026-10-01T09:30:00Z",
+        reason: "checked_in",
+      }),
+    );
 
     expect(cached(queryClient)).toBeUndefined();
-    expect(warn).toHaveBeenCalledTimes(3);
+    expect(warn).toHaveBeenCalledTimes(4);
   });
 
   it("reconnects with backoff and resyncs from the next snapshot", () => {
@@ -320,5 +331,17 @@ describe("usePresenceSocket", () => {
     unmount();
 
     expect(sockets[0]!.closed).toBe(true);
+  });
+});
+
+describe("formatMinutes", () => {
+  it("formats short single-char units without a space and multi-char units with a space", () => {
+    expect(formatMinutes(12, "h", "m")).toBe("12m");
+    expect(formatMinutes(120, "h", "m")).toBe("2h");
+    expect(formatMinutes(482, "h", "m")).toBe("8h 2m");
+    expect(formatMinutes(12, "giờ", "phút")).toBe("12 phút");
+    expect(formatMinutes(120, "giờ", "phút")).toBe("2 giờ");
+    expect(formatMinutes(482, "giờ", "phút")).toBe("8 giờ 2 phút");
+    expect(formatMinutes(-5, "h", "m")).toBe("0m");
   });
 });
