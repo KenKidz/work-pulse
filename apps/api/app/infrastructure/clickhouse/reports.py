@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any
@@ -41,7 +41,7 @@ def _decimal(value: object) -> Decimal:
 
 
 class ClickhouseReportsRepository:
-    def __init__(self, client: Client) -> None:
+    def __init__(self, client: Client | Callable[[], Client]) -> None:
         self._client = client
         self._checked_ready = False
 
@@ -471,7 +471,8 @@ ORDER BY {ordinals}
 
     def _query(self, sql: str, parameters: dict[str, Any]) -> Sequence[Sequence[Any]]:
         try:
-            return self._client.query(sql, parameters=parameters).result_rows
+            client = self._client() if callable(self._client) else self._client
+            return client.query(sql, parameters=parameters).result_rows
         except Exception as exc:  # noqa: BLE001 - every store failure is a 503
             raise ReportsUnavailableError() from exc
 

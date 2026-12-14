@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -803,6 +804,33 @@ async def test_validation_empty_results_and_tenant_isolation(
             )
             assert filtered.status_code == 200
             assert filtered.json()["rows"] == []
+
+
+@pytest.mark.asyncio
+async def test_concurrent_report_queries_never_collide_on_clickhouse_session(
+    client_factory: ClientFactory,
+    clickhouse: Client,
+) -> None:
+    assert clickhouse is not None
+    endpoints = (
+        "/api/v1/reports/overtime",
+        "/api/v1/reports/attendance",
+        "/api/v1/reports/leave",
+        "/api/v1/reports/headcount",
+    )
+
+    async with client_factory() as client:
+        responses = await asyncio.gather(
+            *(
+                client.get(path, params=_get_params())
+                for _ in range(3)
+                for path in endpoints
+            )
+        )
+
+    assert len(responses) == 12
+    for response in responses:
+        assert response.status_code == 200, response.text
 
 
 @pytest.mark.asyncio

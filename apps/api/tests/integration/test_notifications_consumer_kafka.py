@@ -158,6 +158,7 @@ async def _add_user(
 
 async def _seed_world(session: AsyncSession, tenant_id: UUID, suffix: str) -> World:
     refs = await _seed_refs(session, tenant_id, suffix)
+    tag = suffix.lower()
     manager_id = await _add_employee(
         session,
         tenant_id,
@@ -165,13 +166,13 @@ async def _seed_world(session: AsyncSession, tenant_id: UUID, suffix: str) -> Wo
         code=f"EMP-{suffix}-M",
         first_name="Mary",
         last_name="Manager",
-        email=f"mary.manager.{suffix}@employment.test",
+        email=f"mary.manager.{tag}@employment.test",
     )
     manager_user_id = await _add_user(
         session,
         tenant_id,
         employee_id=manager_id,
-        email=f"mary.manager.{suffix}@accounts.test",
+        email=f"mary.manager.{tag}@accounts.test",
     )
     employee_id = await _add_employee(
         session,
@@ -180,14 +181,14 @@ async def _seed_world(session: AsyncSession, tenant_id: UUID, suffix: str) -> Wo
         code=f"EMP-{suffix}-E",
         first_name="Ada",
         last_name="Lovelace",
-        email=f"ada.{suffix}@employment.test",
+        email=f"ada.{tag}@employment.test",
         manager_id=manager_id,
     )
     employee_user_id = await _add_user(
         session,
         tenant_id,
         employee_id=employee_id,
-        email=f"ada.{suffix}@accounts.test",
+        email=f"ada.{tag}@accounts.test",
     )
     await session.commit()
     return World(
@@ -195,11 +196,11 @@ async def _seed_world(session: AsyncSession, tenant_id: UUID, suffix: str) -> Wo
         manager_id=manager_id,
         manager_name="Mary Manager",
         manager_user_id=manager_user_id,
-        manager_account=f"mary.manager.{suffix}@accounts.test",
+        manager_account=f"mary.manager.{tag}@accounts.test",
         employee_id=employee_id,
         employee_name="Ada Lovelace",
         employee_user_id=employee_user_id,
-        employee_account=f"ada.{suffix}@accounts.test",
+        employee_account=f"ada.{tag}@accounts.test",
     )
 
 
@@ -207,6 +208,7 @@ async def _add_unmanaged_employee(
     session: AsyncSession, tenant_id: UUID, suffix: str
 ) -> UUID:
     refs = await _seed_refs(session, tenant_id, suffix)
+    tag = suffix.lower()
     employee_id = await _add_employee(
         session,
         tenant_id,
@@ -214,13 +216,13 @@ async def _add_unmanaged_employee(
         code=f"EMP-{suffix}-NM",
         first_name="Grace",
         last_name="Hopper",
-        email=f"grace.{suffix}@employment.test",
+        email=f"grace.{tag}@employment.test",
     )
     await _add_user(
         session,
         tenant_id,
         employee_id=employee_id,
-        email=f"grace.{suffix}@accounts.test",
+        email=f"grace.{tag}@accounts.test",
     )
     await session.commit()
     return employee_id
@@ -230,6 +232,7 @@ async def _add_employee_with_unlinked_manager(
     session: AsyncSession, tenant_id: UUID, suffix: str
 ) -> UUID:
     refs = await _seed_refs(session, tenant_id, suffix)
+    tag = suffix.lower()
     manager_id = await _add_employee(
         session,
         tenant_id,
@@ -237,7 +240,7 @@ async def _add_employee_with_unlinked_manager(
         code=f"EMP-{suffix}-UM",
         first_name="No",
         last_name="Account",
-        email=f"no.account.{suffix}@employment.test",
+        email=f"no.account.{tag}@employment.test",
     )
     employee_id = await _add_employee(
         session,
@@ -246,14 +249,14 @@ async def _add_employee_with_unlinked_manager(
         code=f"EMP-{suffix}-UE",
         first_name="Alan",
         last_name="Turing",
-        email=f"alan.{suffix}@employment.test",
+        email=f"alan.{tag}@employment.test",
         manager_id=manager_id,
     )
     await _add_user(
         session,
         tenant_id,
         employee_id=employee_id,
-        email=f"alan.{suffix}@accounts.test",
+        email=f"alan.{tag}@accounts.test",
     )
     await session.commit()
     return employee_id

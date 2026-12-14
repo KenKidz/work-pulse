@@ -37,7 +37,6 @@ from app.domains.performance.service import (
 )
 from app.domains.realtime.service import RealtimeService
 from app.domains.recruitment.service import RecruitmentService
-from app.domains.reports.exceptions import ReportsUnavailableError
 from app.domains.reports.service import ReportsService
 from app.infrastructure.clickhouse.client import get_clickhouse_client
 from app.infrastructure.clickhouse.reports import ClickhouseReportsRepository
@@ -265,12 +264,8 @@ def get_notification_inbox_service(session: SessionDep) -> NotificationInboxServ
 
 
 def get_reports_service(session: SessionDep) -> ReportsService:
-    try:
-        client = get_clickhouse_client()
-    except Exception as exc:  # noqa: BLE001 - the read side degrades to 503
-        raise ReportsUnavailableError() from exc
     return ReportsService(
-        repo=ClickhouseReportsRepository(client),
+        repo=ClickhouseReportsRepository(lambda: get_clickhouse_client()),
         labels=PostgresReferenceLabels(session),
         scope=PostgresEmployeeScope(session),
     )

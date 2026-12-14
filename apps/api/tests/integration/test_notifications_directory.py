@@ -1,11 +1,15 @@
 from datetime import date
+from types import SimpleNamespace
+from typing import Any, cast
 from uuid import UUID
 
+import pytest
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
 from app.domains.employees.schemas import EmployeeStatus, EmploymentType
+from app.domains.identity.exceptions import EmployeeLinkTakenError
 from app.domains.notifications.schemas import Recipient
 from app.infrastructure.postgres.recipient_directory import (
     PostgresRecipientDirectory,
@@ -212,7 +216,7 @@ async def test_actor_display_name_only_resolves_linked_accounts(
     assert await directory.actor_display_name(TENANT_A, other_user) is None
 
 
-async def test_multiple_linked_accounts_pick_lowest_id_and_log(
+async def test_second_linked_account_is_blocked_by_unique_employee_link(
     session: AsyncSession,
 ) -> None:
     directory = PostgresRecipientDirectory(session)
@@ -232,17 +236,52 @@ async def test_multiple_linked_accounts_pick_lowest_id_and_log(
         session,
         TENANT_A,
         employee_id=employee,
-        email="second@example.test",
-        user_id=second_id,
-    )
-    await _add_user(
-        session,
-        TENANT_A,
-        employee_id=employee,
         email="first@example.test",
         user_id=first_id,
     )
+    with pytest.raises(EmployeeLinkTakenError):
+        async with session.begin_nested():
+            await _add_user(
+                session,
+                TENANT_A,
+                employee_id=employee,
+                email="second@example.test",
+                user_id=second_id,
+            )
 
+    recipient = await directory.recipient(TENANT_A, employee)
+    assert recipient is not None
+    assert recipient.user_id == first_id
+    assert recipient.account_address == "first@example.test"
+
+
+async def test_multiple_linked_accounts_pick_lowest_id_and_log_defensively() -> None:
+    employee = uuid7()
+    first_id = UUID("00000000-0000-4000-8000-0000000000a1")
+    second_id = UUID("00000000-0000-4000-8000-0000000000a2")
+
+    class _StubResult:
+        def all(self) -> list[Any]:
+            return [
+                SimpleNamespace(
+                    id=first_id,
+                    email="first@example.test",
+                    first_name="Ada",
+                    last_name="Lovelace",
+                ),
+                SimpleNamespace(
+                    id=second_id,
+                    email="second@example.test",
+                    first_name="Ada",
+                    last_name="Lovelace",
+                ),
+            ]
+
+    class _StubSession:
+        async def execute(self, _stmt: Any) -> _StubResult:
+            return _StubResult()
+
+    directory = PostgresRecipientDirectory(cast(AsyncSession, _StubSession()))
     structlog.configure(cache_logger_on_first_use=False)
     with structlog.testing.capture_logs() as logs:
         recipient = await directory.recipient(TENANT_A, employee)

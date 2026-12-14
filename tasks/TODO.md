@@ -8,10 +8,11 @@ does the work.
 
 ## Later
 
-- [ ] Investigate the intermittent `reports_unavailable` 503 in `tests/e2e/reports.spec.ts` when the ClickHouse circuit breaker trips during the fixture poll: three consecutive `make check-e2e` runs on 2026-11-04 failed the same range request while the direct API returned 200 after the hop and the page rendered; add a retry or warm the breaker before the reports spec so the gate stays green.
 - [ ] Overtime inboxes resolve employee names from a single 100-row employee page (`useOvertimeDirectory`); with more than 100 employees the queue falls back to `Employee …<id>`. Fetch all directory pages (or enrich server-side) and cover the >100-employee case.
 
 ## Done
+
+- [x] ClickHouse concurrent-query 503 flake & CI Notifications test parity (2026-12-14): disabled `autogenerate_session_id` and switched `get_clickhouse_client()` to thread-local clients over a shared `PoolManager` (resolved on worker threads inside `ClickhouseReportsRepository._query`), eliminating ClickHouse `SESSION_IS_LOCKED` 503s under concurrent report polls (`reports.spec.ts` `Promise.all` + rapid filter edits) with a 12-way concurrent integration test; updated `test_notifications_consumer_kafka.py` and `test_notifications_directory.py` to match migration `0021` lowercase emails and `uq_users_tenant_employee`.
 
 - [x] Identity & Access review fixes (2026-12-04): blocked demoting the last active admin/super_admin in `UserService.update` (`409 last_admin`), normalized emails (`strip().lower()`) across login/users/repos with migration `0021` (`ck_users_email_normalized` + partial unique index `uq_users_tenant_employee` backstop), added dummy argon2id verification on unknown/inactive logins for timing parity, bounded passwords to 10–128 chars (regenerated OpenAPI + `@workpulse/api-client`), fixed `AuthGate` to only log out on `401` (transient errors render an inline alert + Retry) and `useCurrentUser` to `retry: false`, expanded `proxy.ts` to cover all 13 `(dashboard)` roots with a drift-proof test, fixed `UserFormDialog` 2-column `items-start` alignment, and added the self-service `ChangePasswordDialog` in `UserMenu` (en + vi).
 - [x] Setup hygiene (2026-12-04): `.gitattributes` pins `*.sh` to LF (CRLF checkouts under `core.autocrlf=true` broke `full-hop.sh` / `ops/deploy/*.sh` in bash); AGENTS.md documents the WSL requirement and the two env files, and the `make dev` row now names MinIO + CDC registration; stale `dev.sh` comments fixed. Docs/attributes only.
