@@ -91,7 +91,9 @@
     "verifiedEmpty": "Không có dòng đã xác minh nào trong thời gian hoàn tác.",
     "swipe": "Vuốt ngang để xem mọi trường của yêu cầu.",
     "pendingLabel": "Yêu cầu tăng ca đang chờ nhân sự xác minh",
+    "pendingContainerLabel": "Yêu cầu tăng ca đang chờ nhân sự xác minh. Cuộn ngang để đọc mọi cột.",
     "verifiedLabel": "Yêu cầu tăng ca đã xác minh trong thời gian hoàn tác",
+    "verifiedContainerLabel": "Yêu cầu tăng ca đã xác minh trong thời gian hoàn tác. Cuộn ngang để đọc mọi cột.",
     "columns": {
       "employee": "Nhân viên",
       "workDate": "Ngày làm",
@@ -157,7 +159,8 @@
     "notManagerApproved": "Yêu cầu này không còn chờ nhân sự xác minh. Hãy làm mới và thử lại.",
     "notOpen": "Yêu cầu này không thể rút hoặc từ chối nữa. Hãy làm mới và thử lại.",
     "requestNotFound": "Yêu cầu tăng ca này không còn khả dụng.",
-    "forbiddenWithdraw": "Bạn chỉ có thể rút yêu cầu tăng ca của chính mình."
+    "forbiddenWithdraw": "Bạn chỉ có thể rút yêu cầu tăng ca của chính mình.",
+    "validationError": "Vui lòng kiểm tra thông tin nhập và thử lại."
   },
   "toasts": {
     "submitted": "Đã gửi yêu cầu tăng ca",

@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useGetCurrentEmployee, useListEmployees } from "@workpulse/api-client/employees";
+import { listEmployees, useGetCurrentEmployee } from "@workpulse/api-client/employees";
 import {
   useListOvertimeRequests,
   useRejectOvertimeRequest,
@@ -49,7 +49,7 @@ vi.mock("sonner", () => ({
 }));
 
 vi.mock("@workpulse/api-client/employees", () => ({
-  useListEmployees: vi.fn(),
+  listEmployees: vi.fn(),
   useGetCurrentEmployee: vi.fn(),
 }));
 
@@ -133,7 +133,14 @@ beforeEach(() => {
     params?.status === "hr_verified"
       ? requestPageState([VERIFIED_REQUEST])
       : requestPageState([PENDING_REQUEST])) as never);
-  wireQuery(useListEmployees, requestPageState([WENDY, PAT]));
+  vi.mocked(listEmployees).mockResolvedValue({
+    status: 200,
+    data: {
+      items: [WENDY, PAT],
+      page: { page: 1, page_size: 100, total_items: 2, total_pages: 1 },
+    },
+    headers: new Headers(),
+  } as never);
   wireQuery(useGetCurrentEmployee, itemState(null));
   wireMutation(useVerifyOvertimeRequest as unknown as MutateFn, verify);
   wireMutation(useRejectOvertimeRequest as unknown as MutateFn, reject);

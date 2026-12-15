@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useGetCurrentEmployee, useListEmployees } from "@workpulse/api-client/employees";
+import { listEmployees, useGetCurrentEmployee } from "@workpulse/api-client/employees";
 import {
   useApproveOvertimeRequest,
   useListOvertimeRequests,
@@ -49,7 +49,7 @@ vi.mock("sonner", () => ({
 }));
 
 vi.mock("@workpulse/api-client/employees", () => ({
-  useListEmployees: vi.fn(),
+  listEmployees: vi.fn(),
   useGetCurrentEmployee: vi.fn(),
 }));
 
@@ -151,7 +151,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   auth.user = { ...auth.user, role: "manager", employee_id: MANAGER_ID };
   wireQuery(useListOvertimeRequests, requestPageState([WENDY_REQUEST, OWN_REQUEST]));
-  wireQuery(useListEmployees, requestPageState([WENDY]));
+  vi.mocked(listEmployees).mockResolvedValue({
+    status: 200,
+    data: {
+      items: [WENDY],
+      page: { page: 1, page_size: 100, total_items: 1, total_pages: 1 },
+    },
+    headers: new Headers(),
+  } as never);
   wireQuery(useGetCurrentEmployee, itemState(MANAGER));
   wireMutation(useApproveOvertimeRequest as unknown as MutateFn, approve);
   wireMutation(useRejectOvertimeRequest as unknown as MutateFn, reject);
@@ -238,7 +245,35 @@ describe("ManagerInbox", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "You can’t decide your own overtime request.",
     );
+    expect(toast.error).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("resolves employee names from later directory pages (>100 employees)", async () => {
+    const PAGE_TWO_ID = "01900000-0000-7000-8000-000000000199";
+    const PAGE_TWO_REQUEST = overtimeRequest({
+      id: "01900000-0000-7000-8000-00000000o099",
+      employee_id: PAGE_TWO_ID,
+      work_date: "2030-11-04",
+      hours: 2,
+    });
+    wireQuery(useListOvertimeRequests, requestPageState([PAGE_TWO_REQUEST]));
+    vi.mocked(listEmployees).mockImplementation((async (params?: { page?: number }) => ({
+      status: 200,
+      data: {
+        items:
+          params?.page === 2
+            ? [{ ...WENDY, id: PAGE_TWO_ID, first_name: "Priya", last_name: "Patel" }]
+            : [WENDY],
+        page: { page: params?.page ?? 1, page_size: 100, total_items: 101, total_pages: 2 },
+      },
+      headers: new Headers(),
+    })) as never);
+
+    renderWithClient(<ManagerInbox />);
+
+    expect(await screen.findByText("Priya Patel")).toBeInTheDocument();
+    expect(screen.queryByText(/Employee …/)).not.toBeInTheDocument();
   });
 
   it("hides the inbox from roles that cannot approve", () => {

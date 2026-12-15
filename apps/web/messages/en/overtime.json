@@ -91,7 +91,9 @@
     "verifiedEmpty": "No verified rows inside the payroll un-verify window.",
     "swipe": "Swipe sideways to see every request field.",
     "pendingLabel": "Overtime requests awaiting HR verification",
+    "pendingContainerLabel": "Overtime requests awaiting HR verification. Scroll horizontally to read all columns.",
     "verifiedLabel": "Verified overtime requests inside the un-verify window",
+    "verifiedContainerLabel": "Verified overtime requests inside the un-verify window. Scroll horizontally to read all columns.",
     "columns": {
       "employee": "Employee",
       "workDate": "Work date",
@@ -157,7 +159,8 @@
     "notManagerApproved": "This request is no longer waiting for HR verification. Refresh and try again.",
     "notOpen": "This request can no longer be withdrawn or rejected. Refresh and try again.",
     "requestNotFound": "This overtime request is no longer available.",
-    "forbiddenWithdraw": "You can only withdraw your own overtime request."
+    "forbiddenWithdraw": "You can only withdraw your own overtime request.",
+    "validationError": "Please check your input and try again."
   },
   "toasts": {
     "submitted": "Overtime request submitted",

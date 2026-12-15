@@ -19,8 +19,14 @@ import {
 } from "@/components/ui/table";
 import { useAuth } from "@/features/auth/components/AuthGate";
 
+import { useApiErrorTranslator } from "@/lib/api-errors";
+
 import { formatDate, formatHours } from "../dates";
-import { useOvertimeDirectory, useOvertimeRequests } from "../hooks/use-overtime";
+import {
+  overtimeLoadError,
+  useOvertimeDirectory,
+  useOvertimeRequests,
+} from "../hooks/use-overtime";
 import { OVERTIME_MANAGER_STEP_ROLES, isForbiddenError, overtimeEmployeeLabel } from "../labels";
 import type { OvertimeRequest } from "../types";
 import { DecisionDialog, type OvertimeDecisionTarget } from "./DecisionDialog";
@@ -38,6 +44,7 @@ function ManagerInboxTable({ currentEmployeeId }: { currentEmployeeId: string | 
   const t = useTranslations("overtime");
   const locale = useLocale();
   const common = useTranslations("common.actions");
+  const errors = useApiErrorTranslator("overtime.errors");
   const [target, setTarget] = useState<OvertimeDecisionTarget | null>(null);
   const [page, setPage] = useState(1);
   const requestsQuery = useOvertimeRequests(
@@ -82,7 +89,11 @@ function ManagerInboxTable({ currentEmployeeId }: { currentEmployeeId: string | 
               <CircleAlert aria-hidden="true" />
               <AlertTitle>{denied ? t("manager.deniedTitle") : t("manager.errorTitle")}</AlertTitle>
               <AlertDescription>
-                <p>{denied ? t("manager.denied") : t("manager.loadError")}</p>
+                <p>
+                  {denied
+                    ? t("manager.denied")
+                    : overtimeLoadError(requestsQuery.error, errors, t("manager.loadError"))}
+                </p>
                 {!denied ? (
                   <Button
                     variant="outline"

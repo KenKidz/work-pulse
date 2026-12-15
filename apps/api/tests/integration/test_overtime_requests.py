@@ -204,6 +204,18 @@ async def test_submit_returns_201_requested_with_audit_and_event(
     assert payload["data"]["hours"] == 2.5
     assert PII_REASON not in str(payload)
 
+    async with client_factory(identity(role=Role.EMPLOYEE)) as employee:
+        blank = await _submit(
+            employee,
+            work_date=date(2026, 10, 20),
+            hours="1.00",
+            reason="   ",
+        )
+    assert blank.status_code == 201
+    assert blank.json()["reason"] is None
+    audit_after_blank = await _audit_rows(session)
+    assert "reason" not in (audit_after_blank[-1].changes or {})
+
 
 async def test_approve_and_verify_store_notes_but_never_emit_them(
     client_factory: ClientFactory,

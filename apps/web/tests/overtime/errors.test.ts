@@ -6,11 +6,13 @@ import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import {
   overtimeDecisionError,
   overtimeFieldErrors,
+  overtimeLoadError,
   overtimeWithdrawError,
 } from "@/features/overtime/hooks/use-overtime";
 import messages from "@/messages/en";
 
 const t = createTranslator({ locale: "en", messages, namespace: "overtime.errors" });
+const commonT = createTranslator({ locale: "en", messages, namespace: "common.errors" });
 
 const PINNED_CODES = [
   "overtime_overlaps",
@@ -42,10 +44,29 @@ describe("overtime error catalog", () => {
     expect(overtimeWithdrawError(apiError(404, null, "Not found"), t)).toBe(t("requestNotFound"));
   });
 
-  it("falls back to the server message for an unmapped code", () => {
-    expect(overtimeDecisionError(apiError(400, "something_else", "A readable message"), t)).toBe(
-      "A readable message",
+  it("maps 422 validation errors and never leaks raw server messages", () => {
+    expect(overtimeFieldErrors(apiError(422, "validation_error", "raw"), t).root).toBe(
+      t("validationError"),
     );
+    expect(overtimeDecisionError(apiError(422, null, "raw"), t)).toBe(t("validationError"));
+    expect(overtimeDecisionError(apiError(400, "something_else", "Raw English message"), t)).toBe(
+      t("generic"),
+    );
+    expect(overtimeWithdrawError(apiError(500, "boom", "Raw English message"), t)).toBe(
+      t("generic"),
+    );
+  });
+
+  it("routes shared 429/503 load failures and falls back otherwise", () => {
+    const shared = (key: string) =>
+      key === "rateLimited" || key === "dependencyUnavailable" ? commonT(key) : t(key as never);
+    expect(overtimeLoadError(apiError(429, "rate_limited"), shared, "fallback")).toBe(
+      commonT("rateLimited"),
+    );
+    expect(overtimeLoadError(apiError(503, "dependency_unavailable"), shared, "fallback")).toBe(
+      commonT("dependencyUnavailable"),
+    );
+    expect(overtimeLoadError(new Error("network"), shared, "fallback")).toBe("fallback");
   });
 
   it("returns the generic sentence for a non-API failure", () => {

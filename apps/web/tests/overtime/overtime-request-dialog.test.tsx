@@ -86,6 +86,7 @@ describe("OvertimeRequestDialog", () => {
     expect(
       await screen.findByText("You already have an open overtime request for that date."),
     ).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
   });

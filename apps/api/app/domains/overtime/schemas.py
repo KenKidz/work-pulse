@@ -10,6 +10,7 @@ from pydantic import (
     Field,
     PlainSerializer,
     WithJsonSchema,
+    field_validator,
 )
 
 from app.shared.pagination import Page
@@ -73,6 +74,13 @@ class OvertimeRequest(BaseModel):
     updated_at: datetime
 
 
+def _strip_optional_str(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+    stripped = value.strip()
+    return stripped or None
+
+
 class OvertimeRequestCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -84,11 +92,21 @@ class OvertimeRequestCreate(BaseModel):
     )
     reason: str | None = Field(default=None, min_length=1, max_length=500)
 
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _trim_reason(cls, value: object) -> object:
+        return _strip_optional_str(value)
+
 
 class OvertimeDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     note: str | None = Field(default=None, min_length=1, max_length=500)
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _trim_note(cls, value: object) -> object:
+        return _strip_optional_str(value)
 
 
 class OvertimeRequestListPage(BaseModel):

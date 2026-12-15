@@ -130,8 +130,8 @@ class OvertimeService:
         payload: OvertimeDecision,
         now: datetime,
     ) -> OvertimeRequest:
-        request = await self._decidable(identity, request_id)
         ensure_can_approve(identity)
+        request = await self._decidable(identity, request_id)
         if request.status is not OvertimeRequestStatus.REQUESTED:
             raise OvertimeNotRequestedError()
 
@@ -187,8 +187,8 @@ class OvertimeService:
         payload: OvertimeDecision,
         now: datetime,
     ) -> OvertimeRequest:
-        request = await self._decidable(identity, request_id)
         ensure_can_verify(identity)
+        request = await self._decidable(identity, request_id)
         if request.status is not OvertimeRequestStatus.MANAGER_APPROVED:
             raise OvertimeNotManagerApprovedError()
 
@@ -244,10 +244,10 @@ class OvertimeService:
         payload: OvertimeDecision,
         now: datetime,
     ) -> OvertimeRequest:
+        ensure_can_approve(identity)
         request = await self._decidable(identity, request_id)
         match request.status:
             case OvertimeRequestStatus.REQUESTED:
-                ensure_can_approve(identity)
                 rejected_from = OvertimeRejectedFrom.REQUESTED
                 manager_note, hr_note = payload.note, None
             case OvertimeRequestStatus.MANAGER_APPROVED:
@@ -259,7 +259,6 @@ class OvertimeService:
                 rejected_from = OvertimeRejectedFrom.HR_VERIFIED
                 manager_note, hr_note = None, payload.note
             case _:
-                ensure_can_approve(identity)
                 raise OvertimeNotOpenError()
 
         tenant_id = identity.tenant_id
@@ -377,6 +376,8 @@ class OvertimeService:
         page: PageParams,
     ) -> OvertimeRequestListPage:
         employee_ids = await self._list_scope(identity, employee_id)
+        if from_date is not None and to_date is not None and from_date > to_date:
+            return OvertimeRequestListPage(items=[], page=page.make_page(0))
         filters = OvertimeRequestFilters(
             employee_ids=employee_ids,
             status=status,

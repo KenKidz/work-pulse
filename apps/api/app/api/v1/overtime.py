@@ -4,7 +4,6 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 
 from app.dependencies import IdentityDep, OvertimeServiceDep
-from app.domains.overtime.policies import ensure_can_approve, ensure_can_verify
 from app.domains.overtime.schemas import (
     OvertimeDecision,
     OvertimeRequest,
@@ -83,7 +82,6 @@ async def approve_overtime_request(
     identity: IdentityDep,
     service: OvertimeServiceDep,
 ) -> OvertimeRequest:
-    ensure_can_approve(identity)
     return await service.approve(identity, id, payload, _now())
 
 
@@ -98,7 +96,6 @@ async def verify_overtime_request(
     identity: IdentityDep,
     service: OvertimeServiceDep,
 ) -> OvertimeRequest:
-    ensure_can_verify(identity)
     return await service.verify(identity, id, payload, _now())
 
 

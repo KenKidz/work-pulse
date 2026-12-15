@@ -8,9 +8,9 @@ does the work.
 
 ## Later
 
-- [ ] Overtime inboxes resolve employee names from a single 100-row employee page (`useOvertimeDirectory`); with more than 100 employees the queue falls back to `Employee …<id>`. Fetch all directory pages (or enrich server-side) and cover the >100-employee case.
-
 ## Done
+
+- [x] Overtime review fixes (2026-12-15): switched `useOvertimeDirectory` to shared paginated `useEmployeeDirectory` + `useGetCurrentEmployee` (>100 employees covered by unit test), removed duplicate raw-English `toast.error` callbacks and raw `error.message` fallbacks in `use-overtime.ts`, routed query load errors through `sharedApiErrorMessage`, localized `HrVerificationQueue` `containerLabel` in `en`/`vi`, stacked mobile date filters below `sm` in `MyOvertimeTable`, aligned `dates.ts` (`dayjs.utc`) + `workpulse-ui` polish (`OvertimePagination`, `DecisionDialog`, `aria-hidden`, `onCreated` pagination reset); removed router-level policy checks in `api/v1/overtime.py` and hoisted role gates to the top of `OvertimeService.approve`/`verify`/`reject` (closing the `reject` existence oracle), normalized whitespace-only `reason`/`note` to `None` in `overtime/schemas.py`, and short-circuited inverted `from > to` windows in `list_requests`.
 
 - [x] ClickHouse concurrent-query 503 flake & CI Notifications test parity (2026-12-14): disabled `autogenerate_session_id` and switched `get_clickhouse_client()` to thread-local clients over a shared `PoolManager` (resolved on worker threads inside `ClickhouseReportsRepository._query`), eliminating ClickHouse `SESSION_IS_LOCKED` 503s under concurrent report polls (`reports.spec.ts` `Promise.all` + rapid filter edits) with a 12-way concurrent integration test; updated `test_notifications_consumer_kafka.py` and `test_notifications_directory.py` to match migration `0021` lowercase emails and `uq_users_tenant_employee`.
 

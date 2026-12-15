@@ -45,9 +45,14 @@ const EMPTY_VALUES: OvertimeRequestFormValues = {
 type OvertimeRequestDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCreated?: () => void;
 };
 
-export function OvertimeRequestDialog({ open, onOpenChange }: OvertimeRequestDialogProps) {
+export function OvertimeRequestDialog({
+  open,
+  onOpenChange,
+  onCreated,
+}: OvertimeRequestDialogProps) {
   const t = useTranslations("overtime.request");
   const common = useTranslations("common.actions");
   const validation = useTranslations("overtime.validation");
@@ -70,6 +75,7 @@ export function OvertimeRequestDialog({ open, onOpenChange }: OvertimeRequestDia
           reason: values.reason?.trim() ? values.reason.trim() : null,
         },
       });
+      onCreated?.();
       onOpenChange(false);
     } catch (error) {
       const fieldErrors = overtimeFieldErrors(error, errors);

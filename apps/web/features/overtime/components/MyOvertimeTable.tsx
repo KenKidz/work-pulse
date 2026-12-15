@@ -32,6 +32,7 @@ import { useApiErrorTranslator } from "@/lib/api-errors";
 
 import { formatDate, formatHours } from "../dates";
 import {
+  overtimeLoadError,
   overtimeWithdrawError,
   useOvertimeRequests,
   useWithdrawOvertimeAction,
@@ -76,7 +77,7 @@ function FiltersRow({
 
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="overtime-filters">
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex">
+      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
         <Input
           aria-label={t("fromWorkDate")}
           type="date"
@@ -188,14 +189,8 @@ export function MyOvertimeTable() {
             {t("myRequests.description")}
           </p>
         </div>
-        <Button
-          className="min-h-11"
-          onClick={() => {
-            setPage(1);
-            setDialogOpen(true);
-          }}
-        >
-          <CalendarPlus />
+        <Button className="min-h-11 sm:min-h-9" onClick={() => setDialogOpen(true)}>
+          <CalendarPlus aria-hidden="true" />
           {t("myRequests.request")}
         </Button>
       </div>
@@ -225,7 +220,7 @@ export function MyOvertimeTable() {
             <Alert variant="destructive">
               <CircleAlert aria-hidden="true" />
               <AlertDescription>
-                <p>{t("myRequests.loadError")}</p>
+                <p>{overtimeLoadError(requestsQuery.error, errors, t("myRequests.loadError"))}</p>
                 <Button
                   variant="outline"
                   size="sm"
@@ -347,7 +342,13 @@ export function MyOvertimeTable() {
         )}
       </Card>
 
-      {dialogOpen ? <OvertimeRequestDialog open onOpenChange={setDialogOpen} /> : null}
+      {dialogOpen ? (
+        <OvertimeRequestDialog
+          open
+          onOpenChange={setDialogOpen}
+          onCreated={() => setPage(1)}
+        />
+      ) : null}
     </section>
   );
 }

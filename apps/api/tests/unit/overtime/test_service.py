@@ -449,10 +449,13 @@ async def test_employee_and_finance_cannot_decide(
     request = await submit(service, work_date=date(2026, 10, 12))
     caller = identity(role=role, employee_id=REPORT)
 
-    with pytest.raises(ForbiddenError):
-        await service.approve(caller, request.id, OvertimeDecision(), NOW)
-    with pytest.raises(ForbiddenError):
-        await service.reject(caller, request.id, OvertimeDecision(), NOW)
+    for target_id in (request.id, uuid7()):
+        with pytest.raises(ForbiddenError):
+            await service.approve(caller, target_id, OvertimeDecision(), NOW)
+        with pytest.raises(ForbiddenError):
+            await service.verify(caller, target_id, OvertimeDecision(), NOW)
+        with pytest.raises(ForbiddenError):
+            await service.reject(caller, target_id, OvertimeDecision(), NOW)
 
 
 async def test_manager_cannot_verify_or_reject_after_approval(
@@ -603,6 +606,14 @@ async def test_list_requests_scopes_by_role_and_filters(
     with pytest.raises(EmployeeNotFoundError):
         await service.list_requests(decider(), employee_id=uuid7(), page=PageParams())
 
+    inverted = await service.list_requests(
+        decider(),
+        from_date=date(2026, 10, 4),
+        to_date=date(2026, 10, 1),
+        page=PageParams(),
+    )
+    assert inverted.items == [] and inverted.page.total_items == 0
+
     cross_tenant = await service.list_requests(
         identity(tenant_id=TENANT_B), page=PageParams()
     )
@@ -661,8 +672,20 @@ def test_hours_boundaries_are_accepted(hours: Decimal) -> None:
 
 
 def test_reason_and_note_length_bounds() -> None:
-    with pytest.raises(ValidationError):
-        OvertimeRequestCreate(work_date=TODAY, hours=Decimal("1"), reason="")
+    assert (
+        OvertimeRequestCreate(work_date=TODAY, hours=Decimal("1"), reason="").reason
+        is None
+    )
+    assert (
+        OvertimeRequestCreate(work_date=TODAY, hours=Decimal("1"), reason="   ").reason
+        is None
+    )
+    assert (
+        OvertimeRequestCreate(
+            work_date=TODAY, hours=Decimal("1"), reason="  Late deploy  "
+        ).reason
+        == "Late deploy"
+    )
     with pytest.raises(ValidationError):
         OvertimeRequestCreate(work_date=TODAY, hours=Decimal("1"), reason="x" * 501)
     assert (
@@ -672,8 +695,9 @@ def test_reason_and_note_length_bounds() -> None:
         == "x" * 500
     )
 
-    with pytest.raises(ValidationError):
-        OvertimeDecision(note="")
+    assert OvertimeDecision(note="").note is None
+    assert OvertimeDecision(note="   ").note is None
+    assert OvertimeDecision(note="  Confirmed  ").note == "Confirmed"
     with pytest.raises(ValidationError):
         OvertimeDecision(note="x" * 501)
     assert OvertimeDecision(note="x" * 500).note == "x" * 500

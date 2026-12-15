@@ -22,20 +22,20 @@ export function OvertimePagination({ page, label, onPageChange }: OvertimePagina
       <Button
         variant="outline"
         size="sm"
-        className="min-h-11 sm:min-h-8"
+        className="min-h-11 sm:min-h-7"
         aria-label={t("previousAria", { label })}
         disabled={page.page <= 1}
         onClick={() => onPageChange(page.page - 1)}
       >
         {t("previous")}
       </Button>
-      <span className="text-muted-foreground">
+      <span className="font-mono text-muted-foreground tabular-nums">
         {t("pageOf", { page: page.page, total: page.total_pages })}
       </span>
       <Button
         variant="outline"
         size="sm"
-        className="min-h-11 sm:min-h-8"
+        className="min-h-11 sm:min-h-7"
         aria-label={t("nextAria", { label })}
         disabled={page.page >= page.total_pages}
         onClick={() => onPageChange(page.page + 1)}

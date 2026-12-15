@@ -20,8 +20,14 @@ import {
 } from "@/components/ui/table";
 import { useAuth } from "@/features/auth/components/AuthGate";
 
+import { useApiErrorTranslator } from "@/lib/api-errors";
+
 import { formatDate, formatHours } from "../dates";
-import { useOvertimeDirectory, useOvertimeRequests } from "../hooks/use-overtime";
+import {
+  overtimeLoadError,
+  useOvertimeDirectory,
+  useOvertimeRequests,
+} from "../hooks/use-overtime";
 import {
   OVERTIME_HR_STEP_ROLES,
   isForbiddenError,
@@ -45,6 +51,7 @@ export function HrVerificationQueue() {
 function HrVerificationQueueTable({ currentEmployeeId }: { currentEmployeeId: string | null }) {
   const t = useTranslations("overtime");
   const common = useTranslations("common.actions");
+  const errors = useApiErrorTranslator("overtime.errors");
   const [target, setTarget] = useState<OvertimeDecisionTarget | null>(null);
   const [pendingPage, setPendingPage] = useState(1);
   const [verifiedPage, setVerifiedPage] = useState(1);
@@ -108,7 +115,15 @@ function HrVerificationQueueTable({ currentEmployeeId }: { currentEmployeeId: st
               <CircleAlert aria-hidden="true" />
               <AlertTitle>{denied ? t("hr.deniedTitle") : t("hr.errorTitle")}</AlertTitle>
               <AlertDescription>
-                <p>{denied ? t("hr.denied") : t("hr.loadError")}</p>
+                <p>
+                  {denied
+                    ? t("hr.denied")
+                    : overtimeLoadError(
+                        pendingQuery.error ?? verifiedQuery.error,
+                        errors,
+                        t("hr.loadError"),
+                      )}
+                </p>
                 {!denied ? (
                   <Button variant="outline" size="sm" className="mt-2" onClick={retry}>
                     {common("retry")}
@@ -215,7 +230,7 @@ function QueueTable({
           <p className="px-4 py-2 text-xs text-muted-foreground sm:hidden">{t("swipe")}</p>
           <Table
             aria-label={tableLabel}
-            containerLabel={`${tableLabel}. Scroll horizontally to read all columns.`}
+            containerLabel={pending ? t("pendingContainerLabel") : t("verifiedContainerLabel")}
           >
             <TableHeader>
               <TableRow className="hover:bg-transparent">

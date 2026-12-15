@@ -186,6 +186,7 @@ describe("MyOvertimeTable", () => {
         "This request can no longer be withdrawn or rejected. Refresh and try again.",
       ),
     ).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("filters by status through the pinned lowercase wire value", async () => {

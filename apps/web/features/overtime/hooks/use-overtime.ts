@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useGetCurrentEmployee, useListEmployees } from "@workpulse/api-client/employees";
+import { useGetCurrentEmployee } from "@workpulse/api-client/employees";
 import {
   useApproveOvertimeRequest,
   useCreateOvertimeRequest,
@@ -15,12 +15,9 @@ import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
+import { useEmployeeDirectory } from "@/features/employees/hooks/use-employee-directory";
 import { invalidateOvertimeRequests } from "../api";
-import {
-  sharedApiErrorMessage,
-  useApiErrorTranslator,
-  type SharedApiErrorTranslator,
-} from "@/lib/api-errors";
+import { sharedApiErrorMessage, type SharedApiErrorTranslator } from "@/lib/api-errors";
 import { isOvertimeDeciding, isOvertimePayrollBound } from "../labels";
 import type { ListOvertimeRequestsParams } from "../types";
 
@@ -67,15 +64,14 @@ export function useOvertimeDirectory({
   enabled?: boolean;
   hasEmployeeLink?: boolean;
 } = {}): ReadonlyMap<string, string> {
-  const employeesQuery = useListEmployees({ page_size: 100 }, { query: { enabled } });
+  const employeesQuery = useEmployeeDirectory(enabled);
   const meQuery = useGetCurrentEmployee({
     query: { enabled: enabled && hasEmployeeLink },
   });
 
   return useMemo(() => {
     const names = new Map<string, string>();
-    const employees = employeesQuery.data?.status === 200 ? employeesQuery.data.data.items : [];
-    for (const employee of employees) {
+    for (const employee of employeesQuery.data ?? []) {
       names.set(employee.id, `${employee.first_name} ${employee.last_name}`.trim());
     }
     const me = meQuery.data?.status === 200 ? meQuery.data.data : null;
@@ -84,6 +80,14 @@ export function useOvertimeDirectory({
     }
     return names;
   }, [employeesQuery.data, meQuery.data]);
+}
+
+export function overtimeLoadError(
+  error: unknown,
+  t: SharedApiErrorTranslator,
+  fallback: string,
+): string {
+  return sharedApiErrorMessage(error, t) ?? fallback;
 }
 
 export type OvertimeFieldName = "work_date" | "hours" | "reason" | "root";
@@ -97,6 +101,7 @@ type FieldErrorTranslator = (
     | "employeeNotActive"
     | "employeeNotFound"
     | "forbiddenClaim"
+    | "validationError"
     | "generic",
 ) => string;
 
@@ -115,8 +120,11 @@ export function overtimeFieldErrors(error: unknown, t: FieldErrorTranslator): Ov
         return { root: t("employeeNotFound") };
       case "forbidden":
         return { root: t("forbiddenClaim") };
+      case "validation_error":
+        return { root: t("validationError") };
       default:
-        return { root: error.message };
+        if (error.status === 422) return { root: t("validationError") };
+        return { root: t("generic") };
     }
   }
   return { root: t("generic") };
@@ -129,6 +137,7 @@ type DecisionErrorTranslator = (
     | "notManagerApproved"
     | "notOpen"
     | "requestNotFound"
+    | "validationError"
     | "generic",
 ) => string;
 
@@ -147,17 +156,20 @@ export function overtimeDecisionError(error: unknown, t: DecisionErrorTranslator
         return t("notOpen");
       case "overtime_request_not_found":
         return t("requestNotFound");
+      case "validation_error":
+        return t("validationError");
       default:
         if (error.status === 403) return t("selfDecision");
         if (error.status === 404) return t("requestNotFound");
-        return error.message;
+        if (error.status === 422) return t("validationError");
+        return t("generic");
     }
   }
   return t("generic");
 }
 
 type WithdrawErrorTranslator = (
-  key: "forbiddenWithdraw" | "notOpen" | "requestNotFound" | "generic",
+  key: "forbiddenWithdraw" | "notOpen" | "requestNotFound" | "validationError" | "generic",
 ) => string;
 
 export function overtimeWithdrawError(error: unknown, t: WithdrawErrorTranslator): string {
@@ -171,26 +183,20 @@ export function overtimeWithdrawError(error: unknown, t: WithdrawErrorTranslator
         return t("notOpen");
       case "overtime_request_not_found":
         return t("requestNotFound");
+      case "validation_error":
+        return t("validationError");
       default:
         if (error.status === 403) return t("forbiddenWithdraw");
         if (error.status === 404) return t("requestNotFound");
-        return error.message;
+        if (error.status === 422) return t("validationError");
+        return t("generic");
     }
   }
   return t("generic");
 }
 
-type ErrorTranslator = (key: "generic") => string;
-
-function errorMessage(error: unknown, t: ErrorTranslator): string {
-  const shared = sharedApiErrorMessage(error, t as unknown as SharedApiErrorTranslator);
-  if (shared !== null) return shared;
-  return error instanceof ApiError ? error.message : t("generic");
-}
-
 export function useCreateOvertimeAction() {
   const t = useTranslations("overtime.toasts");
-  const errors = useApiErrorTranslator("overtime.errors");
   const queryClient = useQueryClient();
   return useCreateOvertimeRequest({
     mutation: {
@@ -198,14 +204,12 @@ export function useCreateOvertimeAction() {
         await invalidateOvertimeRequests(queryClient);
         toast.success(t("submitted"));
       },
-      onError: (error) => toast.error(errorMessage(error, errors)),
     },
   });
 }
 
 export function useApproveOvertimeAction() {
   const t = useTranslations("overtime.toasts");
-  const errors = useApiErrorTranslator("overtime.errors");
   const queryClient = useQueryClient();
   return useApproveOvertimeRequest({
     mutation: {
@@ -213,14 +217,12 @@ export function useApproveOvertimeAction() {
         await invalidateOvertimeRequests(queryClient);
         toast.success(t("approved"));
       },
-      onError: (error) => toast.error(errorMessage(error, errors)),
     },
   });
 }
 
 export function useVerifyOvertimeAction() {
   const t = useTranslations("overtime.toasts");
-  const errors = useApiErrorTranslator("overtime.errors");
   const queryClient = useQueryClient();
   return useVerifyOvertimeRequest({
     mutation: {
@@ -228,14 +230,12 @@ export function useVerifyOvertimeAction() {
         await invalidateOvertimeRequests(queryClient);
         toast.success(t("verified"));
       },
-      onError: (error) => toast.error(errorMessage(error, errors)),
     },
   });
 }
 
 export function useRejectOvertimeAction() {
   const t = useTranslations("overtime.toasts");
-  const errors = useApiErrorTranslator("overtime.errors");
   const queryClient = useQueryClient();
   return useRejectOvertimeRequest({
     mutation: {
@@ -243,14 +243,12 @@ export function useRejectOvertimeAction() {
         await invalidateOvertimeRequests(queryClient);
         toast.success(t("rejected"));
       },
-      onError: (error) => toast.error(errorMessage(error, errors)),
     },
   });
 }
 
 export function useWithdrawOvertimeAction() {
   const t = useTranslations("overtime.toasts");
-  const errors = useApiErrorTranslator("overtime.errors");
   const queryClient = useQueryClient();
   return useWithdrawOvertimeRequest({
     mutation: {
@@ -258,7 +256,6 @@ export function useWithdrawOvertimeAction() {
         await invalidateOvertimeRequests(queryClient);
         toast.success(t("withdrawn"));
       },
-      onError: (error) => toast.error(errorMessage(error, errors)),
     },
   });
 }

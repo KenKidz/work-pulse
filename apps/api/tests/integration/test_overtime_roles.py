@@ -122,18 +122,19 @@ async def test_employee_and_finance_have_no_decide_capability(
 
     for role in (Role.EMPLOYEE, Role.FINANCE):
         async with client_factory(identity(role=role, employee_id=REPORT)) as client:
-            approve = await client.post(
-                f"/api/v1/overtime/requests/{request_id}/approve", json={}
-            )
-            verify = await client.post(
-                f"/api/v1/overtime/requests/{request_id}/verify", json={}
-            )
-            reject = await client.post(
-                f"/api/v1/overtime/requests/{request_id}/reject", json={}
-            )
-        _assert_error(approve, 403, "forbidden")
-        _assert_error(verify, 403, "forbidden")
-        _assert_error(reject, 403, "forbidden")
+            for target_id in (request_id, "00000000-0000-4000-8000-0000000000ff"):
+                approve = await client.post(
+                    f"/api/v1/overtime/requests/{target_id}/approve", json={}
+                )
+                verify = await client.post(
+                    f"/api/v1/overtime/requests/{target_id}/verify", json={}
+                )
+                reject = await client.post(
+                    f"/api/v1/overtime/requests/{target_id}/reject", json={}
+                )
+                _assert_error(approve, 403, "forbidden")
+                _assert_error(verify, 403, "forbidden")
+                _assert_error(reject, 403, "forbidden")
 
     async with client_factory(identity(role=Role.EMPLOYEE)) as employee:
         detail = await employee.get(f"/api/v1/overtime/requests/{request_id}")
