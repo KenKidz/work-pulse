@@ -155,4 +155,57 @@ describe("NotificationBell", () => {
     });
     expect(toast.success).toHaveBeenCalledWith("All notifications marked read");
   });
+
+  it("defers fetching recent notifications until the dropdown opens", async () => {
+    const user = userEvent.setup();
+    renderBell();
+
+    expect(useListNotifications).toHaveBeenLastCalledWith(
+      { page: 1, page_size: 6 },
+      { query: { enabled: false } },
+    );
+
+    await user.click(trigger());
+
+    expect(useListNotifications).toHaveBeenLastCalledWith(
+      { page: 1, page_size: 6 },
+      { query: { enabled: true } },
+    );
+  });
+
+  it("clears stale unread count from badge, label, and dropdown when count query errors", async () => {
+    wireQuery(
+      useGetNotificationUnreadCount,
+      unreadCountState(5, { isError: true, error: apiError(500, "internal_error", "boom") }),
+    );
+    const user = userEvent.setup();
+    renderBell();
+
+    expect(screen.queryByTestId("notification-unread-badge")).not.toBeInTheDocument();
+    expect(trigger()).toHaveAccessibleName("Notifications");
+
+    await user.click(trigger());
+    expect(screen.queryByText("5 unread")).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Mark all read" })).toHaveAttribute(
+      "data-disabled",
+    );
+  });
+
+  it("surfaces shared rate-limit errors inside the dropdown", async () => {
+    wireQuery(
+      useListNotifications,
+      notificationPageState([], {
+        isError: true,
+        error: apiError(429, "rate_limited", "Too many requests"),
+      }),
+    );
+    const user = userEvent.setup();
+    renderBell();
+
+    await user.click(trigger());
+
+    expect(
+      screen.getByText("You're doing that too often. Please wait a moment and try again."),
+    ).toBeInTheDocument();
+  });
 });

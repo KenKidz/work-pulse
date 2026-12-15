@@ -3,6 +3,7 @@
 import { Bell, CheckCheck } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
+import { useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,9 +16,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
+import type { SharedApiErrorTranslator } from "@/lib/api-errors";
 
 import { formatNotificationTime } from "../dates";
-import { useMarkAllReadAction, useNotifications, useUnreadCount } from "../hooks/use-notifications";
+import {
+  notificationLoadError,
+  useMarkAllReadAction,
+  useNotifications,
+  useUnreadCount,
+} from "../hooks/use-notifications";
 import type { NotificationItem } from "../types";
 
 export const BELL_PAGE_SIZE = 6;
@@ -28,20 +35,25 @@ function previewClassName(notification: NotificationItem): string {
 
 export function NotificationBell() {
   const t = useTranslations("notifications");
+  const sharedErrors = useTranslations("common.errors") as SharedApiErrorTranslator;
   const locale = useLocale();
+  const [open, setOpen] = useState(false);
   const unreadQuery = useUnreadCount();
-  const recentQuery = useNotifications({ page: 1, page_size: BELL_PAGE_SIZE });
+  const recentQuery = useNotifications({ page: 1, page_size: BELL_PAGE_SIZE }, open);
   const markAll = useMarkAllReadAction();
 
-  const unreadCount = unreadQuery.data?.status === 200 ? unreadQuery.data.data.unread_count : 0;
-  const showBadge = !unreadQuery.isError && unreadCount > 0;
+  const unreadCount =
+    !unreadQuery.isError && unreadQuery.data?.status === 200
+      ? unreadQuery.data.data.unread_count
+      : 0;
+  const showBadge = unreadCount > 0;
   const badgeText = unreadCount > 99 ? "99+" : String(unreadCount);
   const label = unreadCount > 0 ? t("bell.unreadLabel", { count: unreadCount }) : t("bell.label");
 
   const items = recentQuery.data?.status === 200 ? recentQuery.data.data.items : [];
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
@@ -70,14 +82,20 @@ export function NotificationBell() {
           ) : null}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <div className="max-h-[min(60dvh,36rem)] overflow-y-auto">
+        <div
+          tabIndex={0}
+          aria-label={t("bell.label")}
+          className="max-h-[min(60dvh,36rem)] overflow-y-auto outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
           {recentQuery.isPending ? (
             <div className="flex items-center justify-center gap-2 px-3 py-6 text-sm text-muted-foreground">
               <Spinner className="size-4" />
               <p>{t("bell.loading")}</p>
             </div>
           ) : recentQuery.isError ? (
-            <p className="px-3 py-4 text-sm text-muted-foreground">{t("bell.loadError")}</p>
+            <p className="px-3 py-4 text-sm text-muted-foreground">
+              {notificationLoadError(recentQuery.error, sharedErrors, t("bell.loadError"))}
+            </p>
           ) : items.length === 0 ? (
             <p className="px-3 py-4 text-sm text-muted-foreground">{t("bell.empty")}</p>
           ) : (

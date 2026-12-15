@@ -172,6 +172,33 @@ async def test_recipient_uses_the_linked_account_address(
     assert await directory.recipient(TENANT_A, uuid7()) is None
 
 
+async def test_recipient_ignores_deactivated_user_accounts(
+    session: AsyncSession,
+) -> None:
+    directory = PostgresRecipientDirectory(session)
+    refs = await _seed_refs(session, TENANT_A, "A")
+    employee = await _add_employee(
+        session,
+        TENANT_A,
+        refs,
+        code="EMP-00009",
+        first_name="Ada",
+        last_name="Lovelace",
+        email="ada.inactive@example.test",
+    )
+    user_id = await _add_user(
+        session,
+        TENANT_A,
+        employee_id=employee,
+        email="ada.inactive.account@example.test",
+    )
+    users = PostgresUserRepository(session)
+    await users.update(TENANT_A, user_id, active=False)
+
+    assert await directory.recipient(TENANT_A, employee) is None
+    assert await directory.actor_display_name(TENANT_A, user_id) == "Ada Lovelace"
+
+
 async def test_actor_display_name_only_resolves_linked_accounts(
     session: AsyncSession,
 ) -> None:

@@ -25,7 +25,17 @@ export function useUnreadCount() {
   return useGetNotificationUnreadCount({ query: { refetchOnWindowFocus: true } });
 }
 
-type NotificationErrorTranslator = (key: "notFound" | "unauthorized" | "generic") => string;
+type NotificationErrorTranslator = (
+  key: "notFound" | "unauthorized" | "validationError" | "generic",
+) => string;
+
+export function notificationLoadError(
+  error: unknown,
+  t: SharedApiErrorTranslator,
+  fallback: string,
+): string {
+  return sharedApiErrorMessage(error, t) ?? fallback;
+}
 
 export function notificationErrorMessage(error: unknown, t: NotificationErrorTranslator): string {
   const shared = sharedApiErrorMessage(error, t as unknown as SharedApiErrorTranslator);
@@ -36,8 +46,10 @@ export function notificationErrorMessage(error: unknown, t: NotificationErrorTra
         return t("notFound");
       case "unauthorized":
         return t("unauthorized");
+      case "validation_error":
+        return t("validationError");
       default:
-        return error.message;
+        return t("generic");
     }
   }
   return t("generic");

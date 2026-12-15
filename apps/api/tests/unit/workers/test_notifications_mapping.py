@@ -205,6 +205,7 @@ def test_other_catalog_types_are_filtered_silently() -> None:
 def test_unknown_types_and_future_versions_are_not_triggers() -> None:
     unknown = {"event_type": "employee.hired", "version": 1, "data": {}}
     future = {**_requested(), "version": 2}
+    bool_version = {**_requested(), "version": True}
 
     assert is_known_event_type(unknown["event_type"]) is False
     assert is_trigger_envelope(unknown) is False
@@ -212,6 +213,8 @@ def test_unknown_types_and_future_versions_are_not_triggers() -> None:
     assert is_known_event_type(future["event_type"]) is True
     assert is_trigger_envelope(future) is False
     assert map_envelope(future) is None
+    assert is_trigger_envelope(bool_version) is False
+    assert map_envelope(bool_version) is None
 
 
 def test_malformed_trigger_payloads_are_skips_not_intents() -> None:

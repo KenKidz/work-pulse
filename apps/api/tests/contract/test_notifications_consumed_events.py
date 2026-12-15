@@ -16,7 +16,11 @@ from app.domains.leave import events as leave_events
 from app.domains.notifications.models import NotificationKind
 from app.domains.overtime import events as overtime_events
 from app.domains.recruitment import events as recruitment_events
-from workers.notifications.mapping import TRIGGER_EVENT_TYPES, map_envelope
+from workers.notifications.mapping import (
+    KNOWN_EVENT_TYPES,
+    TRIGGER_EVENT_TYPES,
+    map_envelope,
+)
 from workers.notifications.templates import render
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -503,6 +507,8 @@ def test_every_catalog_schema_has_a_builder_case(
     validators: dict[str, Draft202012Validator],
 ) -> None:
     assert set(validators) == set(BUILDER_CASES)
+    catalog_event_types = {_event_type(EVENTS_DIR / key) for key in validators}
+    assert catalog_event_types == set(KNOWN_EVENT_TYPES)
 
 
 @pytest.mark.parametrize(

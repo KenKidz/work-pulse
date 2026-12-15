@@ -53,6 +53,7 @@ class PostgresRecipientDirectory:
             .where(
                 user_orm.User.tenant_id == tenant_id,
                 user_orm.User.employee_id == employee_id,
+                user_orm.User.active.is_(True),
                 employee_orm.Employee.tenant_id == tenant_id,
             )
             .order_by(user_orm.User.id.asc())

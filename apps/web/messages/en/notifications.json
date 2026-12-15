@@ -43,6 +43,7 @@
   "errors": {
     "notFound": "This notification is no longer available.",
     "unauthorized": "Your session expired. Sign in again to continue.",
+    "validationError": "Invalid notification request. Check the input and try again.",
     "generic": "Something went wrong. Please try again."
   },
   "toasts": {

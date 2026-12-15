@@ -30,6 +30,7 @@ def _utc_now() -> datetime:
 
 class KafkaMessage(Protocol):
     value: bytes | None
+    offset: int
 
 
 class EventSource(Protocol):
@@ -37,7 +38,7 @@ class EventSource(Protocol):
         self, *, timeout_ms: int
     ) -> Mapping[Any, Sequence[KafkaMessage]]: ...
 
-    async def commit(self) -> None: ...
+    async def commit(self, offsets: dict[Any, Any] | None = None) -> None: ...
 
 
 class DeliveryService(Protocol):
@@ -108,13 +109,15 @@ class NotificationsConsumer:
                 continue
             consecutive_failures = 0
             self.started.set()
-            for messages in batches.values():
+            for partition, messages in batches.items():
                 for message in messages:
                     if self._stopping.is_set():
                         return
-                    await self._handle(message.value)
+                    await self._handle(message.value, {partition: message.offset + 1})
 
-    async def _handle(self, value: bytes | None) -> None:
+    async def _handle(
+        self, value: bytes | None, offsets: dict[Any, int] | None = None
+    ) -> None:
         envelope = _parse(value)
         event_type = (
             event_type_label(envelope.get("event_type"))
@@ -124,24 +127,26 @@ class NotificationsConsumer:
         async with worker_unit("notifications", event_type) as unit:
             if envelope is None:
                 unit.mark_skipped()
-                if not await self._commit():
+                if not await self._commit(offsets):
                     unit.mark_failed("commit_failed")
                 return
 
             intent = self._map(envelope)
             if intent is None:
                 unit.mark_skipped()
-                if not await self._commit():
+                if not await self._commit(offsets):
                     unit.mark_failed("commit_failed")
                 return
 
-            outcome = await self._deliver(intent)
+            outcome = await self._deliver(intent, offsets)
             if outcome in ("skipped", "stopped"):
                 unit.mark_skipped()
             elif outcome == "failed":
                 unit.mark_failed("delivery_failed")
 
-    async def _deliver(self, intent: NotificationIntent) -> str:
+    async def _deliver(
+        self, intent: NotificationIntent, offsets: dict[Any, int] | None = None
+    ) -> str:
         failures = 0
         while not self._stopping.is_set():
             try:
@@ -157,7 +162,7 @@ class NotificationsConsumer:
                         )
                         if not summary.terminal:
                             raise RuntimeError("delivery summary is not terminal")
-                if not await self._commit():
+                if not await self._commit(offsets):
                     return "failed"
                 return "succeeded" if prepared is not None else "skipped"
             except Exception as exc:
@@ -251,9 +256,9 @@ class NotificationsConsumer:
             )
         return None
 
-    async def _commit(self) -> bool:
+    async def _commit(self, offsets: dict[Any, int] | None) -> bool:
         try:
-            await self._source.commit()
+            await self._source.commit(offsets)
             return True
         except Exception as exc:
             _log.warning("consumer_commit_failed", error=type(exc).__name__)

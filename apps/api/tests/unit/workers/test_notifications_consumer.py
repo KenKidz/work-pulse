@@ -124,8 +124,9 @@ def _bytes(envelope: Mapping[str, Any]) -> bytes:
 
 
 class StubMessage:
-    def __init__(self, value: bytes | None) -> None:
+    def __init__(self, value: bytes | None, offset: int = 0) -> None:
         self.value = value
+        self.offset = offset
 
 
 class StubSource:
@@ -139,8 +140,11 @@ class StubSource:
         self._batches = [list(batch) for batch in batches]
         self._failures = failures
         self._commit_failures = commit_failures
+        self._next_offset = 0
         self.journal: list[str] = []
+        self.committed_offsets: list[dict[Any, Any] | None] = []
         self.on_drained: Callable[[], None] | None = None
+        self.on_commit: Callable[[dict[Any, Any] | None], None] | None = None
         self.fetches = 0
         self.commits = 0
 
@@ -153,14 +157,22 @@ class StubSource:
             if self.on_drained is not None:
                 self.on_drained()
             return {}
-        return {0: [StubMessage(value) for value in self._batches.pop(0)]}
+        batch = self._batches.pop(0)
+        messages: list[StubMessage] = []
+        for value in batch:
+            messages.append(StubMessage(value, offset=self._next_offset))
+            self._next_offset += 1
+        return {0: messages}
 
-    async def commit(self) -> None:
+    async def commit(self, offsets: dict[Any, Any] | None = None) -> None:
         self.journal.append("kafka_commit")
         if self._commit_failures > 0:
             self._commit_failures -= 1
             raise RuntimeError("coordinator left the group")
         self.commits += 1
+        self.committed_offsets.append(offsets)
+        if self.on_commit is not None:
+            self.on_commit(offsets)
 
 
 class StubDirectory:
@@ -623,3 +635,24 @@ def test_the_five_trigger_types_are_the_only_mapped_kinds() -> None:
         "leave.withdrawn",
         "attendance.late",
     }
+
+
+async def test_commit_advances_explicit_per_message_offset_without_overcommitting() -> (
+    None
+):
+    source = StubSource([[_bytes(_requested()), _bytes(_requested(EMPLOYEE_B))]])
+    directory = StubDirectory(
+        facts={
+            EMPLOYEE: SubjectFacts("Ada Lovelace", MANAGER),
+            EMPLOYEE_B: SubjectFacts("Alan Turing", MANAGER),
+        },
+        recipients={MANAGER: MANAGER_RECIPIENT},
+    )
+    repo = FakeNotificationRepository()
+    consumer = _consumer(source, _factory(directory, _service(repo=repo)))
+    source.on_commit = lambda _offsets: consumer.stop()
+
+    await consumer.run()
+
+    assert len(repo.notifications) == 1
+    assert source.committed_offsets == [{0: 1}]

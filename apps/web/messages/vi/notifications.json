@@ -43,6 +43,7 @@
   "errors": {
     "notFound": "Thông báo này không còn khả dụng.",
     "unauthorized": "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để tiếp tục.",
+    "validationError": "Yêu cầu thông báo không hợp lệ. Kiểm tra lại thông tin và thử lại.",
     "generic": "Đã xảy ra lỗi. Vui lòng thử lại."
   },
   "toasts": {

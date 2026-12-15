@@ -43,14 +43,41 @@ KNOWN_EVENT_TYPES = frozenset(
         "attendance.checked_in",
         "attendance.checked_out",
         ATTENDANCE_LATE,
+        "document.deleted",
+        "document.uploaded",
         "employee.created",
-        "employee.updated",
-        "employee.transferred",
         "employee.terminated",
-        LEAVE_REQUESTED,
+        "employee.transferred",
+        "employee.updated",
+        "interview.cancelled",
+        "interview.completed",
+        "interview.scheduled",
+        "job.closed",
+        "job.opened",
+        "candidate.advanced",
+        "candidate.created",
+        "candidate.hired",
+        "candidate.rejected",
+        "candidate.withdrawn",
         LEAVE_APPROVED,
         LEAVE_REJECTED,
+        LEAVE_REQUESTED,
         LEAVE_WITHDRAWN,
+        "overtime.approved",
+        "overtime.rejected",
+        "overtime.requested",
+        "overtime.verified",
+        "overtime.withdrawn",
+        "payroll.calculated",
+        "payslip.issued",
+        "performance.feedback_submitted",
+        "performance.goal_activated",
+        "performance.goal_cancelled",
+        "performance.goal_completed",
+        "performance.goal_created",
+        "performance.review_cancelled",
+        "performance.review_completed",
+        "performance.review_started",
     }
 )
 
@@ -59,10 +86,12 @@ _LEAVE_TYPE_CODES = frozenset({"annual", "sick", "unpaid"})
 
 def is_trigger_envelope(envelope: Mapping[str, Any]) -> bool:
     event_type = envelope.get("event_type")
+    version = envelope.get("version")
     return (
         isinstance(event_type, str)
         and event_type in TRIGGER_EVENT_TYPES
-        and envelope.get("version") == 1
+        and not isinstance(version, bool)
+        and version == 1
     )
 
 

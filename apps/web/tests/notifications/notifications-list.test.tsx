@@ -11,6 +11,7 @@ import {
 import { toast } from "sonner";
 
 import { NotificationsList } from "@/features/notifications/components/NotificationsList";
+import { notificationErrorMessage } from "@/features/notifications/hooks/use-notifications";
 
 import {
   apiError,
@@ -199,6 +200,43 @@ describe("NotificationsList", () => {
         { page: 2, page_size: 20 },
         expect.anything(),
       ),
+    );
+  });
+
+  it("surfaces shared rate-limit error messages on list load failure", () => {
+    wireQuery(
+      useListNotifications,
+      notificationPageState([], {
+        isError: true,
+        error: apiError(429, "rate_limited", "Too many requests"),
+      }),
+    );
+    renderWithClient(<NotificationsList />);
+
+    expect(
+      screen.getByText("You're doing that too often. Please wait a moment and try again."),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps mark-all enabled and avoids false caught-up text when unread count errors", () => {
+    wireQuery(
+      useGetNotificationUnreadCount,
+      unreadCountState(0, { isError: true, error: apiError(500, "internal_error", "boom") }),
+    );
+    renderWithClient(<NotificationsList />);
+
+    expect(screen.queryByText("You’re all caught up")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark all read" })).not.toBeDisabled();
+  });
+
+  it("maps validation errors and never leaks raw ApiError.message", () => {
+    const t = (key: "notFound" | "unauthorized" | "validationError" | "generic") => `tr:${key}`;
+
+    expect(notificationErrorMessage(apiError(422, "validation_error", "raw detail"), t)).toBe(
+      "tr:validationError",
+    );
+    expect(notificationErrorMessage(apiError(500, "unknown_backend_code", "raw English"), t)).toBe(
+      "tr:generic",
     );
   });
 });
