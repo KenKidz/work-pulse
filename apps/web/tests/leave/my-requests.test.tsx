@@ -153,6 +153,7 @@ describe("MyRequestsTable", () => {
     expect(
       await screen.findByText("This request is no longer pending. Refresh the list and try again."),
     ).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("explains the missing employee link instead of offering the form", () => {

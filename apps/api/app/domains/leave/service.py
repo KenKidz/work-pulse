@@ -355,6 +355,8 @@ class LeaveService:
         page: PageParams,
     ) -> LeaveRequestListPage:
         employee_ids = await self._list_scope(identity, employee_id)
+        if from_date is not None and to_date is not None and from_date > to_date:
+            return LeaveRequestListPage(items=[], page=page.make_page(0))
         filters = LeaveRequestFilters(
             employee_ids=employee_ids,
             status=status,

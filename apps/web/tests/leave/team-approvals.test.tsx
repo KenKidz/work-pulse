@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useGetCurrentEmployee, useListEmployees } from "@workpulse/api-client/employees";
+import { useGetCurrentEmployee } from "@workpulse/api-client/employees";
 import {
   useApproveLeaveRequest,
   useListLeaveRequests,
@@ -10,6 +10,7 @@ import {
 } from "@workpulse/api-client/leave";
 import { toast } from "sonner";
 
+import { useEmployeeDirectory } from "@/features/employees/hooks/use-employee-directory";
 import { TeamApprovals } from "@/features/leave/components/TeamApprovals";
 
 import {
@@ -49,7 +50,10 @@ vi.mock("sonner", () => ({
 
 vi.mock("@workpulse/api-client/employees", () => ({
   useGetCurrentEmployee: vi.fn(),
-  useListEmployees: vi.fn(),
+}));
+
+vi.mock("@/features/employees/hooks/use-employee-directory", () => ({
+  useEmployeeDirectory: vi.fn(),
 }));
 
 vi.mock("@workpulse/api-client/leave", () => ({
@@ -144,7 +148,13 @@ beforeEach(() => {
     employee_id: MANAGER_ID,
   };
   wireQuery(useListLeaveRequests, requestPageState([WENDY_REQUEST, OWN_REQUEST]));
-  wireQuery(useListEmployees, requestPageState([WENDY]));
+  wireQuery(useEmployeeDirectory, {
+    data: [WENDY],
+    isPending: false,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
+  });
   wireQuery(useGetCurrentEmployee, itemState(MANAGER));
   wireMutation(useApproveLeaveRequest as unknown as MutateFn, approve);
   wireMutation(useRejectLeaveRequest as unknown as MutateFn, reject);
@@ -231,7 +241,86 @@ describe("TeamApprovals", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "You can’t decide your own leave request.",
     );
+    expect(toast.error).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("maps balance-changed and unknown decision errors without leaking raw backend messages", async () => {
+    const user = userEvent.setup();
+    approve.mockRejectedValueOnce(
+      apiError(409, "leave_insufficient_balance", "Leave request exceeds the remaining balance"),
+    );
+    approve.mockRejectedValueOnce(apiError(500, "internal_error", "Raw SQL detail"));
+    renderWithClient(<TeamApprovals />);
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Approve leave request for Wendy Worker",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Approve request" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The employee’s remaining balance no longer covers this request.",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Approve request" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong. Please try again.",
+    );
+    expect(screen.queryByText("Raw SQL detail")).not.toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("renders denied and rate-limited inbox error states", () => {
+    wireQuery(
+      useListLeaveRequests,
+      requestPageState([], {
+        data: undefined,
+        isError: true,
+        error: apiError(403, "forbidden", "Forbidden"),
+      }),
+    );
+    const { rerender } = renderWithClient(<TeamApprovals />);
+    expect(screen.getByText("Approvals unavailable")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+
+    wireQuery(
+      useListLeaveRequests,
+      requestPageState([], {
+        data: undefined,
+        isError: true,
+        error: apiError(429, "rate_limited", "Too many requests"),
+      }),
+    );
+    rerender(<TeamApprovals />);
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("renders pagination controls when pending requests span multiple pages", async () => {
+    const user = userEvent.setup();
+    wireQuery(
+      useListLeaveRequests,
+      requestPageState([WENDY_REQUEST], {
+        data: {
+          status: 200,
+          data: {
+            items: [WENDY_REQUEST],
+            page: { page: 1, page_size: 20, total_items: 25, total_pages: 2 },
+          },
+        },
+      }),
+    );
+    renderWithClient(<TeamApprovals />);
+
+    expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+    const nextButton = screen.getByRole("button", { name: "Next page" });
+    expect(nextButton).toBeEnabled();
+    await user.click(nextButton);
+    expect(useListLeaveRequests).toHaveBeenLastCalledWith(
+      { status: "pending", page: 2, page_size: 20 },
+      { query: { enabled: true } },
+    );
   });
 
   it("hides the inbox from roles that cannot decide", () => {

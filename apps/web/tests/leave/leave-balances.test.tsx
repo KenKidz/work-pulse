@@ -5,7 +5,7 @@ import { useListLeaveBalances, useListLeaveTypes } from "@workpulse/api-client/l
 
 import { LeaveBalanceCards } from "@/features/leave/components/LeaveBalanceCards";
 
-import { listState, renderWithClient, wireQuery } from "./helpers";
+import { apiError, listState, renderWithClient, wireQuery } from "./helpers";
 
 const EMPLOYEE_ID = "01900000-0000-7000-8000-000000000021";
 const TYPE_ID = "01900000-0000-7000-8000-00000000t001";
@@ -58,7 +58,7 @@ const BALANCE = {
 const TYPE = {
   id: TYPE_ID,
   code: "annual" as const,
-  name: "Annual leave",
+  name: "RAW_DB_NAME",
   counts_against_balance: true,
 };
 
@@ -87,5 +87,20 @@ describe("LeaveBalanceCards", () => {
         "No balances yet — annual and sick balances appear with your first request for that year.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("surfaces shared rate-limit error copy when balances fail with 429", () => {
+    wireQuery(
+      useListLeaveBalances,
+      listState([], {
+        data: undefined,
+        isError: true,
+        error: apiError(429, "rate_limited", "Too many requests"),
+      }),
+    );
+    renderWithClient(<LeaveBalanceCards />);
+
+    expect(screen.queryByText("Could not load your leave balances.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 });

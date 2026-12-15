@@ -8,6 +8,7 @@ from pydantic import (
     ConfigDict,
     Field,
     computed_field,
+    field_validator,
     model_validator,
 )
 
@@ -72,6 +73,13 @@ class LeaveBalance(BaseModel):
         return self.entitlement_days - self.used_days
 
 
+def _strip_optional_str(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+    stripped = value.strip()
+    return stripped or None
+
+
 class LeaveRequestCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -79,6 +87,11 @@ class LeaveRequestCreate(BaseModel):
     start_date: date
     end_date: date
     reason: str | None = Field(default=None, min_length=1, max_length=500)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _trim_reason(cls, value: object) -> object:
+        return _strip_optional_str(value)
 
     @model_validator(mode="after")
     def _dates_ordered(self) -> Self:
@@ -91,6 +104,11 @@ class LeaveDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     decision_note: str | None = Field(default=None, min_length=1, max_length=500)
+
+    @field_validator("decision_note", mode="before")
+    @classmethod
+    def _trim_note(cls, value: object) -> object:
+        return _strip_optional_str(value)
 
 
 class LeaveRequestListPage(BaseModel):

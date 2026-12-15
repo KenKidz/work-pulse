@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useGetCurrentEmployee, useListEmployees } from "@workpulse/api-client/employees";
+import { useGetCurrentEmployee } from "@workpulse/api-client/employees";
 import {
   useApproveLeaveRequest,
   useCreateLeaveRequest,
@@ -13,12 +13,10 @@ import { ApiError } from "@workpulse/api-client/mutator/custom-fetch";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
-import { invalidateLeaveAggregates } from "../api";
-import {
-  sharedApiErrorMessage,
-  useApiErrorTranslator,
-  type SharedApiErrorTranslator,
-} from "@/lib/api-errors";
+import { useEmployeeDirectory } from "@/features/employees/hooks/use-employee-directory";
+import { sharedApiErrorMessage, type SharedApiErrorTranslator } from "@/lib/api-errors";
+
+import { invalidateLeaveAggregates, invalidateLeaveApprovalAggregates } from "../api";
 import type { ListLeaveBalancesParams, ListLeaveRequestsParams } from "../types";
 
 export function useLeaveRequests(params?: ListLeaveRequestsParams, enabled = true) {
@@ -29,8 +27,8 @@ export function useLeaveBalances(params?: ListLeaveBalancesParams, enabled = tru
   return useListLeaveBalances(params, { query: { enabled } });
 }
 
-export function useLeaveTypes() {
-  return useListLeaveTypes();
+export function useLeaveTypes(enabled = true) {
+  return useListLeaveTypes({ query: { enabled } });
 }
 
 export function useLeaveDirectory({
@@ -40,7 +38,7 @@ export function useLeaveDirectory({
   enabled?: boolean;
   hasEmployeeLink?: boolean;
 } = {}) {
-  const employees = useListEmployees({ page_size: 100 }, { query: { enabled } });
+  const employees = useEmployeeDirectory(enabled);
   const me = useGetCurrentEmployee({
     query: { enabled: enabled && hasEmployeeLink },
   });
@@ -52,7 +50,15 @@ type ErrorTranslator = (key: "generic") => string;
 export function errorMessage(error: unknown, t: ErrorTranslator): string {
   const shared = sharedApiErrorMessage(error, t as unknown as SharedApiErrorTranslator);
   if (shared !== null) return shared;
-  return error instanceof ApiError ? error.message : t("generic");
+  return t("generic");
+}
+
+export function leaveLoadError(
+  error: unknown,
+  t: SharedApiErrorTranslator,
+  fallback: string,
+): string {
+  return sharedApiErrorMessage(error, t) ?? fallback;
 }
 
 export function isForbiddenError(error: unknown): boolean {
@@ -72,6 +78,7 @@ type LeaveErrorTranslator = (
     | "employeeNotActive"
     | "employeeNotFound"
     | "forbiddenRequest"
+    | "validationError"
     | "generic",
 ) => string;
 
@@ -94,15 +101,23 @@ export function leaveFieldErrors(error: unknown, t: LeaveErrorTranslator): Leave
         return { root: t("employeeNotFound") };
       case "forbidden":
         return { root: t("forbiddenRequest") };
+      case "validation_error":
+        return { root: t("validationError") };
       default:
-        return { root: error.message };
+        return { root: t("generic") };
     }
   }
   return { root: t("generic") };
 }
 
 type DecisionErrorTranslator = (
-  key: "selfDecision" | "notPending" | "balanceChanged" | "requestNotFound" | "generic",
+  key:
+    | "selfDecision"
+    | "notPending"
+    | "balanceChanged"
+    | "requestNotFound"
+    | "validationError"
+    | "generic",
 ) => string;
 
 export function leaveDecisionError(error: unknown, t: DecisionErrorTranslator): string {
@@ -118,15 +133,17 @@ export function leaveDecisionError(error: unknown, t: DecisionErrorTranslator): 
         return t("balanceChanged");
       case "leave_request_not_found":
         return t("requestNotFound");
+      case "validation_error":
+        return t("validationError");
       default:
-        return error.message;
+        return t("generic");
     }
   }
   return t("generic");
 }
 
 type WithdrawErrorTranslator = (
-  key: "forbiddenWithdraw" | "notPending" | "requestNotFound" | "generic",
+  key: "forbiddenWithdraw" | "notPending" | "requestNotFound" | "validationError" | "generic",
 ) => string;
 
 export function leaveWithdrawError(error: unknown, t: WithdrawErrorTranslator): string {
@@ -140,8 +157,10 @@ export function leaveWithdrawError(error: unknown, t: WithdrawErrorTranslator): 
         return t("notPending");
       case "leave_request_not_found":
         return t("requestNotFound");
+      case "validation_error":
+        return t("validationError");
       default:
-        return error.message;
+        return t("generic");
     }
   }
   return t("generic");
@@ -149,7 +168,6 @@ export function leaveWithdrawError(error: unknown, t: WithdrawErrorTranslator): 
 
 export function useCreateLeaveAction() {
   const t = useTranslations("leave.toasts");
-  const errors = useApiErrorTranslator("leave.errors");
   const queryClient = useQueryClient();
   return useCreateLeaveRequest({
     mutation: {
@@ -157,29 +175,25 @@ export function useCreateLeaveAction() {
         await invalidateLeaveAggregates(queryClient);
         toast.success(t("submitted"));
       },
-      onError: (error) => toast.error(errorMessage(error, errors)),
     },
   });
 }
 
 export function useApproveLeaveAction() {
   const t = useTranslations("leave.toasts");
-  const errors = useApiErrorTranslator("leave.errors");
   const queryClient = useQueryClient();
   return useApproveLeaveRequest({
     mutation: {
       onSuccess: async () => {
-        await invalidateLeaveAggregates(queryClient);
+        await invalidateLeaveApprovalAggregates(queryClient);
         toast.success(t("approved"));
       },
-      onError: (error) => toast.error(errorMessage(error, errors)),
     },
   });
 }
 
 export function useRejectLeaveAction() {
   const t = useTranslations("leave.toasts");
-  const errors = useApiErrorTranslator("leave.errors");
   const queryClient = useQueryClient();
   return useRejectLeaveRequest({
     mutation: {
@@ -187,14 +201,12 @@ export function useRejectLeaveAction() {
         await invalidateLeaveAggregates(queryClient);
         toast.success(t("rejected"));
       },
-      onError: (error) => toast.error(errorMessage(error, errors)),
     },
   });
 }
 
 export function useWithdrawLeaveAction() {
   const t = useTranslations("leave.toasts");
-  const errors = useApiErrorTranslator("leave.errors");
   const queryClient = useQueryClient();
   return useWithdrawLeaveRequest({
     mutation: {
@@ -202,7 +214,6 @@ export function useWithdrawLeaveAction() {
         await invalidateLeaveAggregates(queryClient);
         toast.success(t("withdrawn"));
       },
-      onError: (error) => toast.error(errorMessage(error, errors)),
     },
   });
 }

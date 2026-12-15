@@ -4,7 +4,6 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 
 from app.dependencies import IdentityDep, LeaveServiceDep
-from app.domains.leave.policies import ensure_can_decide
 from app.domains.leave.schemas import (
     LeaveBalance,
     LeaveDecision,
@@ -85,7 +84,6 @@ async def approve_leave_request(
     identity: IdentityDep,
     service: LeaveServiceDep,
 ) -> LeaveRequest:
-    ensure_can_decide(identity)
     return await service.approve(identity, id, payload, _now())
 
 
@@ -100,7 +98,6 @@ async def reject_leave_request(
     identity: IdentityDep,
     service: LeaveServiceDep,
 ) -> LeaveRequest:
-    ensure_can_decide(identity)
     return await service.reject(identity, id, payload, _now())
 
 
@@ -138,7 +135,7 @@ async def list_leave_balances(
     identity: IdentityDep,
     service: LeaveServiceDep,
     employee_id: UUID | None = Query(default=None),
-    year: int | None = Query(default=None),
+    year: int | None = Query(default=None, ge=1900, le=9999),
 ) -> list[LeaveBalance]:
     return list(
         await service.list_balances(identity, employee_id=employee_id, year=year)

@@ -4131,7 +4131,9 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "integer",
+                  "maximum": 9999,
+                  "minimum": 1900
                 },
                 {
                   "type": "null"

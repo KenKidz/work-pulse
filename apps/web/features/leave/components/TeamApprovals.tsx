@@ -44,6 +44,7 @@ import { formatDate } from "../dates";
 import {
   isForbiddenError,
   leaveDecisionError,
+  leaveLoadError,
   useApproveLeaveAction,
   useLeaveDirectory,
   useLeaveRequests,
@@ -53,7 +54,7 @@ import { LEAVE_APPROVER_ROLES } from "../labels";
 import { leaveDecisionFormSchema, type LeaveDecisionFormValues } from "../schema";
 import type { LeaveRequest } from "../types";
 
-const PENDING_PAGE_SIZE = 100;
+export const PENDING_PAGE_SIZE = 20;
 
 type DecisionMode = "approve" | "reject";
 
@@ -69,21 +70,24 @@ function TeamApprovalsInbox({ currentEmployeeId }: { currentEmployeeId: string |
   const t = useTranslations("leave");
   const locale = useLocale();
   const common = useTranslations("common.actions");
+  const errors = useApiErrorTranslator("leave.errors");
+  const [page, setPage] = useState(1);
   const [target, setTarget] = useState<DecisionTarget | null>(null);
   const requestsQuery = useLeaveRequests({
     status: "pending",
-    page: 1,
+    page,
     page_size: PENDING_PAGE_SIZE,
   });
   const directoryQuery = useLeaveDirectory({
     hasEmployeeLink: currentEmployeeId !== null,
   });
 
-  const requests = requestsQuery.data?.status === 200 ? requestsQuery.data.data.items : [];
+  const response = requestsQuery.data;
+  const requests = response && response.status === 200 ? response.data.items : [];
+  const pageInfo = response && response.status === 200 ? response.data.page : null;
   const denied = requestsQuery.isError && isForbiddenError(requestsQuery.error);
   const employees = useMemo(
-    () =>
-      directoryQuery.employees.data?.status === 200 ? directoryQuery.employees.data.data.items : [],
+    () => directoryQuery.employees.data ?? [],
     [directoryQuery.employees.data],
   );
   const me = directoryQuery.me.data?.status === 200 ? directoryQuery.me.data.data : null;
@@ -134,7 +138,11 @@ function TeamApprovalsInbox({ currentEmployeeId }: { currentEmployeeId: string |
                 {denied ? t("approvals.deniedTitle") : t("approvals.errorTitle")}
               </AlertTitle>
               <AlertDescription>
-                <p>{denied ? t("approvals.denied") : t("approvals.loadError")}</p>
+                <p>
+                  {denied
+                    ? t("approvals.denied")
+                    : leaveLoadError(requestsQuery.error, errors, t("approvals.loadError"))}
+                </p>
                 {!denied ? (
                   <Button
                     variant="outline"
@@ -182,7 +190,7 @@ function TeamApprovalsInbox({ currentEmployeeId }: { currentEmployeeId: string |
                         {formatDate(request.start_date, locale)} –{" "}
                         {formatDate(request.end_date, locale)}
                       </TableCell>
-                      <TableCell className="tabular-nums">{request.days}</TableCell>
+                      <TableCell className="font-mono tabular-nums">{request.days}</TableCell>
                       <TableCell className="text-muted-foreground">
                         {request.reason ? (
                           <span className="block max-w-[16rem] truncate" title={request.reason}>
@@ -225,6 +233,34 @@ function TeamApprovalsInbox({ currentEmployeeId }: { currentEmployeeId: string |
                 })}
               </TableBody>
             </Table>
+
+            {pageInfo && pageInfo.total_pages > 1 ? (
+              <div className="flex items-center justify-end gap-2 border-t px-4 py-3 text-sm">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="min-h-11 sm:min-h-7"
+                  aria-label={t("myRequests.previousAria")}
+                  disabled={pageInfo.page <= 1}
+                  onClick={() => setPage(pageInfo.page - 1)}
+                >
+                  {t("myRequests.previous")}
+                </Button>
+                <span className="font-mono text-muted-foreground tabular-nums">
+                  {t("myRequests.pageOf", { page: pageInfo.page, total: pageInfo.total_pages })}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="min-h-11 sm:min-h-7"
+                  aria-label={t("myRequests.nextAria")}
+                  disabled={pageInfo.page >= pageInfo.total_pages}
+                  onClick={() => setPage(pageInfo.page + 1)}
+                >
+                  {t("myRequests.next")}
+                </Button>
+              </div>
+            ) : null}
           </>
         )}
       </Card>
@@ -233,6 +269,9 @@ function TeamApprovalsInbox({ currentEmployeeId }: { currentEmployeeId: string |
         <DecisionDialog
           target={target}
           employeeName={employeeName(target.request.employee_id)}
+          onDecided={() => {
+            if (requests.length === 1 && page > 1) setPage(page - 1);
+          }}
           onClose={() => setTarget(null)}
         />
       ) : null}
@@ -243,10 +282,12 @@ function TeamApprovalsInbox({ currentEmployeeId }: { currentEmployeeId: string |
 function DecisionDialog({
   target,
   employeeName,
+  onDecided,
   onClose,
 }: {
   target: DecisionTarget;
   employeeName: string;
+  onDecided: () => void;
   onClose: () => void;
 }) {
   const t = useTranslations("leave");
@@ -273,6 +314,7 @@ function DecisionDialog({
           decision_note: values.decision_note?.trim() ? values.decision_note.trim() : null,
         },
       });
+      onDecided();
       onClose();
     } catch (error) {
       setRootError(leaveDecisionError(error, errors));
@@ -288,7 +330,7 @@ function DecisionDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {approving ? t("approvals.approveTitle") : t("approvals.rejectTitle")}

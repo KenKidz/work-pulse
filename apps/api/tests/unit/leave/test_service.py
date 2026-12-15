@@ -796,3 +796,62 @@ async def test_pii_markers_appear_only_when_text_was_provided(
     assert "decision_note" not in audit.entries[-1].changes
     assert "decision_note" not in json.dumps(outbox.envelopes)
     assert "reason" not in json.dumps(outbox.envelopes)
+
+
+async def test_whitespace_reason_and_decision_note_normalize_to_none(
+    service: LeaveService,
+    leave_repo: FakeLeaveRepo,
+    audit: RecordingAuditWriter,
+) -> None:
+    seed_employee(leave_repo)
+    types = await seed_types(leave_repo)
+    request = await submit(
+        service,
+        leave_type_id=types[ANNUAL].id,
+        start_date=date(2026, 11, 2),
+        end_date=date(2026, 11, 3),
+        reason="   \t  ",
+    )
+    assert request.reason is None
+    assert audit.entries[0].changes is not None
+    assert "reason" not in audit.entries[0].changes
+
+    decided = await service.reject(
+        decider(), request.id, LeaveDecision(decision_note="   "), NOW
+    )
+    assert decided.decision_note is None
+    assert audit.entries[-1].changes is not None
+    assert "decision_note" not in audit.entries[-1].changes
+
+
+async def test_list_requests_with_inverted_window_returns_empty_and_preserves_scope(
+    service: LeaveService,
+    leave_repo: FakeLeaveRepo,
+) -> None:
+    seed_employee(leave_repo)
+    seed_employee(leave_repo, employee_id=REPORT)
+    types = await seed_types(leave_repo)
+    await submit(
+        service,
+        leave_type_id=types[ANNUAL].id,
+        start_date=date(2026, 10, 20),
+        end_date=date(2026, 10, 25),
+    )
+
+    result = await service.list_requests(
+        identity(),
+        from_date=date(2026, 10, 24),
+        to_date=date(2026, 10, 21),
+        page=PageParams(page=1, page_size=20),
+    )
+    assert result.items == []
+    assert result.page.total_items == 0
+
+    with pytest.raises(EmployeeNotFoundError):
+        await service.list_requests(
+            identity(),
+            employee_id=REPORT,
+            from_date=date(2026, 10, 24),
+            to_date=date(2026, 10, 21),
+            page=PageParams(page=1, page_size=20),
+        )

@@ -6,6 +6,7 @@ import { useCreateLeaveRequest, useListLeaveTypes } from "@workpulse/api-client/
 import { toast } from "sonner";
 
 import { LeaveRequestDialog } from "@/features/leave/components/LeaveRequestDialog";
+import { formatDate, inclusiveDays } from "@/features/leave/dates";
 
 import {
   apiError,
@@ -41,14 +42,14 @@ vi.mock("@workpulse/api-client/leave", () => ({
 const ANNUAL = {
   id: "01900000-0000-7000-8000-00000000t001",
   code: "annual" as const,
-  name: "Annual leave",
+  name: "RAW_DB_ANNUAL_NAME",
   counts_against_balance: true,
 };
 
 const UNPAID = {
   id: "01900000-0000-7000-8000-00000000t003",
   code: "unpaid" as const,
-  name: "Unpaid leave",
+  name: "RAW_DB_UNPAID_NAME",
   counts_against_balance: false,
 };
 
@@ -114,8 +115,56 @@ describe("LeaveRequestDialog", () => {
     expect(
       await screen.findByText("This range overlaps a pending or approved leave request."),
     ).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("maps insufficient-balance, start-too-old, inactive and unknown server errors cleanly", async () => {
+    const user = userEvent.setup();
+    createRequest
+      .mockRejectedValueOnce(
+        apiError(409, "leave_insufficient_balance", "Leave request exceeds the remaining balance"),
+      )
+      .mockRejectedValueOnce(apiError(409, "leave_start_too_old", "Leave request start date is too old"))
+      .mockRejectedValueOnce(apiError(409, "employee_not_active", "Employee is not active"))
+      .mockRejectedValueOnce(apiError(500, "internal_error", "Raw backend detail"));
+    renderDialog();
+
+    await fillForm(user);
+    const submitButton = screen.getByRole("button", { name: "Submit request" });
+
+    await user.click(submitButton);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This request is longer than the remaining balance for that leave type.",
+    );
+
+    await user.click(submitButton);
+    expect(
+      await screen.findByText(
+        "Annual and unpaid leave must start today or later; sick leave can start up to 7 days ago.",
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(submitButton);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This employee is not active, so leave can’t be requested.",
+    );
+
+    await user.click(submitButton);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong. Please try again.",
+    );
+    expect(screen.queryByText("Raw backend detail")).not.toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("computes inclusive calendar days across DST transitions and guards invalid dates", () => {
+    expect(inclusiveDays("2026-03-08", "2026-03-09")).toBe(2);
+    expect(inclusiveDays("2026-11-01", "2026-11-02")).toBe(2);
+    expect(inclusiveDays("2026-03-09", "2026-03-08")).toBeNull();
+    expect(formatDate("not-a-date", "en-US")).toBe("not-a-date");
+    expect(formatDate("2026-02-31", "en-US")).toBe("2026-02-31");
   });
 
   it("blocks an end date before the start date without calling the API", async () => {

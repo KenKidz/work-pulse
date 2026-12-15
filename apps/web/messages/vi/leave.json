@@ -33,7 +33,7 @@
     "loadTypesError": "Không thể tải loại phép.",
     "startDate": "Ngày bắt đầu",
     "endDate": "Ngày kết thúc",
-    "inclusiveDays": "{days, plural, other {# ngày tính cả hai đầu}}.",
+    "inclusiveDays": "{days, plural, other {Tổng cộng # ngày lịch}}.",
     "reason": "Lý do (tùy chọn)",
     "reasonPlaceholder": "Chỉ chia sẻ điều người duyệt cần biết.",
     "submit": "Gửi yêu cầu",
@@ -69,7 +69,7 @@
     "employeeFallback": "Nhân viên …{id}"
   },
   "approvals": {
-    "title": "Phê duyệt của đội ngũ",
+    "title": "Duyệt nghỉ phép nhóm",
     "description": "Các yêu cầu đang chờ mà bạn có thể quyết định. Yêu cầu của chính bạn chờ người khác duyệt.",
     "loading": "Đang tải yêu cầu chờ duyệt…",
     "deniedTitle": "Không thể truy cập phê duyệt",
@@ -123,7 +123,8 @@
     "notPending": "Yêu cầu này không còn chờ duyệt. Hãy làm mới danh sách và thử lại.",
     "balanceChanged": "Số dư còn lại của nhân viên không còn đủ cho yêu cầu này.",
     "requestNotFound": "Yêu cầu này không còn khả dụng.",
-    "forbiddenWithdraw": "Bạn chỉ có thể rút yêu cầu nghỉ của chính mình."
+    "forbiddenWithdraw": "Bạn chỉ có thể rút yêu cầu nghỉ của chính mình.",
+    "validationError": "Kiểm tra lại thông tin đã nhập và thử lại."
   },
   "toasts": {
     "submitted": "Đã gửi yêu cầu",

@@ -123,7 +123,8 @@
     "notPending": "This request is no longer pending. Refresh the list and try again.",
     "balanceChanged": "The employee’s remaining balance no longer covers this request.",
     "requestNotFound": "This request is no longer available.",
-    "forbiddenWithdraw": "You can only withdraw your own leave request."
+    "forbiddenWithdraw": "You can only withdraw your own leave request.",
+    "validationError": "Check the entered details and try again."
   },
   "toasts": {
     "submitted": "Request submitted",

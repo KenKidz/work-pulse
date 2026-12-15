@@ -10,20 +10,22 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { useAuth } from "@/features/auth/components/AuthGate";
+import { useApiErrorTranslator } from "@/lib/api-errors";
 
-import { useLeaveBalances, useLeaveTypes } from "../hooks/use-leave";
+import { leaveLoadError, useLeaveBalances, useLeaveTypes } from "../hooks/use-leave";
 import type { LeaveBalance } from "../types";
 
 export function LeaveBalanceCards() {
   const t = useTranslations("leave");
   const common = useTranslations("common.actions");
+  const errors = useApiErrorTranslator("leave.errors");
   const { user } = useAuth();
   const employeeId = user.employee_id ?? null;
   const balancesQuery = useLeaveBalances(
     employeeId === null ? undefined : { employee_id: employeeId },
     employeeId !== null,
   );
-  const typesQuery = useLeaveTypes();
+  const typesQuery = useLeaveTypes(employeeId !== null);
 
   const balances = useMemo(
     () => (balancesQuery.data?.status === 200 ? balancesQuery.data.data : []),
@@ -34,13 +36,17 @@ export function LeaveBalanceCards() {
     [typesQuery.data],
   );
 
-  const nameById = useMemo(() => new Map(types.map((type) => [type.id, type.name])), [types]);
+  const codeById = useMemo(() => new Map(types.map((type) => [type.id, type.code])), [types]);
 
   const rows = useMemo(() => {
-    const typeName = (balance: LeaveBalance) =>
-      nameById.get(balance.leave_type_id) ?? t("types.fallback");
-    return [...balances].sort((a, b) => b.year - a.year || typeName(a).localeCompare(typeName(b)));
-  }, [balances, nameById, t]);
+    const typeLabel = (balance: LeaveBalance) => {
+      const code = codeById.get(balance.leave_type_id);
+      return code ? t(`types.${code}`) : t("types.fallback");
+    };
+    return [...balances].sort(
+      (a, b) => b.year - a.year || typeLabel(a).localeCompare(typeLabel(b)),
+    );
+  }, [balances, codeById, t]);
 
   if (employeeId === null) return null;
 
@@ -56,15 +62,17 @@ export function LeaveBalanceCards() {
       </div>
 
       {balancesQuery.isPending ? (
-        <div className="flex items-center justify-center gap-2 rounded-md border border-dashed px-6 py-10 text-sm text-muted-foreground">
-          <Spinner className="size-4" />
-          <p>{t("balances.loading")}</p>
-        </div>
+        <Card className="gap-0 rounded-md border-border py-0 shadow-none">
+          <div className="flex items-center justify-center gap-2 px-6 py-10 text-sm text-muted-foreground">
+            <Spinner className="size-4" />
+            <p>{t("balances.loading")}</p>
+          </div>
+        </Card>
       ) : balancesQuery.isError ? (
         <Alert variant="destructive">
           <CircleAlert aria-hidden="true" />
           <AlertDescription>
-            <p>{t("balances.loadError")}</p>
+            <p>{leaveLoadError(balancesQuery.error, errors, t("balances.loadError"))}</p>
             <Button
               variant="outline"
               size="sm"
@@ -82,30 +90,34 @@ export function LeaveBalanceCards() {
           </div>
         </Card>
       ) : (
-        <Card className="gap-0 overflow-hidden rounded-md border-border py-0 shadow-none">
-          <dl className="grid grid-cols-1 gap-px bg-border sm:grid-cols-2 lg:grid-cols-3">
-            {rows.map((balance) => (
-              <div key={`${balance.leave_type_id}-${balance.year}`} className="bg-card p-4 sm:p-5">
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {rows.map((balance) => {
+            const code = codeById.get(balance.leave_type_id);
+            const label = code ? t(`types.${code}`) : t("types.fallback");
+            return (
+              <div
+                key={`${balance.leave_type_id}-${balance.year}`}
+                className="rounded-md border border-border bg-card p-4 sm:p-5"
+              >
                 <dt className="text-sm font-medium text-muted-foreground">
-                  {nameById.get(balance.leave_type_id) ?? t("types.fallback")} ·{" "}
-                  <span className="tabular-nums">{balance.year}</span>
+                  {label} · <span className="font-mono tabular-nums">{balance.year}</span>
                 </dt>
-                <dd className="mt-1.5 text-3xl leading-none font-semibold tabular-nums">
+                <dd className="mt-1.5 font-mono text-3xl leading-none font-semibold tabular-nums">
                   {balance.remaining_days}
-                  <span className="ml-1 text-sm font-normal text-muted-foreground">
+                  <span className="ml-1.5 font-sans text-sm font-normal text-muted-foreground">
                     {t("balances.daysLeft")}
                   </span>
                 </dd>
-                <p className="mt-2 text-xs text-muted-foreground tabular-nums">
+                <p className="mt-2 font-mono text-xs text-muted-foreground tabular-nums">
                   {t("balances.usedOf", {
                     used: balance.used_days,
                     entitlement: balance.entitlement_days,
                   })}
                 </p>
               </div>
-            ))}
-          </dl>
-        </Card>
+            );
+          })}
+        </dl>
       )}
     </section>
   );

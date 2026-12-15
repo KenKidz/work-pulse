@@ -579,3 +579,49 @@ async def test_list_filters_and_stable_pagination(
     assert [item["id"] for item in window.json()["items"]] == [later.json()["id"]]
     assert detail.status_code == 200
     assert detail.json()["id"] == earlier.json()["id"]
+
+
+async def test_whitespace_notes_and_query_bounds_at_the_http_edge(
+    client_factory: ClientFactory,
+    session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(leave_api, "_now", lambda: CLOCK)
+    async with client_factory() as admin:
+        refs = await create_org_refs(admin)
+    await _seed_employee(session, refs)
+
+    async with client_factory(identity(role=Role.EMPLOYEE)) as employee:
+        types = await _types(employee)
+        created = await _submit(
+            employee,
+            types[LeaveTypeCode.ANNUAL]["id"],
+            start_date=date(2026, 10, 20),
+            end_date=date(2026, 10, 25),
+            reason="   ",
+        )
+        inverted = await employee.get(
+            "/api/v1/leave/requests",
+            params={"from": "2026-10-24", "to": "2026-10-21"},
+        )
+        bad_year_high = await employee.get(
+            "/api/v1/leave/balances", params={"year": 99999999999}
+        )
+        bad_year_low = await employee.get(
+            "/api/v1/leave/balances", params={"year": 1800}
+        )
+
+    assert created.status_code == 201
+    assert created.json()["reason"] is None
+    assert inverted.status_code == 200
+    assert inverted.json()["items"] == []
+    _assert_error(bad_year_high, 422, "validation_error")
+    _assert_error(bad_year_low, 422, "validation_error")
+
+    async with client_factory(_hr()) as hr:
+        rejected = await hr.post(
+            f"/api/v1/leave/requests/{created.json()['id']}/reject",
+            json={"decision_note": "  \n  "},
+        )
+    assert rejected.status_code == 200
+    assert rejected.json()["decision_note"] is None

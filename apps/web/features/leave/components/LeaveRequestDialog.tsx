@@ -57,11 +57,12 @@ type LeaveRequestDialogProps = {
 };
 
 export function LeaveRequestDialog({ open, onOpenChange }: LeaveRequestDialogProps) {
+  const leaveT = useTranslations("leave");
   const t = useTranslations("leave.request");
   const common = useTranslations("common.actions");
   const validation = useTranslations("leave.validation");
   const errors = useApiErrorTranslator("leave.errors");
-  const typesQuery = useLeaveTypes();
+  const typesQuery = useLeaveTypes(open);
   const createRequest = useCreateLeaveAction();
   const [rootError, setRootError] = useState<string | null>(null);
 
@@ -132,7 +133,7 @@ export function LeaveRequestDialog({ open, onOpenChange }: LeaveRequestDialogPro
                     <SelectContent>
                       {types.map((type) => (
                         <SelectItem key={type.id} value={type.id}>
-                          {type.name}
+                          {leaveT(`types.${type.code}`)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -161,7 +162,7 @@ export function LeaveRequestDialog({ open, onOpenChange }: LeaveRequestDialogPro
               </div>
             ) : null}
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="start_date"

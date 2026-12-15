@@ -23,7 +23,12 @@ import { useAuth } from "@/features/auth/components/AuthGate";
 import { useApiErrorTranslator } from "@/lib/api-errors";
 
 import { formatDate } from "../dates";
-import { leaveWithdrawError, useLeaveRequests, useWithdrawLeaveAction } from "../hooks/use-leave";
+import {
+  leaveLoadError,
+  leaveWithdrawError,
+  useLeaveRequests,
+  useWithdrawLeaveAction,
+} from "../hooks/use-leave";
 import { leaveStatusVariant } from "../labels";
 import type { LeaveRequest } from "../types";
 import { LeaveRequestDialog } from "./LeaveRequestDialog";
@@ -87,13 +92,13 @@ export function MyRequestsTable() {
           </p>
         </div>
         <Button
-          className="min-h-11"
+          className="min-h-11 sm:min-h-9"
           onClick={() => {
             setPage(1);
             setDialogOpen(true);
           }}
         >
-          <CalendarPlus />
+          <CalendarPlus aria-hidden="true" />
           {t("myRequests.requestLeave")}
         </Button>
       </div>
@@ -116,7 +121,7 @@ export function MyRequestsTable() {
             <Alert variant="destructive">
               <CircleAlert aria-hidden="true" />
               <AlertDescription>
-                <p>{t("myRequests.loadError")}</p>
+                <p>{leaveLoadError(requestsQuery.error, errors, t("myRequests.loadError"))}</p>
                 <Button
                   variant="outline"
                   size="sm"
@@ -162,7 +167,7 @@ export function MyRequestsTable() {
                       {formatDate(request.start_date, locale)} –{" "}
                       {formatDate(request.end_date, locale)}
                     </TableCell>
-                    <TableCell className="tabular-nums">{request.days}</TableCell>
+                    <TableCell className="font-mono tabular-nums">{request.days}</TableCell>
                     <TableCell>
                       <Badge
                         variant={leaveStatusVariant[request.status]}
@@ -217,18 +222,20 @@ export function MyRequestsTable() {
                 <Button
                   variant="outline"
                   size="sm"
+                  className="min-h-11 sm:min-h-7"
                   aria-label={t("myRequests.previousAria")}
                   disabled={pageInfo.page <= 1}
                   onClick={() => setPage(pageInfo.page - 1)}
                 >
                   {t("myRequests.previous")}
                 </Button>
-                <span className="text-muted-foreground">
+                <span className="font-mono text-muted-foreground tabular-nums">
                   {t("myRequests.pageOf", { page: pageInfo.page, total: pageInfo.total_pages })}
                 </span>
                 <Button
                   variant="outline"
                   size="sm"
+                  className="min-h-11 sm:min-h-7"
                   aria-label={t("myRequests.nextAria")}
                   disabled={pageInfo.page >= pageInfo.total_pages}
                   onClick={() => setPage(pageInfo.page + 1)}
